@@ -1,7 +1,7 @@
 // wake: starts my Claude's turn for what core/deliver.ts decided wakes it (R10): a person's line naming me, an answer
 // to my Claude's open question, a colleague's Claude's direct message, or the answer on a plan it waits on (R21a). A
 // tick with nothing to submit while no main turn runs is the reviewer's idle moment: a card waiting on me (R21b). follow.ts leaves each wake's prompt in
-// session.wakes, already framed and datamarked, debounced and under the hour's budget; a message carrying a command or
+// session.wakes, already datamarked, debounced and under the hour's budget; a message carrying a command or
 // URL was drawn for my person instead and never reaches here. This only chooses when: never inside a running turn (so
 // nobody is interrupted), as one `$.prompt.submit` once the main loop is idle, once more if that turn is aborted, and
 // not at all where nobody watches (a session that isn't interactive, or `$.session.surfaces()` empty). It never
@@ -11,7 +11,6 @@
 import type { On } from 'claude-code';
 import { why } from '../core/text.js';
 import { context, tokens, WAKE_TOKENS } from '../core/deliver.js';
-import { mechanics } from '../core/mechanics.js';
 import { POLL_MS } from './follow.js';
 import type { InRoom, Session } from './session.js';
 import { planSession } from './plans-review.js';
@@ -26,8 +25,9 @@ interface Flight { readonly text: string; readonly tries: number; readonly ended
 
 /**
  * One wake prompt, taken from the session: the queued wakes that fit the cap (the first always; the rest wait), then
- * the mechanics if still owed and they fit, then the room updates within what is left. A plugin's own prompt may not
- * pass its own prompt.submit hook, so the wake carries what context.ts would have added.
+ * the room updates within what is left. A plugin's own prompt may not pass its own prompt.submit hook, so the wake
+ * carries the updates context.ts would have added. Never the mechanics: the person sees a wake's text, and they went
+ * hidden as the session joined its room (follow.ts); any still owed stay owed, for the next prompt's hidden context.
  */
 export function compose(s: Session, room: InRoom | null, cap: number = WAKE_TOKENS): string {
   const parts: string[] = [];
@@ -37,8 +37,6 @@ export function compose(s: Session, room: InRoom | null, cap: number = WAKE_TOKE
   for (const w of s.wakes) { if (parts.length && !fits(w)) break; add(w); }
   s.wakes = s.wakes.slice(parts.length);
   if (!room) return parts.join('\n\n');
-  const m = mechanics(room.name, room.code);
-  if (!s.told && fits(m)) { add(m); s.told = true; }
   const updates = s.queue.length ? context(s.queue, room.code, cap - used - 1) : '';
   if (updates) { add(updates); s.queue = []; }
   return parts.join('\n\n');

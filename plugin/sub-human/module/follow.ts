@@ -6,9 +6,12 @@
 // in no room pings too, every poll until one gets through under its id, then each PING_MS, so /room knows the
 // module runs here (C1). After /room join,
 // the daemon writes the pointer once the host lets this machine in (R30): its appearing is drawn as one line. The link
-// to a room hosted elsewhere is asked at each ping, so the status line says when its host is away (R34).
+// to a room hosted elsewhere is asked at each ping, so the status line says when its host is away (R34). Once this
+// session is in a room (a /room here, a join let in, a start or /clear in one, a compaction since), its Claude is
+// told the mechanics as a hidden note: they never show to the person, and never ride a wake's text (R42).
 import type { On } from 'claude-code';
 import { why } from '../core/text.js';
+import { mechanics } from '../core/mechanics.js';
 import type { DocKind, DocKinds, LogLine, RoomState } from '../core/entries.js';
 import { fold, takeSnapshot } from '../core/fold.js';
 import type { Me } from '../core/deliver.js';
@@ -50,6 +53,7 @@ export function registerFollow(on: On): void {
     let stopped = false; // set by a fork (readLog)
     let pinged = { id: '', at: 0 }; // the id that last got a ping through, and when: in no room, one each PING_MS
     let id = '';
+    let unnoted = false; // the mechanics note was refused: they go with the next prompt's context instead (context.ts)
     const say = (line: string, key = line): void => { if (once(session, key)) $.ui.log(line); };
 
     // the documents of a kind whose file changed since the last look, each with the one it replaced
@@ -171,6 +175,7 @@ export function registerFollow(on: On): void {
           $.ui.invalidate('ui.render');
         }
         session.room = p && { home, code: p.code, name: p.name, title: p.title, dir: roomDir(home, await fileKey(p.code)), ...await where() };
+        session.told = false; // another room's mechanics name another code
         // a room this session was in as it started (a compact, a resume, a /clear's handoff): the SessionStart hook gave
         // it its title, so no prompt sets it again over one the person chose
         if (p && first) session.titled = p.title;
@@ -201,11 +206,23 @@ export function registerFollow(on: On): void {
         if (no) say(`sub-human's tools aren't available in this session: ${no}`); // C3: one line, no fallback
       }
     };
+    // the mechanics as a note Claude reads with its next request, a typed prompt's or a wake's, and the person never
+    // sees; told first, so a prompt meanwhile doesn't carry them too
+    const note = async (room: InRoom): Promise<void> => {
+      session.told = true;
+      const text = mechanics(room.name, room.code);
+      const r = await $.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } }).catch((x: unknown) => ({ deny: why(x) }));
+      if (r.deny === undefined) return;
+      session.told = false;
+      unnoted = true;
+      $.ui.log(`sub-human: the room's mechanics wait for the next prompt: ${r.deny}`, { to: 'debug' });
+    };
     const poll = async (): Promise<void> => {
       if (busy) return;
       busy = true;
       try {
         if (!session.room || session.recheck || ++beat % (PING_MS / POLL_MS) === 0) await locate();
+        if (session.room && !session.told && !unnoted) await note(session.room);
         if (session.room && !stopped) { await step(session.room); await inbox(session.room); }
       } catch (x) {
         say(`sub-human can't follow the room: ${why(x)}`);

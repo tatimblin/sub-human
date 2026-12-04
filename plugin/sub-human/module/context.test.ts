@@ -1,5 +1,5 @@
-// context.ts: the mechanics once per conversation, the session's NAME.CODE title, the overlap heads-up inside a long
-// tool loop, and following that survives a /clear.
+// context.ts, with follow.ts's note: the mechanics once per conversation, hidden from the person, the session's
+// NAME.CODE title, the overlap heads-up inside a long tool loop, and following that survives a /clear.
 import type { SessionMessage } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import { MECHANICS_MAX } from '../core/mechanics.js'
@@ -7,19 +7,53 @@ import { EDIT, EDITED, END, SESSION, START, seedRoom, slash, turns } from '../te
 
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
 const mechanicsOf = (r: { context?: readonly string[] | undefined }) => (r.context ?? []).filter(c => c.startsWith('You are '))
+const notes = (room: { appended: readonly string[] }) => room.appended.filter(c => c.startsWith('You are '))
 
-test('the mechanics go with the first prompt alone, within R42, and never with a slash command', async ($, on) => {
+test('a session in its room at start tells Claude the mechanics once, as a hidden note within R42; no prompt carries them again (R42)', async ($, on) => {
   const clock = mock.clock(on)
   const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
   await $.session.start(START)
   await room.settled(clock)
+  const [note] = notes(room)
+  expect(notes(room)).toHaveLength(1)
+  expect(note?.length).toBeLessThanOrEqual(MECHANICS_MAX)
+  expect(note).toContain(`NAME.${room.code}`)
   expect(mechanicsOf(await $.prompt.submit({ ...typed('/compact'), command: { name: 'compact', args: '' } }))).toEqual([])
-  const first = mechanicsOf(await $.prompt.submit(typed('hi')))
-  expect(first).toHaveLength(1)
-  expect(first[0]?.length).toBeLessThanOrEqual(MECHANICS_MAX)
-  expect(first[0]).toContain(`NAME.${room.code}`)
+  expect(mechanicsOf(await $.prompt.submit(typed('hi')))).toEqual([])
+  await room.poll(clock)
+  expect(notes(room)).toHaveLength(1)
+  expect(room.logs).toEqual([]) // hidden, never a drawn line (R42)
+  expect(room.submitted).toEqual([])
+  await $.session.end(END)
+})
+
+test('a /room that opens or joins a room hands Claude the mechanics as a hidden note: no row, no prompt, nothing shown (R42)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  room.pointer(null)
+  await $.session.start(START)
+  await room.settled(clock)
+  expect(room.appended).toEqual([]) // in no room, no mechanics
+  room.pointer(SESSION) // the daemon wrote the pointer: the room is open, or the join let in
+  expect(await $.command.run(slash(''))).toEqual({})
+  await room.poll(clock)
+  expect(notes(room)).toEqual([expect.stringContaining(`You are alice's Claude in sub-human room ${room.code}`)])
+  expect(room.submitted).toEqual([])
+  expect(mechanicsOf(await $.prompt.submit(typed('hi')))).toEqual([])
+  await $.session.end(END)
+})
+
+test('where the note is refused the mechanics go with the next prompt\'s context instead, once (R42)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  room.broken.append = true
+  await $.session.start(START)
+  await room.settled(clock)
+  await room.poll(clock)
+  expect(room.appended).toEqual([])
+  expect(room.logs).toEqual([]) // the refusal is the debug log's
+  expect(mechanicsOf(await $.prompt.submit(typed('hi')))).toHaveLength(1)
   expect(mechanicsOf(await $.prompt.submit(typed('again')))).toEqual([])
-  expect(room.logs).toEqual([]) // context, never a drawn line (R42)
   await $.session.end(END)
 })
 
@@ -121,11 +155,12 @@ test('after /clear the session follows on under its new id, and its new conversa
   expect(await room.line($)).toBe(`Room ● bob`)
   expect(room.logs).toEqual([]) // an update that bears on nothing of mine is news's, not a line
   expect(room.requests.filter(r => r.op === 'ping').at(-1)).toMatchObject({ session: 'session-2' })
-  expect(mechanicsOf(await $.prompt.submit(typed('again')))).toHaveLength(1)
+  expect(notes(room)).toHaveLength(2) // the new conversation's own, hidden
+  expect(mechanicsOf(await $.prompt.submit(typed('again')))).toEqual([])
   await $.session.end(END)
 })
 
-test('after the main conversation is compacted the next prompt carries the mechanics again; a subagent\'s compaction does not', async ($, on) => {
+test('after the main conversation is compacted Claude is told the mechanics again, hidden; a subagent\'s compaction does not', async ($, on) => {
   const clock = mock.clock(on)
   const summary = (): SessionMessage[] => [{ role: 'user', text: 'summary of the conversation so far', toolUses: [] }]
   on('session.compact', () => ({ messages: summary() }))
@@ -134,9 +169,13 @@ test('after the main conversation is compacted the next prompt carries the mecha
   await room.settled(clock)
   await $.prompt.submit(typed('hi'))
   await $.session.compact({ trigger: 'auto', agentId: 'helper-1', messages: summary() })
+  await room.poll(clock)
   expect(mechanicsOf(await $.prompt.submit(typed('on')))).toEqual([])
+  expect(notes(room)).toHaveLength(1)
   await $.session.compact({ trigger: 'auto', messages: summary() })
-  expect(mechanicsOf(await $.prompt.submit(typed('again')))).toHaveLength(1)
+  await room.poll(clock)
+  expect(notes(room)).toHaveLength(2)
+  expect(mechanicsOf(await $.prompt.submit(typed('again')))).toEqual([])
   await $.session.end(END)
 })
 

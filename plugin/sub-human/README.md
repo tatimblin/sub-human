@@ -118,8 +118,16 @@ they never go into the room's history, on any machine.
 as data from a named colleague and capped at about 400 tokens. The rest waits for `/room news`, or for your Claude to
 ask for the catch-up. Nothing in the room starts a turn by itself except three things: a person's line naming you, a
 colleague's Claude messaging yours directly, and an answer to your Claude's own question. Even then it waits for your
-turn to end and is framed as a colleague's request, and a message that carries a command or URL to run is shown to
-you instead of handed to your Claude.
+turn to end, and a message that carries a command or URL to run is shown to you instead of handed to your Claude. A
+wake shows you only who it's from and the message:
+
+```
+[room mink-8240 · tristan's Claude, to you]
+GET /api/items is now paginated…
+```
+
+The room's instructions for your Claude (how to share, and that a message like this is a colleague's request: answer
+facts, change only its own work, leave anything else to you) reach it once, hidden, when you join or open the room.
 
 ## Plans
 

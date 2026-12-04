@@ -4,11 +4,13 @@
 // docs/internals/v2-risks.md) and carried by the daemon, stamped with my name: into the recipient's inbox on this
 // machine, over the room's link to another. It is never written to the log. The recipient's follow.ts takes it and
 // wake.ts wakes their Claude. A throwing session.send hook is skipped and the send goes native, so this one never
-// throws: a send it can't carry is answered undelivered, with the reason the Claude reads. SUB_HUMAN_CC_OFF=messages
-// leaves every send to Claude Code, said once.
+// throws: a send it can't carry is answered undelivered, with the reason the Claude reads. Claude Code draws a carried
+// send only as "Delivered by a plugin hook", so the person sees one line of their own for each send this hook answers:
+// `to bob's Claude: …` (Claude Code names the plugin before it; the mirror of the incoming line), or `didn't send to
+// bob's Claude: why`, which never echoes the text. SUB_HUMAN_CC_OFF=messages leaves every send to Claude Code, said once.
 import type { On, SessionSendResult } from 'claude-code';
 import { readAnswer } from '../core/api.js';
-import { why } from '../core/text.js';
+import { markLabel, oneLine, why } from '../core/text.js';
 import type { RoomState } from '../core/entries.js';
 import { secretIn } from '../core/secrets.js';
 import { request } from './bridge.js';
@@ -23,19 +25,36 @@ export function registerMessages(on: On): void {
       if (once(session, 'off messages')) $.ui.log('sub-human isn\'t carrying Claude\'s messages to colleagues here (SUB_HUMAN_CC_OFF); Claude Code sends them itself.');
       return next(e);
     }
-    const refused = (why: string): SessionSendResult => ({ isDelivered: false, reason: `sub-human didn't send it to ${to}.${room.code}: ${why}` });
+    let name = to;
+    const say = (line: () => string): void => { try { $.ui.log(line()); } catch { /* a line never costs the send its answer */ } };
+    const refused = (why: string): SessionSendResult => {
+      say(() => unsentLine(name, why));
+      return { isDelivered: false, reason: `sub-human didn't send it to ${to}.${room.code}: ${why}` };
+    };
     try {
-      const name = recipient(to, session.state);
+      name = recipient(to, session.state);
       if (name === room.name) return refused("that is this session's own name");
       const rule = secretIn(e.text);
       if (rule) return refused(`the text looks like it holds a secret (${rule}); send it without the secret`);
       const q = request({ op: 'message', code: room.code, to: name, from: room.name, text: e.text }, room.home);
       const r = readAnswer('message', await $.http.fetch(q.url, q));
-      return r.ok ? { isDelivered: true } : refused(r.error);
+      if (!r.ok) return refused(r.error);
+      say(() => sentLine(name, e.text));
+      return { isDelivered: true };
     } catch (x) {
       return refused(`sub-human didn't answer (${why(x)}); /room doctor says why`);
     }
   });
+}
+
+/** The line a carried send draws: to whose Claude, and the text on one line, cut to about 100 characters. */
+export function sentLine(name: string, text: string): string {
+  return `to ${markLabel(name, 64)}'s Claude: ${oneLine(text, 100)}`;
+}
+
+/** The line a refused send draws: to whose Claude, and why; never the text, which may be what was refused. */
+export function unsentLine(name: string, why: string): string {
+  return `didn't send to ${markLabel(name, 64)}'s Claude: ${oneLine(why, 200)}`;
 }
 
 /**
