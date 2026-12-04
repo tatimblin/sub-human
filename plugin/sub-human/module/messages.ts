@@ -6,8 +6,8 @@
 // wake.ts wakes their Claude. A throwing session.send hook is skipped and the send goes native, so this one never
 // throws: a send it can't carry is answered undelivered, with the reason the Claude reads. Claude Code draws a carried
 // send only as "Delivered by a plugin hook", so the person sees one line of their own for each send this hook answers:
-// `sub-human: to bob's Claude: …` (the mirror of the incoming line), or `didn't send to bob's Claude: why`, which never
-// echoes the text. SUB_HUMAN_CC_OFF=messages leaves every send to Claude Code, said once.
+// `to bob's Claude: …` (Claude Code names the plugin before it; the mirror of the incoming line), or `didn't send to
+// bob's Claude: why`, which never echoes the text. SUB_HUMAN_CC_OFF=messages leaves every send to Claude Code, said once.
 import type { On, SessionSendResult } from 'claude-code';
 import { readAnswer } from '../core/api.js';
 import { markLabel, oneLine, why } from '../core/text.js';
@@ -49,12 +49,12 @@ export function registerMessages(on: On): void {
 
 /** The line a carried send draws: to whose Claude, and the text on one line, cut to about 100 characters. */
 export function sentLine(name: string, text: string): string {
-  return `sub-human: to ${markLabel(name, 64)}'s Claude: ${oneLine(text, 100)}`;
+  return `to ${markLabel(name, 64)}'s Claude: ${oneLine(text, 100)}`;
 }
 
 /** The line a refused send draws: to whose Claude, and why; never the text, which may be what was refused. */
 export function unsentLine(name: string, why: string): string {
-  return `sub-human: didn't send to ${markLabel(name, 64)}'s Claude: ${oneLine(why, 200)}`;
+  return `didn't send to ${markLabel(name, 64)}'s Claude: ${oneLine(why, 200)}`;
 }
 
 /**

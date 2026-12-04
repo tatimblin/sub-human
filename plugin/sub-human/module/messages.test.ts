@@ -27,7 +27,7 @@ test('a message to a colleague\'s Claude is answered delivered, carried stamped 
   expect(messages()).toEqual([{ op: 'message', code: room.code, to: 'bob', from: 'alice', text: 'listTasks now returns {items, next}; update your side' }])
   expect(room.store.room.lines.length).toBe(lines)
   expect(room.store.room.lines.join('\n')).not.toContain('listTasks')
-  expect(room.logs).toEqual([`sub-human: to bob's Claude: listTasks now returns {items, next}; update your side`])
+  expect(room.logs).toEqual([`to bob's Claude: listTasks now returns {items, next}; update your side`])
   await $.session.end(END)
 })
 
@@ -39,7 +39,7 @@ test('a carried send draws one line to whose Claude with the text on one line, c
   expect(await $.session.send({ to: `bob-2.${room.code}`, text: long, origin })).toEqual({ isDelivered: true })
   expect(room.logs).toHaveLength(1)
   const [sent] = room.logs
-  expect(sent).toMatch(/^sub-human: to bob's Claude: GET \/api\/items is now paginated and returns \{ items, nextCursor \}; x+…$/)
+  expect(sent).toMatch(/^to bob's Claude: GET \/api\/items is now paginated and returns \{ items, nextCursor \}; x+…$/)
   expect(sent).not.toContain('\n')
   room.logs.length = 0
   await $.session.send({ to: `bob.${room.code}`, text: 'use AKIAIOSFOD\u200bNN7EXAMPLE', origin })
@@ -47,9 +47,9 @@ test('a carried send draws one line to whose Claude with the text on one line, c
   room.broken.daemon = true
   await $.session.send({ to: `bob.${room.code}`, text: 'the daemon refuses this', origin })
   expect(room.logs).toHaveLength(3)
-  expect(room.logs[0]).toMatch(/^sub-human: didn't send to bob's Claude: the text looks like it holds a secret/)
-  expect(room.logs[1]).toMatch(/^sub-human: didn't send to alice's Claude: that is this session's own name$/)
-  expect(room.logs[2]).toMatch(/^sub-human: didn't send to bob's Claude: .*broken for this test/)
+  expect(room.logs[0]).toMatch(/^didn't send to bob's Claude: the text looks like it holds a secret/)
+  expect(room.logs[1]).toMatch(/^didn't send to alice's Claude: that is this session's own name$/)
+  expect(room.logs[2]).toMatch(/^didn't send to bob's Claude: .*broken for this test/)
   expect(room.logs.join('\n')).not.toMatch(/AKIA|EXAMPLE|refuses this/)
   expect(reached).toEqual([])
   await $.session.end(END)

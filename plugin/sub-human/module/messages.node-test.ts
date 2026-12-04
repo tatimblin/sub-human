@@ -17,13 +17,13 @@ test('a to that is no string is null, never a throw', () => {
 });
 
 test('a carried send is one line to whose Claude, the text collapsed and cut near 100 characters (R6)', () => {
-  assert.equal(sentLine('jess', 'GET /api/items is now paginated\n\treturns { items, nextCursor }'), "sub-human: to jess's Claude: GET /api/items is now paginated returns { items, nextCursor }");
+  assert.equal(sentLine('jess', 'GET /api/items is now paginated\n\treturns { items, nextCursor }'), "to jess's Claude: GET /api/items is now paginated returns { items, nextCursor }");
   const long = sentLine('jess', 'y'.repeat(300));
   assert.ok(long.endsWith('…'));
-  assert.equal(long.length, "sub-human: to jess's Claude: ".length + 100);
-  assert.equal(sentLine('j[ess]', '\u001b[31mred'), "sub-human: to jess's Claude: red");
+  assert.equal(long.length, "to jess's Claude: ".length + 100);
+  assert.equal(sentLine('j[ess]', '\u001b[31mred'), "to jess's Claude: red");
 });
 
 test('a refused send is one line to whose Claude and why (R6)', () => {
-  assert.equal(unsentLine('jess', 'the daemon\nsaid no'), "sub-human: didn't send to jess's Claude: the daemon said no");
+  assert.equal(unsentLine('jess', 'the daemon\nsaid no'), "didn't send to jess's Claude: the daemon said no");
 });
