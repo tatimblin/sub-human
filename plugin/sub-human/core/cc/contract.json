@@ -85,9 +85,16 @@
    "id": "mid-loop-notes",
    "kind": "api",
    "feature": "context",
-   "surface": "$.session.append notes and tool.call result context, read inside a long tool loop",
+   "surface": "$.session.append notes and tool.call result context, read inside a long tool loop; a note of type user is read by the model and not shown to the person, and waits for its loop's next request",
    "typings": [
     "append: (args: SessionAppendArgs) => Promise<SessionAppendResult>;",
+    {
+     "in": "type SessionAppendArgs = {",
+     "has": [
+      "type: 'user' | 'system';",
+      "content: ApiContentBlock[];"
+     ]
+    },
     {
      "in": "export type ToolCallResult<",
      "has": [
@@ -98,7 +105,7 @@
    "checked": [
     "2.1.330"
    ],
-   "note": "The overlap heads-up (R15d) without starting a turn."
+   "note": "The overlap heads-up (R15d) without starting a turn, on a tool.call result. The mechanics (R42) as a $.session.append user note once a session is in its room (module/follow.ts): hidden, read with the next request whether a typed prompt's or a wake's, so a wake's visible text carries none. A /room command.run answer can't carry them: any context there echoes the typed line (command-run-empty-answer)."
   },
   {
    "id": "status-line",

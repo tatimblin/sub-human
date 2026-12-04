@@ -26,7 +26,8 @@ test('my Claude asks bob\'s for a fact; his answer wakes mine after my turn, wit
   await $.turn.complete(turnEnd('t1'))
   for (let i = 0; i < 2; i++) await room.poll(clock)
   expect(room.submitted.map(s => s.text.split('\n').slice(0, 2).join(' '))).toEqual([`[room ${room.code} · bob's Claude, to you] 3000, from PORT in src/server.js`])
-  expect(room.logs).toEqual([]) // the wake names bob's Claude itself
+  // my Claude's question drew its one line; the wake names bob's Claude itself
+  expect(room.logs).toEqual([`sub-human: to bob's Claude: which port does src/server.js listen on?`])
 
   // the woken turn changes my store's shape; my Claude tells bob's, whose Claude says his side is updated
   await $.turn.start(turnStart('w1'))

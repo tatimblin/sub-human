@@ -44,7 +44,7 @@ export interface Session {
   drawn: number;
   /** Read the pointer again on the next poll. */
   recheck: boolean;
-  /** The mechanics went with this conversation's first prompt. */
+  /** This conversation's Claude has the mechanics: follow.ts's hidden note, or a prompt's context. */
   told: boolean;
   /** The NAME.CODE title this session was last given ('' for none): set again only when it changes (retitle). */
   titled: string;

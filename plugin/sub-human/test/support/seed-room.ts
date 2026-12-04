@@ -79,6 +79,8 @@ export interface Room {
   readonly requests: Request[];
   /** Every prompt the module submitted itself (`$.prompt.submit`, a wake), with its context and its input's keys. */
   readonly submitted: { text: string; context: readonly string[]; keys: string[] }[];
+  /** The text of every hidden note the module appended for Claude (`$.session.append`, a user row). */
+  readonly appended: string[];
   /** Where the session draws: emptied for a -p run. */
   readonly surfaces: RenderSurface[];
   /** Moves my pointer to session `id`, which `$.session.id` then answers (a /clear's handoff), or removes it (a leave). */
@@ -93,9 +95,9 @@ export interface Room {
   invite: Answers['invite'] | string;
   /**
    * What the test breaks: the daemon refusing every write, the socket refused (the fetch rejects), the log's file
-   * refusing reads, tool registration refused, running a command refused.
+   * refusing reads, tool registration refused, running a command refused, a note for Claude refused.
    */
-  readonly broken: { daemon: boolean; socket: boolean; log: boolean; tools: boolean; run: boolean };
+  readonly broken: { daemon: boolean; socket: boolean; log: boolean; tools: boolean; run: boolean; append: boolean };
   /** What a command run does before it answers (a slow one moves the clock on); its refusal is then broken.run's. */
   onRun: (() => Promise<void>) | null;
   /** Moves the clock one poll on and waits, at most 3 s, until that poll has finished. */
@@ -129,10 +131,11 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
   const spawned: (readonly string[])[] = [];
   const ran: { argv: readonly string[]; stdin: string; env?: Readonly<Record<string, string>> }[] = [];
   const reads = new Map<string, number>();
-  const broken = { daemon: false, socket: false, log: false, tools: false, run: false };
+  const broken = { daemon: false, socket: false, log: false, tools: false, run: false, append: false };
   const registered: string[] = [];
   const requests: Request[] = [];
   const submitted: { text: string; context: readonly string[]; keys: string[] }[] = [];
+  const appended: string[] = [];
   const surfaces: RenderSurface[] = ['terminal'];
   const inbox: Message[] = [];
   let polls = 0;
@@ -181,6 +184,11 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
   on('prompt.submit', (_, e) => {
     if (e.origin.kind === 'plugin') submitted.push({ text: e.text, context: e.context ?? [], keys: Object.keys(e) });
     return { text: e.text, ...(e.context && { context: e.context }) };
+  });
+  on('session.append', (_, e, next) => {
+    if (broken.append && e.door === 'note') return { deny: 'notes are off by policy' };
+    if (e.door === 'note' && e.message.type === 'user') appended.push(e.message.content.map(b => (typeof b.text === 'string' ? b.text : '')).join(''));
+    return next(e);
   });
   on('session.surfaces', () => ({ value: [...surfaces] }));
   on('tool.register', (_, e) => {
@@ -344,7 +352,7 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     await until(clock, want);
   };
   const settled = (clock: MockClock): Promise<void> => until(clock, 1);
-  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, surfaces, registered, link: null, invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, hold };
+  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, hold };
   return result;
 }
 

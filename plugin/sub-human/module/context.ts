@@ -1,5 +1,6 @@
-// context: what reaches my Claude about the room, and when (R15a, R42). The mechanics go once per conversation, with
-// its first prompt; the room updates that bear on my work go beside my next prompt, datamarked and capped by
+// context: what reaches my Claude about the room, and when (R15a, R42). The mechanics go once per conversation, hidden:
+// follow.ts appends them as a note once the session is in its room; a prompt carries them only if that note was
+// refused or hasn't gone yet. The room updates that bear on my work go beside my next prompt, datamarked and capped by
 // core/deliver.ts's `context`. An overlap heads-up (R15d) can't wait for the prompt: it rides the next tool result of
 // a turn already running, never starting one. The session's NAME.CODE title (R6) goes with the first prompt after a join
 // and is cleared after a leave, never over a title the person chose (session.ts retitle). No command takes context.
@@ -36,8 +37,9 @@ export function registerContext(on: On): void {
     const title = retitle(session, e.session_title);
     return title === undefined ? out : { ...out, sessionTitle: title };
   });
-  on('session.compact', (_, e, next) => { // a compacted conversation lost the mechanics: the next prompt carries them
-    if (e.agentId === undefined) session.told = false;
-    return next(e);
+  on('session.compact', async (_, e, next) => { // a compacted conversation lost the mechanics: told again once it's done
+    const r = await next(e);
+    if (e.agentId === undefined && r.skip === undefined) session.told = false;
+    return r;
   });
 }

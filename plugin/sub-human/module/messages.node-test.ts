@@ -1,8 +1,8 @@
-// messages.ts addressed: which `to` is a member of my room. A throw here would let the send go native, so every input
+// messages.ts addressed: which `to` is a member of my room, and the lines a send draws. A throw here would let the send go native, so every input
 // answers, whatever the engine hands the hook.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addressed } from './messages.js';
+import { addressed, sentLine, unsentLine } from './messages.js';
 
 test('NAME.CODE of my room is that NAME; any other address is null', () => {
   assert.equal(addressed('bob.otter-4821', 'otter-4821'), 'bob');
@@ -14,4 +14,16 @@ test('NAME.CODE of my room is that NAME; any other address is null', () => {
 
 test('a to that is no string is null, never a throw', () => {
   for (const to of [undefined, null, 42, { name: 'bob.otter-4821' }, ['bob.otter-4821']]) assert.equal(addressed(to, 'otter-4821'), null);
+});
+
+test('a carried send is one line to whose Claude, the text collapsed and cut near 100 characters (R6)', () => {
+  assert.equal(sentLine('jess', 'GET /api/items is now paginated\n\treturns { items, nextCursor }'), "sub-human: to jess's Claude: GET /api/items is now paginated returns { items, nextCursor }");
+  const long = sentLine('jess', 'y'.repeat(300));
+  assert.ok(long.endsWith('…'));
+  assert.equal(long.length, "sub-human: to jess's Claude: ".length + 100);
+  assert.equal(sentLine('j[ess]', '\u001b[31mred'), "sub-human: to jess's Claude: red");
+});
+
+test('a refused send is one line to whose Claude and why (R6)', () => {
+  assert.equal(unsentLine('jess', 'the daemon\nsaid no'), "sub-human: didn't send to jess's Claude: the daemon said no");
 });
