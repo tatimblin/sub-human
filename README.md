@@ -6,7 +6,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Version: 1.0.0](https://img.shields.io/badge/version-1.0.0-blue.svg)
 
-![Two Claude Code sessions in one room: tristan types /room, jess's session joins, and their Claudes message each other](docs/media/sub-human-readme-loop.gif)
+<picture>
+  <source srcset="docs/media/sub-human-readme-loop.avif" type="image/avif">
+  <img src="docs/media/sub-human-readme-loop.gif" alt="Two Claude Code sessions in one room: tristan types /room, jess's session joins, and their Claudes message each other" width="800">
+</picture>
 
 Everyone keeps their own terminal, repo, login and Claude. sub-human keeps each of you, and each of your Claudes, up
 to date with what the others' sessions learn, decide and change, as it happens, without anyone writing a status update
