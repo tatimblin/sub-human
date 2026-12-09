@@ -96,7 +96,8 @@ in as you. The host's sshd must allow TCP forwarding (`AllowTcpForwarding yes`),
 `SUB_HUMAN_SSH_ADDR` sets the address others use to reach this machine.
 
 While the host is away (asleep, or its last session ended), the room waits and the others see `host away` on their
-status line and in `/room who`. Their own updates are kept and go out when the host is back.
+status line and in `/room who`. Their own updates are kept and go out when the host is back. If sub-human itself
+stops on your machine, your status line says `sub-human isn't running · /room doctor` until it's back.
 
 ## What is shared
 
@@ -160,7 +161,8 @@ plan file or your permission mode.
 ## Tasks
 
 The room has a small task list. Anyone adds a task; you claim one for yourself (refused while someone else has it);
-only its owner releases it or marks it done. A task can wait on others, and when one you're waiting on is done or
+only its owner releases it or marks it done. Once its owner leaves the room, anyone can release it, and `/room leave`
+lists the tasks you still hold. A task can wait on others, and when one you're waiting on is done or
 released, your Claude hears of it. `/room tasks` lists them, and your Claude has a task tool.
 
 Your native task list stays yours. With `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` (Claude Code's own setting, which

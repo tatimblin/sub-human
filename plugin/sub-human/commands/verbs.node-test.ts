@@ -88,6 +88,21 @@ test('leave writes left and an away presence, and forgets the session; another s
   assert.equal((await runCommand('who', bob)).text, `${code} · 1 here\nbob (you) · laptop · idle · api on main`);
 });
 
+test('leave names the tasks I still hold, once I have really left; anyone may release them (R3, #39)', async () => {
+  const { fake, alice, code } = await room();
+  const task = (n: number, title: string, rest: object) => fake.host(code, [{
+    kind: 'task', from: 'alice', by: 'system', task: { n, title, status: 'open', addedBy: 'alice', blockedBy: [], ...rest },
+  }]);
+  await task(1, 'store paging', { status: 'claimed', owner: 'alice' });
+  await task(2, 'schema\nv2', { status: 'claimed', owner: 'alice' });
+  await task(3, 'docs', { status: 'done', owner: 'alice' });
+  await task(4, 'handler', { status: 'claimed', owner: 'bob' });
+  const alice2 = testCtx(fake, { session: 'session-3' });
+  await runCommand('', alice2);
+  assert.equal((await runCommand('leave', alice2)).text, `You left ${code}.`, 'still in as alice in session-1');
+  assert.equal((await runCommand('leave', alice)).text, `You left ${code}. You still hold #1 (store paging), #2 (schema v2); anyone in ${code} can release them.`);
+});
+
 test('a leave the daemon refuses keeps the session in the room, to try again', async () => {
   const { fake, alice, code } = await room();
   fake.down = 'sub-human did not answer; nothing was done';

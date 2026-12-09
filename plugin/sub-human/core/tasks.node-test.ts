@@ -71,6 +71,15 @@ test('anyone may release a kicked member\'s task, but not mark it done', () => {
   assert.equal(after(release(room(s.tasks), { n: 2, from: 'bob' })), 'Task #2 was not released: ann has it.');
 });
 
+test('anyone may release the task of a member who left, but not mark it done; while they\'re in, it stays theirs (R3, #39)', () => {
+  const left: Member = { name: 'ann', machines: [], since: 1, kicked: false };
+  const s = room([task(2, { status: 'claimed', owner: 'ann' })], [left]);
+  assert.deepEqual(after(release(s, { n: 2, from: 'bob' })), task(2));
+  assert.equal(after(done(s, { n: 2, from: 'bob' })), 'Task #2 was not marked done: ann has it.');
+  const away: Member = { ...left, machine: 'm1' }; // still a member, with no session open: away, not gone
+  assert.equal(after(release(room(s.tasks, [away]), { n: 2, from: 'bob' })), 'Task #2 was not released: ann has it.');
+});
+
 test('the bridge tag round-trips inside a native subject (R24a)', () => {
   assert.equal(tag('vole-8126', 3), '[room vole-8126#3]');
   assert.deepEqual(parseTag(`Paging handler ${tag('vole-8126', 3)}`), { code: 'vole-8126', n: 3 });

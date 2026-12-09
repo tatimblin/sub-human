@@ -54,6 +54,8 @@ export interface Session {
   off: readonly Gated[];
   /** The room's host can't be reached (R34): its link is host_away or offline. */
   away: boolean;
+  /** sub-human doesn't answer on this machine (#12): the room's line says so instead of its last-known state. */
+  down: boolean;
   /** The room a /room join is waiting to be let into (R30), until its pointer appears or the link stops. */
   joining: string | null;
   /** My room is hosted on this machine (its link is none): only a host invites. */
@@ -63,7 +65,7 @@ export interface Session {
 }
 export const fresh = (): Session => ({
   room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, shown: '', waiting: [], wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
-  titled: '', said: [], off: [], away: false, joining: null, hosted: false, opened: null,
+  titled: '', said: [], off: [], away: false, down: false, joining: null, hosted: false, opened: null,
 });
 export const session: Session = fresh();
 
@@ -120,5 +122,5 @@ const OUR_TITLE = /^\S+\.[a-z]+-\d{4}$/;
 
 /** What the session knew of a room it is no longer in. */
 export function forget(s: Session): void {
-  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, shown: '', waiting: [], wakes: [], away: false, hosted: false });
+  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false });
 }
