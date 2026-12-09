@@ -411,6 +411,31 @@ test('where the pane can\'t be placed, that is one line a session; the card goes
   await $.session.end(END)
 })
 
+test('a card never opens over a prompt being typed: it waits for an empty box; a prompt sent brings it at once (R21b, #38)', async ($, on) => {
+  const { clock, w, room, start } = await inRoom($, on)
+  let draft = 'half a thou'
+  on('prompt.read', () => ({ value: { text: draft, cursor: draft.length } }))
+  await start()
+  await room.as('bob').plan('paging', PAGING, ['alice'])
+  await room.poll(clock)
+  await room.poll(clock)
+  await $.turn.complete(TURN)
+  expect(w.asked).toEqual([])
+  draft = ''
+  w.answer('Agree')
+  await room.poll(clock)
+  expect(w.asked.map(c => c.question.split(' (')[0])).toEqual(['bob asks you to agree on plan paging v1'])
+  // the person's own prompt is their move: the card comes before it goes, whatever the box held
+  await room.as('bob').plan('errors', '# Errors\n- a 400 for a bad cursor\n', ['alice'])
+  draft = 'next thing'
+  await room.poll(clock)
+  expect(w.asked).toHaveLength(1)
+  w.answer('Agree')
+  await $.prompt.submit(typed('next thing'))
+  expect(w.asked.map(c => c.question.split(' (')[0])).toEqual(['bob asks you to agree on plan paging v1', 'bob asks you to agree on plan errors v1'])
+  await $.session.end(END)
+})
+
 test('an idle reviewer gets the card on the next poll; never while my turn runs, and a subagent\'s end is not mine (R21b)', async ($, on) => {
   const { clock, w, room, start } = await inRoom($, on)
   on('turn.start', (_, e) => ({ turnId: e.turnId }))

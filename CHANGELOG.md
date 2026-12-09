@@ -2,6 +2,18 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.4: fixes from issues #38, #39 and #12
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests, `npm run probe` and `claude plugin validate --strict`.
+
+### Fixed
+- **A plan card no longer opens over a prompt you're typing (#38).** At a turn's end or while you're idle, a card waits
+  until the prompt box is empty, so your keystrokes never land on it. Sending a prompt still brings a waiting card first.
+- **Leaving no longer strands your tasks (#39).** `/room leave` lists the tasks you still hold, and once you've left,
+  anyone in the room can release them; before, only a host's `/room kick` could.
+- **The status line says when sub-human isn't running here (#12).** It reads `sub-human isn't running · /room doctor`
+  within a second, instead of showing everyone's last-known state, and goes back once sub-human answers again.
+
 ## 1.0.3: runs on Claude Code 2.1.337
 
 Tested on Claude Code 2.1.330 (the node, script and hooks-module tests, `npm run probe`, `claude plugin validate --strict`)

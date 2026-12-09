@@ -22,16 +22,22 @@ const SEP = ' · ';
 const LABEL = 'Room';
 const DOT = { working: '●', idle: '○', waiting: '◐', away: '◌' } as const;
 
+/** What the line can't know: the host is away (R34), or sub-human isn't running here (#12); null when neither. */
+export type Unreached = 'host' | 'here' | null;
+/** The session's Unreached: this machine's sub-human first, since nothing about the host is known without it. */
+export const unreached = (s: { readonly away: boolean, readonly down: boolean }): Unreached => (s.down ? 'here' : s.away ? 'host' : null);
+
 /**
  * `Room ● bob ○ carol · plan "paging" needs your review (+2)` (R15b): `Room`, each other member (`Room empty` for none) with a dot (● working, ○ idle, ◐ waiting on a permission prompt, ◌ away), or
- * that the host is away (R34) when nobody's presence can be known; then the one most urgent thing that needs me, with
+ * that the host is away (R34) or sub-human isn't running here (#12) when nobody's presence can be known; then the one most urgent thing that needs me, with
  * how many more do. Single spaces: Claude Code folds runs of them. Within `width`, names fold into `+N` first: `Room` and
  * what needs me are kept whole.
  */
-export function statusLine(room: RoomState, me: { readonly name: string }, held: number, away = false, width: number = LINE_COLUMNS): string {
+export function statusLine(room: RoomState, me: { readonly name: string }, held: number, cut: Unreached = null, width: number = LINE_COLUMNS): string {
   const needs = needsMe(room, me.name, held);
   const right = needs[0] === undefined ? '' : ` · ${needs[0]}${needs.length > 1 ? ` (+${needs.length - 1})` : ''}`;
-  if (away) return `${LABEL} host away${right}`;
+  if (cut === 'here') return `${LABEL} sub-human isn't running · /room doctor${right}`;
+  if (cut === 'host') return `${LABEL} host away${right}`;
   const names = others(room, me.name).map(m => `${dot(m)} ${m.name}`);
   if (!names.length) return `${LABEL} empty${right}`;
   for (let k = names.length; ; k--) {
@@ -110,7 +116,7 @@ export function registerStatus(on: On): void {
     if (!opened.isPlaced) { $.ui.log(`news isn't shown here (${opened.reason}); /room who says what each member is doing.`); return {}; }
     session.read.news = session.fed;
     session.held = 0;
-    session.shown = statusLine(session.state, room, 0, session.away);
+    session.shown = statusLine(session.state, room, 0, unreached(session));
     $.ui.invalidate('ui.render');
     $.ui.log('news is open; Esc closes it.');
     return {};
@@ -124,7 +130,7 @@ export function registerStatus(on: On): void {
     if (e.surface !== 'terminal' || !room || !session.state) return next(e);
     const had = e.props.tail ?? '';
     const width = (e.viewport?.columns ?? LINE_COLUMNS) - e.props.hint.length - SEP.length - (had ? had.length + SEP.length : 0);
-    const line = statusLine(session.state, room, session.held, session.away, width);
+    const line = statusLine(session.state, room, session.held, unreached(session), width);
     return next({ ...e, props: { ...e.props, tail: had ? `${had}${SEP}${line}` : line } });
   });
 }

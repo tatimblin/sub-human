@@ -133,12 +133,19 @@
    "feature": "cards",
    "surface": "$.ui.ask answered with a label or Other text; rejects when dismissed or in -p",
    "typings": [
-    "ask: (question: string, options?: readonly string[] | AskOptions) => Promise<string>;"
+    "ask: (question: string, options?: readonly string[] | AskOptions) => Promise<string>;",
+    "read: () => Promise<PromptBox>;",
+    {
+     "in": "export type PromptBox = {",
+     "has": [
+      "text: string;"
+     ]
+    }
    ],
    "checked": [
     "2.1.330"
    ],
-   "note": "Let in / Refuse, keep / room / send, and the plan review card."
+   "note": "Let in / Refuse, keep / room / send, and the plan review card; $.prompt.read's draft keeps an idle moment's card off a prompt being typed (#38)."
   },
   {
    "id": "plan-pane",

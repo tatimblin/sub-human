@@ -56,6 +56,24 @@ test('a room whose host is away says so in place of who is here, whose presence 
   await $.session.end(END)
 })
 
+test('sub-human not answering here is on the line within a poll, in place of the last-known dots; back, the dots return (#12)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  await room.as('bob').presence('working')
+  await room.poll(clock)
+  expect(await room.line($)).toBe('Room ● bob')
+  room.broken.socket = true
+  await room.poll(clock)
+  expect(await room.line($)).toBe('Room sub-human isn\'t running · /room doctor')
+  room.broken.daemon = true // answering, with an error: it's running, so the line is the room's again
+  room.broken.socket = false
+  await room.poll(clock)
+  expect(await room.line($)).toBe('Room ● bob')
+  await $.session.end(END)
+})
+
 test('news opens a pane of what each colleague changed and found and what was held, clears the held, and starts no turn (R15b)', async ($, on) => {
   const clock = mock.clock(on)
   const opened: string[] = []

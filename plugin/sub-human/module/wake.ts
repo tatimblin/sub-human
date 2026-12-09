@@ -59,7 +59,7 @@ export function registerWake(on: On): void {
         if (t.started > t.ended) return; // a turn is running: its end comes first
         const retry = flight !== null && t.ended > flight.ended && flight.aborted && flight.tries < WAKE_TRIES ? flight : null;
         if (flight && t.ended > flight.ended && !retry) flight = null; // the woken turn ended
-        if (!flight && !session.wakes.length) { void planSession.review?.(); return; } // idle: a card waiting on me (R21b)
+        if (!flight && !session.wakes.length) { void planSession.review?.('idle'); return; } // idle: a card waiting on me (R21b)
         if ((flight && !retry) || (!retry && !session.wakes.length)) return;
         if (!(await $.session.surfaces()).length) { session.wakes = []; flight = null; return; } // the drawn lines stay
         if (off(session, 'wake')) {

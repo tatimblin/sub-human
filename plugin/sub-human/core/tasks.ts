@@ -33,7 +33,7 @@ export function claim(s: RoomState, c: Op): Result<Draft[]> {
   return ok([entry(c.from, { ...task, status: 'claimed', owner: c.from })]);
 }
 
-/** The owner releases; anyone may release a kicked member's task, which would otherwise be held for good. */
+/** The owner releases; anyone may release the task of a member who left or was kicked, held otherwise until they're back (#39). */
 export function release(s: RoomState, r: Op): Result<Draft[]> {
   const t = owned(s, r, 'released', true);
   return t.ok ? ok([entry(r.from, unclaimed(t.value))]) : t;
@@ -73,12 +73,12 @@ function find(s: RoomState, n: number, verb: string): Result<Task> {
   return task ? ok(task) : err(`Task #${n} was not ${verb}: there is no such task.`);
 }
 
-/** The task when `o.from` holds it (or, with `kicked`, when a kicked member does), else why not. */
-function owned(s: RoomState, o: Op, verb: string, kicked: boolean): Result<Task> {
+/** The task when `o.from` holds it (or, with `gone`, when a member who left or was kicked does), else why not. */
+function owned(s: RoomState, o: Op, verb: string, gone: boolean): Result<Task> {
   const t = find(s, o.n, verb);
   if (!t.ok) return t;
   const { owner, status } = t.value;
-  const mine = owner === o.from || (kicked && s.members.some(m => m.name === owner && m.kicked));
+  const mine = owner === o.from || (gone && s.members.some(m => m.name === owner && (m.kicked || m.machine === undefined)));
   if (mine && status === 'claimed') return t;
   const why = status === 'done' ? 'it is done' : owner ? `${owner} has it` : 'nobody has claimed it';
   return err(`Task #${o.n} was not ${verb}: ${why}.`);

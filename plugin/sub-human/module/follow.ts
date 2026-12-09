@@ -28,7 +28,7 @@ import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, 
 import { request } from './bridge.js';
 import type { InRoom } from './session.js';
 import { feed, forget, fresh, joined, off, once, session } from './session.js';
-import { statusLine } from './status.js';
+import { statusLine, unreached } from './status.js';
 import { TOOLS } from './tools.js';
 
 export const POLL_MS = 1000;
@@ -134,17 +134,19 @@ export function registerFollow(on: On): void {
       session.held += a.held;
     };
     const shown = (room: InRoom): void => {
-      const line = c.state ? statusLine(c.state.room, room, session.held, session.away) : session.shown;
+      const line = c.state ? statusLine(c.state.room, room, session.held, unreached(session)) : session.shown;
       if (line === session.shown) return;
       session.shown = line;
       $.ui.invalidate('ui.render'); // status.ts draws it at the end of the prompt's hint
     };
-    // colleagues' Claudes' direct messages (R6), which the daemon keeps for this session until taken; a daemon that
-    // doesn't answer is the ping's to say
+    // colleagues' Claudes' direct messages (R6), which the daemon keeps for this session until taken. Asked every poll,
+    // so a daemon that doesn't answer is on the room's line within a poll (#12), and off it once it answers again; the
+    // ping says why, once
     const inbox = async (room: InRoom): Promise<void> => {
       if (!c.state) return; // the room isn't read yet: the messages wait in the daemon
       const q = request({ op: 'inbox', session: id }, home);
       const r = await $.http.fetch(q.url, q).then(x => readAnswer('inbox', x), () => null);
+      if ((r === null) !== session.down) { session.down = r === null; shown(room); }
       const messages = r?.ok ? r.value.messages.filter(m => m.code === room.code) : [];
       const st = c.state; // read again: the room may have changed during the fetch
       if (!messages.length || !st) return;

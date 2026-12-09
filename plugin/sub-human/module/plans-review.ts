@@ -5,7 +5,8 @@
 // idle moment, asks again. An answer goes
 // to the daemon as `plan answer` or `plan accept`. A sent plan I accept, and my part of an agreed one (R22a), go to my
 // Claude with my next prompt. A card dismissed twice is left to the status count and news. No plan file is touched
-// and no mode changes (R19); nothing here starts a turn.
+// and no mode changes (R19); nothing here starts a turn. A turn's end or an idle poll never opens a card over a prompt
+// being typed (#38): it waits for an empty box; a prompt sent, or the pane's button, is the person's own move.
 import type { On } from 'claude-code';
 import { readAnswer } from '../core/api.js';
 import { why } from '../core/text.js';
@@ -24,12 +25,15 @@ export const PLAN_PANE = 'sub-human-plan';
 /** A card dismissed this often is asked no more. */
 const DISMISSALS = 2;
 
+/** Who brings the review on: the person (a prompt sent, the pane's button), or an idle moment, which waits on a draft. */
+type ReviewBy = 'person' | 'idle';
+
 /**
  * What plans.ts and wake.ts read of this session, as plain data: whether a person is here to answer a card (`-p` has
  * none), the plans this session stored, by name → the plan file each came from ('' from the plan tool), and the
  * review's idle moment, which wake.ts's tick calls while no main turn runs (R21b).
  */
-export const planSession: { interactive: boolean; readonly stored: Map<string, string>; review: (() => Promise<void>) | null } = { interactive: false, stored: new Map(), review: null };
+export const planSession: { interactive: boolean; readonly stored: Map<string, string>; review: ((by: ReviewBy) => Promise<void>) | null } = { interactive: false, stored: new Map(), review: null };
 
 export function registerReview(on: On): void {
   // what is asked no more this session (answered), or not until after the next prompt (dismissed)
@@ -38,7 +42,7 @@ export function registerReview(on: On): void {
   const told = new Set<string>();
   let notes: string[] = []; // for my Claude, with the next prompt
   let pane: readonly string[] = [];
-  let review: (() => Promise<void>) | null = null;
+  let review: ((by: ReviewBy) => Promise<void>) | null = null;
   let reading: string | null = null; // the plan whose pane is open: asked again from its button, or once it closes
 
   // each event's matcher says when a card may come (capture, context and follow hold the unmatched hooks): in a session
@@ -61,10 +65,12 @@ export function registerReview(on: On): void {
       skip.set(key, n >= DISMISSALS ? 'done' : 'later');
     };
     const ask = (c: Card) => $.ui.ask(c.question, { options: c.options, header: 'Plan' }).catch(() => null);
-    review = async () => {
+    review = async (by: ReviewBy) => {
       if (busy) return;
       busy = true;
       try {
+        // a card over a half-typed prompt would take its keystrokes (#38): the next idle moment with an empty box asks
+        if (by === 'idle' && (await $.prompt.read().then(b => b.text.trim(), () => '')) !== '') return;
         // a pane closed with Esc lets its plan be asked again
         if (reading !== null && !(await $.ui.panes().catch(() => [])).some(x => x.id === PLAN_PANE)) reading = null;
         for (;;) {
@@ -119,13 +125,13 @@ export function registerReview(on: On): void {
 
   on('turn.complete', { reason: 'answer' }, async (_, e, next) => {
     const out = await next(e);
-    if (e.agentId === undefined) await review?.();
+    if (e.agentId === undefined) await review?.('idle');
     return out;
   });
 
   on('prompt.submit', { origin: { kind: /^(?:composer|bridge)$/ } }, async ($, e, next) => {
     if (e.command) return next(e);
-    await review?.();
+    await review?.('person');
     for (const [k, why] of skip) if (why === 'later') skip.delete(k);
     const room = session.room;
     const s = session.state;
@@ -146,7 +152,7 @@ export function registerReview(on: On): void {
     const back = async (): Promise<void> => {
       reading = null;
       await $.ui.close({ id: PLAN_PANE }).catch(() => undefined);
-      await review?.();
+      await review?.('person');
     };
     return Box({
       flexDirection: 'column',
