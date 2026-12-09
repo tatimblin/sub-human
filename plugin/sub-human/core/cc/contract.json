@@ -332,7 +332,7 @@
    "feature": "core",
    "surface": "$.tool.register + tool.run",
    "typings": [
-    "register: (tool: ToolSpec) => Promise<OpValueOf['tool.register']>;",
+    "register: (tool: ToolSpec) => Promise<",
     "'tool.run': ToolCallInput;"
    ],
    "checked": [
@@ -362,7 +362,7 @@
    "typings": [
     "hook_event_name: 'UserPromptExpansion';",
     "hook_event_name: 'SessionEnd';",
-    "register: (command: CommandSpec) => Promise<OpValueOf['command.register']>;",
+    "register: (command: CommandSpec) => Promise<",
     {
      "in": "export type CommandSpec = {",
      "has": [

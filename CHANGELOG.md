@@ -2,6 +2,16 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.3: runs on Claude Code 2.1.337
+
+Tested on Claude Code 2.1.330 (the node, script and hooks-module tests, `npm run probe`, `claude plugin validate --strict`)
+and 2.1.337 (`npm run canary -- latest`).
+
+### Fixed
+- **The nightly check of new Claude Code versions passes again.** From 2.1.333 on, Claude Code's declarations spell out
+  what `$.tool.register` and `$.command.register` return instead of naming it, which the check read as the two calls
+  gone. They work as before; the check now looks for the calls themselves.
+
 ## 1.0.1: fixes from issue #46
 
 Tested on Claude Code 2.1.331: the node, script and hooks-module tests, `npm run probe` and `claude plugin validate --strict`.
