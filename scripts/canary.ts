@@ -29,8 +29,7 @@ import { PLUGIN, REPO } from './lib/paths.ts';
 import { ROOTS, TARGET, extractTypings } from './typings.ts';
 import { readContract, readTypings, report } from './probe-cc.ts';
 import type { Report } from './probe-cc.ts';
-import { PKG, install } from './lib/claude-bin.ts';
-import { binaryVersion } from '../plugin/sub-human/core/cc/contract.js';
+import { PKG, install, versionOf } from './lib/claude-bin.ts';
 
 export const LAST: string = path.join(REPO, 'scripts', 'canary', 'last.json');
 
@@ -106,8 +105,8 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, timeout: numbe
   return { ok: status === 0, status, tail: tail(out) };
 }
 
-/** Steps 2 and 3 over the installed binary; its version is npm's, else the binary's VERSION literal. */
-function inspect(bin: string, prefix: string, installed: string | null): Pick<Steps, 'typings' | 'probe'> {
+/** Steps 2 and 3 over the installed binary. */
+function inspect(bin: string, prefix: string): Pick<Steps, 'typings' | 'probe'> {
   const found = readContract();
   if (!found.ok) return { typings: { ok: false, error: found.error, roots: [] }, probe: null };
   const contract = found.value;
@@ -115,12 +114,12 @@ function inspect(bin: string, prefix: string, installed: string | null): Pick<St
   const binary = buf.toString('latin1');
   const dir = path.join(prefix, 'typings');
   fs.rmSync(dir, { recursive: true, force: true });
-  const version = installed ?? binaryVersion(binary);
-  const why = version === null ? 'no version: none in the npm package nor the binary' : extractTypings(buf, version, dir);
+  const version = versionOf(bin);
+  const why = version === null ? 'no version: not in the npm package, nor from claude --version' : extractTypings(buf, version, dir);
   const read = (d: string, r: string): string | null => { try { return fs.readFileSync(path.join(d, r, 'index.d.ts'), 'utf8'); } catch { return null; } };
   const typings = why !== null ? { ok: false, error: why, roots: [] }
     : { ok: true, roots: typingsDiff(Object.fromEntries(ROOTS.map(r => [r, read(TARGET, r)])), Object.fromEntries(ROOTS.map(r => [r, read(dir, r) ?? '']))) };
-  return { typings, probe: { ...report(contract, bin, { typings: why === null ? readTypings(dir) : null, binary }, null), version } };
+  return { typings, probe: report(contract, bin, version, { typings: why === null ? readTypings(dir) : null, binary }, null) };
 }
 
 function main(): number {
@@ -139,7 +138,7 @@ function main(): number {
     typings: null, probe: null, module: null, validate: null,
   };
   if (bin) {
-    Object.assign(steps, inspect(bin, prefix, 'version' in inst ? inst.version : null));
+    Object.assign(steps, inspect(bin, prefix));
     const env: NodeJS.ProcessEnv = { ...process.env, SUB_HUMAN_CLAUDE_BIN: bin, CLAUDE_CONFIG_DIR: configDir };
     steps.module = run(process.execPath, [path.join(REPO, 'scripts', 'test-mods.ts')], env, 600_000);
     steps.validate = run(bin, ['plugin', 'validate', PLUGIN, '--strict'], env, 120_000);

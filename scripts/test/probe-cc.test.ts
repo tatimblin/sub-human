@@ -32,7 +32,7 @@ test('lines: an entry a line, the typings check, a failed feature with its SUB_H
   const read = readContract(CONTRACT);
   assert.ok(read.ok);
   const c = read.value;
-  const r = report(c, '/x/claude', { typings: '', binary: 'VERSION:"2.1.330"' }, { ok: false, version: '2.1.296', probed: c.probed });
+  const r = report(c, '/x/claude', '2.1.330', { typings: '', binary: '' }, { ok: false, version: '2.1.296', probed: c.probed });
   assert.equal(r.ok, false);
   const out = lines(r);
   assert.equal(out[0], `claude 2.1.330  /x/claude  (contract probed on ${c.probed})`);

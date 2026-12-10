@@ -2,6 +2,16 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.5: the contract checks hold on Claude Code 2.1.340 and later
+
+Tested on Claude Code 2.1.330 (`npm run probe`, the node, script and hooks-module tests, `claude plugin validate --strict`)
+and 2.1.341 (`npm run canary -- next`: 25/25 checks, the hooks-module tests, validate).
+
+### Changed
+- **The undocumented Claude Code facts are checked by plain strings only.** From 2.1.340 the binary holds its strings
+  but no readable code, so three checks (the command answer, the task-tool switch, unique session names) no longer
+  looked for code. The contract now refuses a search string that looks like code. Nothing changes in a session.
+
 ## 1.0.4: fixes from issues #38, #39 and #12
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests, `npm run probe` and `claude plugin validate --strict`.

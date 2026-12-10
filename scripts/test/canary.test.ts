@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, typingsDiff, verdict, summary } from '../canary.ts';
-import { platformKey, binaryFor, installedVersion, PKG } from '../lib/claude-bin.ts';
+import { platformKey, binaryFor, installedVersion, versionOf, PKG } from '../lib/claude-bin.ts';
 import type { Steps } from '../canary.ts';
 import { report } from '../probe-cc.ts';
 import { parseContract } from '../../plugin/sub-human/core/cc/contract.js';
@@ -44,13 +44,15 @@ test('binaryFor: the platform package binary, else bin/claude.exe once it is no 
     path.join(p, 'node_modules', '@anthropic-ai/claude-code-win32-x64', 'claude.exe'));
 });
 
-test('installedVersion: npm\'s package.json, since a build may carry no VERSION literal (2.1.340 on)', () => {
+test('installedVersion, versionOf: npm\'s package.json, since a build may carry no VERSION literal (2.1.340 on)', () => {
   const p = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-canary-test-'));
   try {
     assert.equal(installedVersion(p), null, 'nothing installed');
     fs.mkdirSync(path.join(p, 'node_modules', PKG), { recursive: true });
     fs.writeFileSync(path.join(p, 'node_modules', PKG, 'package.json'), '{"name":"x","version":"2.1.341"}');
     assert.equal(installedVersion(p), '2.1.341');
+    const bin = path.join(p, 'node_modules', `${PKG}-linux-x64`, 'claude');
+    assert.equal(versionOf(bin), '2.1.341', 'a binary in an npm install takes its version from there, without running it');
   } finally { fs.rmSync(p, { recursive: true, force: true }); }
 });
 
@@ -77,7 +79,7 @@ const ok = { ok: true, status: 0, tail: '' };
 const steps = (over: Partial<Steps> = {}): Steps => ({
   install: { ...ok, tail: '/x/claude' },
   typings: { ok: true, roots: [{ root: 'claude-code', same: false, added: 3, removed: 1 }] },
-  probe: report(contract, '/x/claude', { typings: 'submit(', binary: 'VERSION:"2.1.400" ENABLE_TASKS' }, null),
+  probe: report(contract, '/x/claude', '2.1.400', { typings: 'submit(', binary: 'ENABLE_TASKS' }, null),
   module: { ...ok, tail: '1 pass' }, validate: ok, ...over,
 });
 
@@ -86,7 +88,7 @@ test('verdict: every step must have run and passed; a typings diff alone is no f
   assert.equal(verdict(steps({ validate: { ...ok, ok: false } })), false);
   assert.equal(verdict(steps({ module: { ok: false, status: 1, tail: 'claude plugin test: hooks modules are turned off here' } })), false, 'modules off fails');
   assert.equal(verdict(steps({ typings: { ok: false, error: 'no bundled declarations in the binary', roots: [] } })), false);
-  assert.equal(verdict(steps({ probe: report(contract, '/x/claude', { typings: 'submit(', binary: 'VERSION:"2.1.400"' }, null) })), false);
+  assert.equal(verdict(steps({ probe: report(contract, '/x/claude', '2.1.400', { typings: 'submit(', binary: '' }, null) })), false);
   assert.equal(verdict({ install: { ok: false, status: 1, tail: 'E404' }, typings: null, probe: null, module: null, validate: null }), false);
 });
 
@@ -94,7 +96,7 @@ test('summary: a line a step, and a failed feature names the SUB_HUMAN_CC_OFF va
   const pass = summary('latest', steps());
   assert.equal(pass[0], 'canary latest = claude 2.1.400: PASS');
   assert.ok(pass.some(l => /PASS {2}typings {3}changed: claude-code \+3 -1/.test(l)));
-  const fail = summary('next', steps({ probe: report(contract, '/x/claude', { typings: 'submit(', binary: 'VERSION:"2.1.401"' }, null) }));
+  const fail = summary('next', steps({ probe: report(contract, '/x/claude', '2.1.401', { typings: 'submit(', binary: '' }, null) }));
   assert.equal(fail[0], 'canary next = claude 2.1.401: FAIL');
   assert.ok(fail.some(l => /FAIL {2}probe {5}1\/2 pass, 0 skipped/.test(l)));
   assert.deepEqual(fail.filter(l => /SUB_HUMAN_CC_OFF/.test(l)).map(l => l.trim()), ['tasks-bridge: g failed; off with SUB_HUMAN_CC_OFF=tasks-bridge']);

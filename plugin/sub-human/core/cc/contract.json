@@ -1,5 +1,5 @@
 {
- "note": "Every Claude Code fact v2 relies on (ARCHITECTURE §9). kind api: each `typings` fragment is in the typings snapshot (comments and whitespace aside), or, as {in, has}, each member is inside the declaration that starts at `in`. kind internal: undocumented, the binary holds each `search` string (ASCII: the binary keeps other text as UTF-16); at most 10 (PRD C2), each with its reason, its one fallback and the feature request it needs. feature: the SUB_HUMAN_CC_OFF value that turns its part off. checked: the versions the entry was checked on. Not an entry: §9's 'Managed machines' row, since v2 uses none of the hooks the guard skips, and the command hooks it leaves alone are command-hooks. npm run probe checks them all.",
+ "note": "Every Claude Code fact v2 relies on (ARCHITECTURE §9). kind api: each `typings` fragment is in the typings snapshot (comments and whitespace aside), or, as {in, has}, each member is inside the declaration that starts at `in`. kind internal: undocumented, the binary holds each `search` string (ASCII: the binary keeps other text as UTF-16; a plain string, never minified code, which builds from 2.1.340 on no longer hold as text); at most 10 (PRD C2), each with its reason, its one fallback and the feature request it needs. feature: the SUB_HUMAN_CC_OFF value that turns its part off. checked: the versions the entry was checked on. Not an entry: §9's 'Managed machines' row, since v2 uses none of the hooks the guard skips, and the command hooks it leaves alone are command-hooks. npm run probe checks them all.",
  "probed": "2.1.330",
  "entries": [
   {
@@ -388,8 +388,7 @@
    "feature": "core",
    "surface": "a module's command.run answer {} to a prompt the person typed adds no row: no echo of the command line, no expansion hook, no model turn",
    "search": [
-    "but no command.run hook answered it",
-    ")return{messages:[],shouldQuery:!1,command:"
+    "but no command.run hook answered it"
    ],
    "checked": [
     "2.1.330",
@@ -406,8 +405,8 @@
    "feature": "tasks-bridge",
    "surface": "the Task tools are off when CLAUDE_CODE_ENABLE_TASKS is false, and otherwise on only for some models and providers unless CLAUDE_CODE_ENABLE_TODO_TOOLS is set",
    "search": [
-    ".CLAUDE_CODE_ENABLE_TASKS===!1)return!1;return!0}",
-    ".CLAUDE_CODE_ENABLE_TODO_TOOLS===!0}"
+    "CLAUDE_CODE_ENABLE_TASKS",
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS"
    ],
    "checked": [
     "2.1.330"
@@ -456,8 +455,9 @@
    "feature": "messages",
    "surface": "a sessionTitle already held by a live session is not given to a second one (tengu_session_name_uniqueness, on by default)",
    "search": [
-    "\"tengu_session_name_uniqueness\",!0)",
-    "\" is held by live pid "
+    "tengu_session_name_uniqueness",
+    "\" is held by live pid ",
+    "[session-name] uniqueness check failed"
    ],
    "checked": [
     "2.1.330"
