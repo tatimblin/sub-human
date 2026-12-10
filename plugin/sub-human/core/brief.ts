@@ -4,6 +4,7 @@
 import type { Member, Plan, PlanVersion, RoomState, SentPlan, Task, Update } from './entries.js';
 import { oneLine } from './text.js';
 import { isHere } from './entries.js';
+import { credit, creditLine } from './plans.js';
 
 export const BRIEF_MAX = 4000;
 const LINE_MAX = 240;
@@ -42,7 +43,7 @@ function memberLine(m: Member): string {
 
 function planLine(p: Plan): string {
   const v = p.versions.at(-1);
-  return v ? `${p.name} version ${v.version} by ${v.from}${p.scope === 'personal' ? ' (personal)' : ''}: ${standing(v)}` : p.name;
+  return v ? `${p.name} version ${v.version} by ${creditLine(credit(p, v.version))}${p.scope === 'personal' ? ' (personal)' : ''}: ${standing(v)}` : p.name;
 }
 
 function standing(v: PlanVersion): string {

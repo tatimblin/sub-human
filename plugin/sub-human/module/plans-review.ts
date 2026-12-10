@@ -82,7 +82,7 @@ export function registerReview(on: On): void {
           const after = await read(p.hash);
           const before = p.before ? await read(p.before.hash) : null;
           if (after === null) { skip.set(p.key, 'later'); continue; } // not on this machine yet: the next idle moment
-          const card = reviewCard(p, before, after);
+          const card = reviewCard(p, before, after, room.name);
           let pick = readPick(await ask(card), card);
           if (pick.kind === 'note') {
             const c = noteCard(p);

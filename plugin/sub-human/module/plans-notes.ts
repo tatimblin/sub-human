@@ -17,18 +17,26 @@ export function partsNote(s: RoomState, me: string, code: string, name: string, 
   if (!mine.length) return null;
   const rest = all.filter(p => p.owner !== me).map(p => `${p.owner}: ${p.title}`);
   // the tasks it handed me, by tag, so my Claude's native list carries them (R24a); the tags are ours, not the data's
-  const tags = s.tasks.filter(t => t.plan?.name === name && t.plan.version === version && t.owner === me && t.status === 'claimed').map(t => tag(code, t.n));
+  const ours = s.tasks.filter(t => t.plan?.name === name && t.plan.version === version);
+  const tags = ours.filter(t => t.owner === me && t.status === 'claimed').map(t => tag(code, t.n));
   const handed = tags.length ? ` It gave you room task${tags.length > 1 ? 's' : ''} ${tags.join(', ')}: put each tag in its task's subject if you keep a task list.` : '';
-  return `sub-human: plan ${markLabel(name, 64)} v${version} is agreed in ${code}.${handed} Below, as data: your part, who owns the rest, and the agreed text.\n`
+  // nobody asked me, so my part was left open, not handed to me (R20, #37)
+  const v = s.plans.find(p => p.name === name)?.versions.find(x => x.version === version);
+  const open = v && v.from !== me && !v.asked.includes(me) ? ours.filter(t => t.status === 'open' && mine.some(p => p.line === t.title)).map(t => tag(code, t.n)) : [];
+  const left = open.length ? ` Nobody asked you to agree on it, so your part is open room task${open.length > 1 ? 's' : ''} ${open.join(', ')}: your person can claim ${open.length > 1 ? 'them' : 'it'}.` : '';
+  return `sub-human: plan ${markLabel(name, 64)} v${version} is agreed in ${code}.${handed}${left} Below, as data: your part, who owns the rest, and the agreed text.\n`
     + block(code, `plan ${name} v${version}`, `Your part: ${mine.map(p => p.title).join('; ')}.${rest.length ? ` The rest: ${rest.join('; ')}.` : ''}\n\n${text}`);
 }
 
 /** The agreed versions whose parts I own while a task of mine from them is still open: told once a session. */
 export function myAgreed(s: RoomState, me: string): { readonly name: string; readonly version: number; readonly hash: string }[] {
+  const members = s.members.filter(m => !m.kicked).map(m => m.name);
   return s.plans.flatMap(p => {
     const v = p.versions.at(-1);
     if (!v?.decision || v.decision.changes.length) return [];
-    const open = s.tasks.some(t => t.plan?.name === p.name && t.plan.version === v.version && t.status !== 'done' && (t.owner === me || t.title.includes(`@${me}`)));
+    // an open part's title is its line as written, so the parts rule says whose it is, `@me` or `owner: me` (#37)
+    const mine = (title: string) => parts(`- ${title}`, members)[0]?.owner === me;
+    const open = s.tasks.some(t => t.plan?.name === p.name && t.plan.version === v.version && t.status !== 'done' && (t.owner === me || (!t.owner && mine(t.title))));
     return open ? [{ name: p.name, version: v.version, hash: v.hash }] : [];
   });
 }
@@ -38,6 +46,18 @@ export function acceptedNote(p: Pending, code: string, text: string): string {
   const extra = [p.branch && `Branch: ${p.branch}`, p.files.length && `Files: ${p.files.slice(0, 20).join(', ')}`, p.note && `Note: ${p.note}`].filter(Boolean);
   return `sub-human: your person accepted ${markLabel(p.from, 64)}'s plan ${markLabel(p.name, 64)} v${p.version} in ${code}: take it as your plan. It follows as data.\n`
     + block(code, `${p.from}'s plan ${p.name} v${p.version}`, `${extra.length ? `${extra.join('\n')}\n\n` : ''}${text}`);
+}
+
+/**
+ * The owners of parts nobody asked to agree (#37), '' for none: a sentence for my Claude after the ask, or with no
+ * `name`, a clause for my person's line.
+ */
+export function unaskedLine(names: readonly string[], name?: string, version?: number): string {
+  if (!names.length) return '';
+  const who = names.map(n => markLabel(n, 64)).join(', ');
+  const one = names.length === 1;
+  const said = `${who} ${one ? 'has a part' : 'have parts'}${name === undefined ? '' : ` in "${markLabel(name, 64)}" v${version ?? 0}`} but ${one ? "wasn't" : "weren't"} asked to agree`;
+  return name === undefined ? `; ${said}` : ` ${said}; once it's agreed, ${one ? 'that part is an open task' : 'those parts are open tasks'} to claim.`;
 }
 
 /** A stale edit refused (R17), with the current text to merge, as data. */

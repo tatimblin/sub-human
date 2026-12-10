@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Plan, RoomState } from '../core/entries.js';
-import { freeName, planName } from './plans-cards.js';
+import { freeName, planName, reviewCard, reviewersCard } from './plans-cards.js';
+import { LARDER, LARDER_TEXT } from '../test/support/larder.js';
 
 test('a plan is named by its first three meaningful words, at most 24 characters, stop words left out (R18)', () => {
   const cases: readonly (readonly [string, string])[] = [
@@ -39,4 +40,28 @@ test('freeName: a taken name gets a number, kept within 24 characters; only the 
     assert.deepEqual(freeName(room, name, 'ann', scope, again), want, what);
     assert.ok(freeName(room, name, 'ann', scope, again).name.length <= 24, what);
   }
+});
+
+test('the review card names who is behind a version beyond its sender, and my part or that none is mine (R21, #37)', () => {
+  assert.equal(reviewCard(LARDER, null, LARDER_TEXT, 'cal').question,
+    'dev asks you to agree on plan larder v4, by ada, dev, with changes asked by eli (5 lines, new to you). Your part: the API. To ask for changes, type them under Other.');
+  assert.match(reviewCard(LARDER, null, LARDER_TEXT, 'eli').question, /\(5 lines, new to you\)\. No part of it is yours\. To ask/);
+  // its sender alone, and no parts: the card as before
+  const alone = { ...LARDER, credit: { wrote: ['dev'], changes: [], asked: ['cal'] } };
+  assert.equal(reviewCard(alone, null, '# Larder', 'cal').question, 'dev asks you to agree on plan larder v4 (1 lines, new to you). To ask for changes, type them under Other.');
+});
+
+test('who should agree: owners of parts first, each with its part under it; owners past three named in the question (R21, #37)', () => {
+  const member = (name: string, here: boolean) => ({ name, machines: here ? ['m'] : [], since: 0, kicked: false });
+  const s: RoomState = { seq: 0, hash: '', members: ['ann', 'bob', 'cy', 'dee', 'eve', 'fay'].map(n => member(n, n === 'bob' || n === 'cy')), plans: [], sent: [], tasks: [], recent: [] };
+  const plain = reviewersCard(s, 'ann', 'p', 1, '# P\n- the store');
+  assert.deepEqual(plain, { question: 'Who should agree on p v1? Pick them, or type names under Other.', options: ['bob', 'cy', 'dee', 'Nobody yet'], multiSelect: true });
+  const owned = reviewersCard(s, 'ann', 'p', 1, '# P\n- @eve the store\n- @ann my part\n- owner: dee the docs\n- @eve tests');
+  assert.deepEqual(owned, {
+    question: 'Who should agree on p v1? Pick them, or type names under Other.', options: ['dee', 'eve', 'bob', 'Nobody yet'], multiSelect: true,
+    lines: { dee: 'has a part: the docs', eve: 'has a part: the store; tests' },
+  });
+  const many = reviewersCard(s, 'ann', 'p', 1, '# P\n- @fay a\n- @eve b\n- @dee c\n- @bob d\n- @cy e');
+  assert.deepEqual(many?.options, ['bob', 'cy', 'dee', 'Nobody yet']);
+  assert.equal(many?.question, 'Who should agree on p v1? Pick them, or type names under Other. fay, eve also have parts: type them under Other.');
 });

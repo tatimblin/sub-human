@@ -187,6 +187,31 @@ export function parts(text: string, members: readonly string[]): readonly Part[]
   return out;
 }
 
+/**
+ * Who stands behind a version of a plan (R21, #37), from the room's record alone, never from the plan's own text:
+ * who wrote it (each member who stored a version up to it, first first), who asked for the changes that led to it,
+ * and who was asked to agree on it.
+ */
+export interface Credit { readonly wrote: readonly string[]; readonly changes: readonly string[]; readonly asked: readonly string[] }
+
+export function credit(plan: Plan, version: number): Credit {
+  const upTo = plan.versions.filter(v => v.version <= version);
+  const wrote = [...new Set(upTo.map(v => v.from))];
+  const changes = [...new Set(upTo.filter(v => v.version < version).flatMap(v => [...v.answers.filter(a => a.answer === 'changes').map(a => a.name), ...(v.decision?.changes ?? [])]))];
+  return { wrote, changes: changes.filter(n => !wrote.includes(n)), asked: upTo.at(-1)?.asked ?? [] };
+}
+
+/** `ada, with changes asked by eli, dev`: who wrote a version, for a line that already says "by". */
+export function creditLine(c: Credit, max = 4): string {
+  const names = (xs: readonly string[]) => (xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', '));
+  return `${names(c.wrote)}${c.changes.length ? `, with changes asked by ${names(c.changes)}` : ''}`;
+}
+
+/** The owners of a version's parts that nobody asked to agree on it: when it is agreed, their parts are open tasks (R20). */
+export function unasked(owned: readonly Part[], asked: readonly string[], writer: string): string[] {
+  return [...new Set(owned.map(p => p.owner))].filter(n => n !== writer && !asked.includes(n));
+}
+
 function clean(s: string): string {
   return s.replace(/^\s*part\s*:\s*/i, '').replace(/[*`]/g, '').replace(/\s+/g, ' ').replace(/^[\s:,–—-]+|[\s:,–—-]+$/g, '').slice(0, LIMITS.short);
 }

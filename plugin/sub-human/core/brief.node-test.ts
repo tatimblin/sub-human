@@ -49,7 +49,7 @@ test('the catch-up: who is doing what, plans, open tasks, then updates newest fi
     '- ann (working) in web on feat/paging: paging handler. Edited src/server.js, src/store.js',
     '- bob (idle, waiting on a permission prompt)',
     'Plans:',
-    '- api version 2 by ann: bob agreed; waiting on cy',
+    '- api version 2 by ann, with changes asked by bob: bob agreed; waiting on cy', // who asked for v1's changes (#37)
     '- store version 1 by bob: agreed by ann',
     '- mine version 1 sent by bob to ann: ann accepted',
     'Open tasks:',

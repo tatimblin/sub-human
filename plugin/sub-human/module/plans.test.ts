@@ -74,6 +74,26 @@ test('a room plan is stored, the people picked are asked, and the approval reach
   await $.session.end(END)
 })
 
+test('who should agree puts the plan\'s owners first with their part under them; an owner left out is named to my Claude, and on a next version to me (R21, #37)', async ($, on) => {
+  const { clock, w, room, start } = await inRoom($, on, { others: ['carol', 'dee', 'eve', 'bob'] })
+  await start()
+  w.plan = PAGING // bob owns the Handler, past three members in the room's order
+  w.answer('Get agreement', 'carol')
+  const r = await $.tool.call(EXIT.input)
+  expect(w.asked[1]?.options).toEqual(['bob', 'carol', 'dee', 'Nobody yet'])
+  expect(w.described[1]).toEqual(['has a part: Handler', '', '', ''])
+  expect(entries(room, 'plan_ask')).toMatchObject([{ people: ['carol'] }])
+  expect(r.context).toEqual([`sub-human: this approved plan is room plan "cursor-paging" v1 in ${room.code}. Plan "cursor-paging" v1 is out for agreement with carol. Don't start building it until it's decided; you'll be told. bob has a part in "cursor-paging" v1 but wasn't asked to agree; once it's agreed, that part is an open task to claim.`])
+  // the next version asks the same people with no card: my person's one line says who is still left out
+  await room.poll(clock)
+  w.plan = `${PAGING}- and a test\n`
+  await $.tool.call(EXIT.input)
+  expect(w.asked).toHaveLength(2)
+  expect(room.logs).toContain('sub-human: shared as "cursor-paging" v2; asked carol again; bob has a part but wasn\'t asked to agree')
+  untouched(w)
+  await $.session.end(END)
+})
+
 test('only the session whose person asked waits: its wait survives a restart; an ask made elsewhere wakes nothing here (R21a)', async ($, on) => {
   const { clock, w, room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
   await start()
@@ -222,7 +242,7 @@ test('a plan I am asked about is a card at my turn\'s end; Agree is recorded, an
   w.answer('Agree')
   await $.turn.complete(TURN)
   expect(w.asked).toEqual([{
-    question: 'bob asks you to agree on plan paging v1 (5 lines, new to you). To ask for changes, type them under Other.',
+    question: 'bob asks you to agree on plan paging v1 (5 lines, new to you). Your part: Store. To ask for changes, type them under Other.',
     options: ['Agree', 'Ask for changes', 'Read the full plan'], multiSelect: false,
   }])
   expect(entries(room, 'plan_answer')).toMatchObject([{ from: 'alice', by: 'person', name: 'paging', version: 1, answer: 'agree' }])
@@ -250,7 +270,7 @@ test('ask for changes: text typed under Other is the note; the label asks for th
   await room.poll(clock)
   w.answer('the cursor must stay a string')
   await $.turn.complete(TURN)
-  expect(w.asked[2]?.question).toBe('bob asks you to agree on plan paging v2 (since v1: 1 line added, 0 removed, first "- keep the cursor opaque"). To ask for changes, type them under Other.')
+  expect(w.asked[2]?.question).toBe('bob asks you to agree on plan paging v2, by bob, with changes asked by alice (since v1: 1 line added, 0 removed, first "- keep the cursor opaque"). Your part: Store. To ask for changes, type them under Other.')
   expect(entries(room, 'plan_answer').at(-1)).toMatchObject({ version: 2, answer: 'changes', note: 'the cursor must stay a string' })
   untouched(w)
   await $.session.end(END)
@@ -267,7 +287,7 @@ test('Read the full plan opens a pane with the diff and the whole text; taller t
   expect(w.opened).toEqual([PLAN_PANE])
   const pane = await $.ui.mount({ plugin: 'sub-human', surface: 'terminal', component: 'Pane', requestId: PLAN_PANE, props: PANE })
   const text = (await pane.findAll({ type: 'Text' })).map(t => t.text)
-  expect(text.slice(0, 3)).toEqual(['Plan paging v2 by bob', ' ', 'Changes since v1:'])
+  expect(text.slice(0, 5)).toEqual(['Plan paging v2 by bob', 'Parts: alice (Store); bob (Handler)', 'Asked to agree: alice', ' ', 'Changes since v1:'])
   expect(text).toContain('-- `listTasks(cursor)` returns `{items, next}`')
   expect(text).toContain('+- `listTasks(cursor)` returns `{items, cursor}`')
   expect(text.slice(text.indexOf('The full plan:') + 1, text.indexOf('The full plan:') + 2)).toEqual(['# Cursor paging'])

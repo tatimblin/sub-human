@@ -13,7 +13,7 @@ import { markLabel, why } from '../core/text.js';
 import type { PlanAct } from '../core/api.js';
 import { askerTag } from '../core/deliver.js';
 import { sha256 } from '../core/hash.js';
-import { latestVersion, sentFiles } from '../core/plans.js';
+import { latestVersion, parts, sentFiles, unasked } from '../core/plans.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
 import { secretIn } from '../core/secrets.js';
@@ -21,8 +21,8 @@ import { blobFile } from '../home.js';
 import { request } from './bridge.js';
 import type { Card } from './plans-cards.js';
 import type { Revision } from './plans-cards.js';
-import { DONT, SEND, SHARE_QUESTION, approval, choice, described, freeName, recipients, recipientsCard, reviewers, reviewersCard, sendCard } from './plans-cards.js';
-import { staleNote } from './plans-notes.js';
+import { DONT, SEND, approval, choice, freeName, recipients, recipientsCard, reviewers, reviewersCard, sendCard } from './plans-cards.js';
+import { staleNote, unaskedLine } from './plans-notes.js';
 import { planSession, registerReview } from './plans-review.js';
 import type { InRoom } from './session.js';
 import { session } from './session.js';
@@ -60,10 +60,12 @@ export function planCall(input: unknown, room: InRoom): Result<ToolPlan> {
 
 export function registerPlans(on: On): void {
   registerReview(on);
-  // `$.ui.ask` takes labels only: the approval card's lines under its options are added to the dialog's own call
+  // `$.ui.ask` takes labels only: a card's lines under its options are added to the dialog's own call, by its question
+  const cardLines = new Map<string, Readonly<Record<string, string>>>();
   on('tool.call', { tool: 'AskUserQuestion' }, (_, e, next) => {
-    if (e.questions[0]?.question !== SHARE_QUESTION) return next(e);
-    return next({ ...e, questions: e.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o, description: described(o.label) ?? o.description })) })) });
+    const lines = cardLines.get(e.questions[0]?.question ?? '');
+    if (!lines) return next(e);
+    return next({ ...e, questions: e.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o, description: lines[o.label] ?? o.description })) })) });
   });
   on('tool.call', { tool: 'ExitPlanMode' }, async ($, e, next) => {
     const r = await next(e);
@@ -87,11 +89,16 @@ export function registerPlans(on: On): void {
       session.waiting = [...session.waiting, { name, version }];
       return true;
     };
-    const ask = (c: Card) => $.ui.ask(c.question, { options: c.options, header: 'Plan', ...(c.multiSelect && { multiSelect: true }) }).catch(() => null);
+    const ask = (c: Card) => {
+      if (c.lines) cardLines.set(c.question, c.lines);
+      return $.ui.ask(c.question, { options: c.options, header: 'Plan', ...(c.multiSelect && { multiSelect: true }) }).catch(() => null).finally(() => cardLines.delete(c.question));
+    };
     const told = (line: string) => ({ ...r, context: [...(r.context ?? []), `sub-human: ${line}`] });
     // a room plan with people asked to agree waits for their answer (R21a); the approval result itself is untouched
+    // and an owner of a part nobody asked is named, since their part only becomes an open task (#37)
+    const left = (people: readonly string[]) => unasked(parts(text, s.members.filter(m => !m.kicked).map(m => m.name)), people, room.name);
     const shared = (as: string, at: number, people: readonly string[], asked: boolean) => told(`this approved plan is room plan "${markLabel(as, 64)}" v${at} in ${room.code}.${asked
-      ? ` Plan "${markLabel(as, 64)}" v${at} is out for agreement with ${people.map(p => markLabel(p, 64)).join(', ')}. Don't start building it until it's decided; you'll be told.` : ''}`);
+      ? ` Plan "${markLabel(as, 64)}" v${at} is out for agreement with ${people.map(p => markLabel(p, 64)).join(', ')}. Don't start building it until it's decided; you'll be told.${unaskedLine(left(people), as, at)}` : ''}`);
     // a next version of a room plan, asked of the same people again; `drawn` when no card asked for it
     const revise = async (rev: Revision, drawn: boolean) => {
       const at = await plan({ act: 'edit', name: rev.name, base: rev.base, text });
@@ -100,7 +107,7 @@ export function registerPlans(on: On): void {
       const asked = await askFor(rev.name, at.value, rev.people);
       const again = asked ? `; asked ${rev.people.join(', ')} again` : '';
       if (drawn) {
-        $.ui.log(`sub-human: shared as "${rev.name}" v${at.value}${again}`);
+        $.ui.log(`sub-human: shared as "${rev.name}" v${at.value}${again}${asked ? unaskedLine(left(rev.people)) : ''}`);
         session.drawn++; // within the lines a prompt's turn may draw (R41)
       }
       return shared(rev.name, at.value, rev.people, asked);
@@ -144,7 +151,7 @@ export function registerPlans(on: On): void {
     const at = await plan({ act: 'edit', name: as, base, text, scope: 'group' });
     if (!at.ok) return r;
     planSession.stored.set(as, file);
-    const card = reviewersCard(s, room.name, as, at.value);
+    const card = reviewersCard(s, room.name, as, at.value, text);
     const people = card ? reviewers(await ask(card), s, room.name) : [];
     const asked = await askFor(as, at.value, people);
     return shared(as, at.value, people, asked);
