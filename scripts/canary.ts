@@ -8,7 +8,8 @@
  * 1. install   `npm i --prefix <tmp>/sub-human-canary/<TAG>` of @anthropic-ai/claude-code@TAG (never global). The
  *              package's bin/claude.exe is a stub its postinstall replaces with the platform package's native binary;
  *              scripts/lib/claude-bin.ts install takes that binary itself, as it does for the pinned one.
- * 2. typings   the binary's declarations (scripts/typings.ts extractTypings) diffed against the snapshot typings/.
+ * 2. typings   the binary's declarations (scripts/typings.ts extractTypings) diffed against the snapshot typings/,
+ *              for the version npm installed (a build from 2.1.340 on has no VERSION literal).
  *              A diff is reported, not failed: the probe below is what judges it.
  * 3. probe     core/cc/contract.json: api entries against the new typings, internal ones against the new binary
  *              (scripts/probe-cc.ts, without its snapshot version check).
@@ -105,8 +106,8 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv, timeout: numbe
   return { ok: status === 0, status, tail: tail(out) };
 }
 
-/** Steps 2 and 3 over the installed binary. */
-function inspect(bin: string, prefix: string): Pick<Steps, 'typings' | 'probe'> {
+/** Steps 2 and 3 over the installed binary; its version is npm's, else the binary's VERSION literal. */
+function inspect(bin: string, prefix: string, installed: string | null): Pick<Steps, 'typings' | 'probe'> {
   const found = readContract();
   if (!found.ok) return { typings: { ok: false, error: found.error, roots: [] }, probe: null };
   const contract = found.value;
@@ -114,12 +115,12 @@ function inspect(bin: string, prefix: string): Pick<Steps, 'typings' | 'probe'> 
   const binary = buf.toString('latin1');
   const dir = path.join(prefix, 'typings');
   fs.rmSync(dir, { recursive: true, force: true });
-  const version = binaryVersion(binary);
-  const why = version === null ? 'no VERSION literal in the binary' : extractTypings(buf, version, dir);
+  const version = installed ?? binaryVersion(binary);
+  const why = version === null ? 'no version: none in the npm package nor the binary' : extractTypings(buf, version, dir);
   const read = (d: string, r: string): string | null => { try { return fs.readFileSync(path.join(d, r, 'index.d.ts'), 'utf8'); } catch { return null; } };
   const typings = why !== null ? { ok: false, error: why, roots: [] }
     : { ok: true, roots: typingsDiff(Object.fromEntries(ROOTS.map(r => [r, read(TARGET, r)])), Object.fromEntries(ROOTS.map(r => [r, read(dir, r) ?? '']))) };
-  return { typings, probe: report(contract, bin, { typings: why === null ? readTypings(dir) : null, binary }, null) };
+  return { typings, probe: { ...report(contract, bin, { typings: why === null ? readTypings(dir) : null, binary }, null), version } };
 }
 
 function main(): number {
@@ -138,7 +139,7 @@ function main(): number {
     typings: null, probe: null, module: null, validate: null,
   };
   if (bin) {
-    Object.assign(steps, inspect(bin, prefix));
+    Object.assign(steps, inspect(bin, prefix, 'version' in inst ? inst.version : null));
     const env: NodeJS.ProcessEnv = { ...process.env, SUB_HUMAN_CLAUDE_BIN: bin, CLAUDE_CONFIG_DIR: configDir };
     steps.module = run(process.execPath, [path.join(REPO, 'scripts', 'test-mods.ts')], env, 600_000);
     steps.validate = run(bin, ['plugin', 'validate', PLUGIN, '--strict'], env, 120_000);

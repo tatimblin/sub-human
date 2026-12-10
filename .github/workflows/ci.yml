@@ -105,11 +105,17 @@ jobs:
 
   # The early warning (docs/TESTING.md §7): Claude Code's latest and next from npm, each with its typings diffed
   # against typings/, the probe, the kit tests (modules off fails) and plugin validate --strict. No model calls.
+  # next only reports (its job can fail, the run stays green); latest keeps one open issue labelled canary: opened at
+  # a failure, commented once for each new version that still fails, closed when latest passes again.
   canary:
     name: canary (claude-code@${{ matrix.tag }})
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    continue-on-error: ${{ matrix.tag == 'next' }}
+    permissions:
+      contents: read
+      issues: write
     strategy:
       fail-fast: false
       matrix:
@@ -125,7 +131,32 @@ jobs:
           git config --global user.email "ci@sub-human.invalid"
       - run: npm ci
       - name: npm run canary
-        run: npm run canary -- ${{ matrix.tag }}
+        id: canary
+        shell: bash
+        run: npm run canary -- ${{ matrix.tag }} | tee canary.txt
+      - name: one issue for latest
+        if: always() && matrix.tag == 'latest' && (steps.canary.outcome == 'success' || steps.canary.outcome == 'failure')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.canary.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --label canary --state open --json number -q '.[0].number')
+          if [ "$OUTCOME" = success ]; then
+            [ -z "$open" ] || gh issue close "$open" --comment "The canary passes on latest again: $RUN"
+            exit 0
+          fi
+          report=$(sed -n '/^canary latest/,$p' canary.txt)
+          # shellcheck disable=SC2016 # the backticks are the report's code fence
+          body=$(printf 'The nightly canary failed: %s\n\n```\n%s\n```\n' "$RUN" "$report")
+          if [ -z "$open" ]; then
+            gh label create canary --color B60205 --description 'The nightly canary on Claude Code latest' 2>/dev/null || true
+            gh issue create --title 'Canary: fails on Claude Code latest' --label canary --body "$body"
+          elif ! gh issue view "$open" --json body,comments -q '[.body] + [.comments[].body] | join("\n")' | grep -qF "$(head -1 <<<"$report")"; then
+            gh issue comment "$open" --body "$body"
+          fi
       - name: keep the summary
         if: always()
         uses: actions/upload-artifact@v4
