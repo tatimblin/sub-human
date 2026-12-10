@@ -174,7 +174,7 @@ plugin/sub-human/
   cli.ts           the one node entry for command hooks, and doctor and help in a terminal
   keys.ts          the machine key; home.ts where files live (~/.sub-human); config.ts the knobs (§10)
   resolve-ts.ts    node's resolve hook: `./x.js` → `x.ts`
-  test/            scenes/, net/, support/ (seed-room, two-homes, fake daemon, memory-store), fixtures/ (cc/2.1.330 recordings);
+  test/            scenes/, net/, support/ (seed-room, two-homes, fake daemon, memory-store), fixtures/ (cc/ recordings, index.json names the version);
                    unit tests sit beside the code they test
 ```
 
@@ -394,7 +394,7 @@ No Claude Code task file is read or written, and the mirror never waits on a del
 | `/room` command, session end | the module's `command.run`, answering `{}` and drawing the answer with `ui.log` (no frame, no echo: docs/internals/v2-command-answer.md); command hooks (`UserPromptExpansion`, `SessionEnd`) | `command.run` typed, its `{}` adding no row internal; the command hooks documented, and they survive managed-machine policy |
 | Managed machines | The guard skips user hooks on `classic.*`, `prompt.compose`, `prompt.section`, `prompt.context`, `prompt.attachment`, `skill.prompt`, `attribution.text`, `telemetry.log`, `session.compact`, `settings.read`, and on `session.append` rows filtered by door. `allowManagedModsOnly` refuses the module, but leaves `hooks.json` hooks alone. | documented; v2 needs none of the skipped hooks |
 
-**Internals, as built:** 5 of the 10 allowed: the task-tool gate, the wake prompt's frame, honouring a `session.send` answer without `next` (U6 confirmed it on 2.1.330), `sessionTitle` uniqueness, and a `command.run` answer `{}` adding no row. Total contract entries: 24.
+**Internals, as built:** 5 of the 10 allowed: the task-tool gate, the wake prompt's frame, honouring a `session.send` answer without `next` (U6 confirmed it on 2.1.330), `sessionTitle` uniqueness, and a `command.run` answer `{}` adding no row. Total contract entries: 25.
 
 **Also used, typed:** `$.session.version()` (the version a session runs, which its pings tell the daemon for doctor); the module registers `session.start` in several parts, each with its own matcher, because an event registered twice without one doesn't load.
 
@@ -446,7 +446,7 @@ The full plan is `docs/TESTING.md`: its layers, the test kit pattern, fixtures, 
   - R19's three properties each have a test.
 - **Requirements trace.** `docs/TESTING.md` §12 maps every P0 and P1 requirement to the tests that name it.
 - **Live gate.** One scripted run per release with real Claude sessions, in each permission mode, covering a no-plan pairing, a plan-then-build, a non-code task and an injection scene (PRD Q-2). It records tokens per hour (Q9), colleague context per turn (R15a) and lines per person.
-- **Canary.** Nightly, against Claude Code `latest` and `next`: the contract probe plus a typings diff (C1).
+- **Canary.** Nightly, against Claude Code `latest` and `next`: the contract probe, a typings diff, the module tests and `plugin validate --strict` (C1). `next` only reports; `latest` keeps one open `canary` issue (TESTING §7).
 
 ## 13. Build order
 

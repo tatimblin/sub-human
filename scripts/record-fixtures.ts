@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * record-fixtures: real Claude Code payloads for the tests (docs/TESTING.md §8), recorded once per Claude Code version
- * into plugin/sub-human/test/fixtures/cc/<version>/ (one <name>.json each, plus index.json).
+ * record-fixtures: real Claude Code payloads for the tests (docs/TESTING.md §8), recorded with the pinned Claude Code
+ * into plugin/sub-human/test/fixtures/cc/ (one <name>.json each, plus index.json, which names the version). Recording on
+ * a new version starts the folder afresh; on the same version, a run replaces only the sessions it records.
  *
  * It runs the pinned binary (scripts/lib/claude-bin.ts) with `claude -p` over stream-json, the default model, in a temp
  * git project (with a bare local remote to push to), with a throwaway logging plugin (scripts/record-fixtures/plugin: a
@@ -18,7 +19,8 @@
  *
  *   node scripts/record-fixtures.ts [--only steps,plan,extra] [--out DIR] [--budget USD]   about $0.30; prints the cost
  *
- * --only re-records those sessions and keeps the others' fixtures. index.json keeps every run's cost.
+ * --only re-records those sessions and keeps the others' fixtures, when they were recorded on the same version.
+ * index.json keeps every run's cost.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -153,13 +155,14 @@ export const GAPS: string[] = [
  * runs; costUsd their sum. `dropped` lists the old names a re-recorded session no longer has.
  */
 export function mergeIndex(old: Index | null, version: string, run: v.InferOutput<typeof Run>, added: Fixture[]): { index: Index, dropped: string[] } {
-  const kept = Object.entries(old?.fixtures ?? {}).filter(([, e]) => !run.sessions.includes(e.session));
+  const same = old?.version === version ? old : null; // another version's fixtures are all dropped
+  const kept = Object.entries(same?.fixtures ?? {}).filter(([, e]) => !run.sessions.includes(e.session));
   const fixtures: Index['fixtures'] = Object.fromEntries(kept);
   for (const f of added) {
     const tool = field(f.input, 'tool');
     fixtures[f.name] = { event: f.event, session: f.session, ...(typeof tool === 'string' && { tool }), ...(f.hook && { hook: f.hook }) };
   }
-  const runs = [...(old?.runs ?? []), run];
+  const runs = [...(same?.runs ?? []), run];
   const costUsd = Number(runs.reduce((sum, r) => sum + r.costUsd, 0).toFixed(4));
   const dropped = Object.keys(old?.fixtures ?? {}).filter(n => !(n in fixtures));
   return { index: { version, costUsd, runs, gaps: GAPS, fixtures }, dropped };
@@ -290,7 +293,7 @@ async function main(argv: string[]): Promise<number> {
   const version = probedVersion();
   const only = flag(argv, '--only')?.split(',');
   const budget = Number(flag(argv, '--budget') ?? '0.5'); // the most all sessions together may spend
-  const outDir = path.resolve(flag(argv, '--out') ?? path.join(FIXTURES, version));
+  const outDir = path.resolve(flag(argv, '--out') ?? FIXTURES);
   const found = claudeBin(version);
   if ('error' in found) { process.stderr.write(`record-fixtures: ${found.error}\n`); return 1; }
   const work = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sh-rec-')));

@@ -111,7 +111,7 @@ export interface Room {
 const HINT = { isDraft: false, isWorking: false, hint: '? for shortcuts' } as const;
 export const HOME = '/home/me/.sub-human';
 export const SESSION = 'session-1';
-/** My recorded edit (test/fixtures/cc/2.1.330/tool-edit.json); the session runs in the folder it edits in. */
+/** My recorded edit (test/fixtures/cc/tool-edit.json); the session runs in the folder it edits in. */
 export const EDIT = toolFixture('tool-edit', 'Edit', kitReader);
 export const CWD = EDIT.input.file_path.slice(0, EDIT.input.file_path.lastIndexOf('/'));
 /** The edited file as the room names it, relative to CWD. */

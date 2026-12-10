@@ -69,8 +69,8 @@ test('typingsDiff: the lines only one side has, the version line aside', () => {
 
 const contract = (() => {
   const r = parseContract({ note: 'n', probed: '2.1.330', entries: [
-    { id: 'w', kind: 'api', feature: 'wake', surface: 's', checked: [], note: 'n', typings: ['submit('] },
-    { id: 'g', kind: 'internal', feature: 'tasks-bridge', surface: 's', checked: [], note: 'n', search: ['ENABLE_TASKS'], reason: 'r', fallback: 'f', request: 'q' },
+    { id: 'w', kind: 'api', feature: 'wake', surface: 's', note: 'n', typings: ['submit('] },
+    { id: 'g', kind: 'internal', feature: 'tasks-bridge', surface: 's', note: 'n', search: ['ENABLE_TASKS'], reason: 'r', fallback: 'f', request: 'q' },
   ] });
   assert.ok(r.ok, r.ok ? '' : r.error);
   return r.value;

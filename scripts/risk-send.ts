@@ -6,7 +6,7 @@
  * A temp plugin's module hooks session.send: for `*.TESTROOM` it records the send and answers `{ isDelivered: true }`
  * without `next`; any other address goes on with `next` and its result is recorded (the control). At session.start
  * it also sends, model-free, through `$.session.send` and `$.tool.call` of SendMessage. Then one `claude -p` (the
- * pinned 2.1.330, the default model, capped at $0.10) is asked to SendMessage `bob.TESTROOM` and `carol.ELSEWHERE`.
+ * pinned version, the default model, capped at $0.10) is asked to SendMessage `bob.TESTROOM` and `carol.ELSEWHERE`.
  * The evidence: what the hook recorded, each SendMessage tool result as the model read it, and the reply.
  *
  *   node scripts/risk-send.ts                 the model run; print the evidence as JSON

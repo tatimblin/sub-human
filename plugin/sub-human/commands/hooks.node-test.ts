@@ -1,4 +1,4 @@
-// The command hooks on recorded stdin (test/fixtures/cc/2.1.330, and test/fixtures/hooks for what -p can't record),
+// The command hooks on recorded stdin (test/fixtures/cc/, and test/fixtures/hooks for what -p can't record),
 // in-process over the fake daemon; cli.node-test.ts runs them through hooks/node.sh.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

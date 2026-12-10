@@ -1,1 +1,3 @@
 typings/** linguist-generated=true
+plugin/sub-human/test/support/kit-fixtures.ts linguist-generated=true
+plugin/sub-human/test/fixtures/cc/** linguist-generated=true

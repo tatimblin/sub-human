@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * kit-fixtures: the recorded Claude Code fixtures as a module the test kit can load. A kit test imports code only (no
- * JSON, no file reads), so test/support/kit-fixtures.ts holds every fixture of test/fixtures/cc/<probed>/, and its
+ * JSON, no file reads), so test/support/kit-fixtures.ts holds every fixture of test/fixtures/cc/, and its
  * `kitReader` feeds test/support/fixtures.ts's typed loaders, which check each shape as they do under node.
  *
  *   node scripts/kit-fixtures.ts            write kit-fixtures.ts
@@ -10,9 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN } from './lib/paths.ts';
-import { probedVersion } from './lib/claude-bin.ts';
 
-export const fixtureDir = (version: string = probedVersion()): string => path.join(PLUGIN, 'test', 'fixtures', 'cc', version);
+/** The recorded fixtures: one folder whatever the pinned version; index.json names the version they were recorded on. */
+export const FIXTURE_DIR: string = path.join(PLUGIN, 'test', 'fixtures', 'cc');
 export const KIT_FILE: string = path.join(PLUGIN, 'test', 'support', 'kit-fixtures.ts');
 
 /** kit-fixtures.ts's text for the fixtures in `dir`: each file's parsed JSON under its name, in name order. */
@@ -37,7 +37,7 @@ export function kitText(dir: string): string {
 }
 
 function main(): number {
-  const dir = fixtureDir();
+  const dir = FIXTURE_DIR;
   const want = kitText(dir);
   if (!process.argv.includes('--check')) { fs.writeFileSync(KIT_FILE, want); return 0; }
   const have = fs.existsSync(KIT_FILE) ? fs.readFileSync(KIT_FILE, 'utf8') : '';

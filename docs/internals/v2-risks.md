@@ -57,7 +57,7 @@ model-origin case (`origin {kind:'model'}`) and the control address come from th
 
 **Notes for the build:**
 - The tool result's wording is the engine's own ("Delivered by a plugin hook; nothing else was sent."). It's internal,
-  so it belongs in `lib/cc/contract.json` as the search string that proves this behaviour (M1).
+  so it belongs in `core/cc/contract.json` as the search string that proves this behaviour (M1).
 - A `session.send` hook that throws is skipped, so the send goes native. For a `NAME.CODE` nobody carries, that
   natively fails "not reachable". `module/messages.ts` should therefore catch its own errors and answer
   `{ isDelivered: false, reason }`, rather than let the send fall through.

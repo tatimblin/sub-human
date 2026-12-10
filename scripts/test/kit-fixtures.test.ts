@@ -4,11 +4,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fixtureDir, KIT_FILE, kitText } from '../kit-fixtures.ts';
+import { FIXTURE_DIR, KIT_FILE, kitText } from '../kit-fixtures.ts';
 
 test('kit-fixtures.ts is what the fixtures give', () => {
-  const dir = fixtureDir();
-  assert.equal(fs.readFileSync(KIT_FILE, 'utf8'), kitText(dir), 'run node scripts/kit-fixtures.ts');
+  assert.equal(fs.readFileSync(KIT_FILE, 'utf8'), kitText(FIXTURE_DIR), 'run node scripts/kit-fixtures.ts');
 });
 
 test('a changed fixture changes the text', t => {

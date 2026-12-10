@@ -24,7 +24,6 @@ const common = {
   id: v.pipe(v.string(), v.regex(/^[a-z][a-z0-9-]*$/)),
   feature: v.picklist(FEATURES),
   surface: text,
-  checked: v.array(version),
   note: text,
 };
 const Fragment = v.union([text, v.strictObject({ in: text, has: v.pipe(v.array(text), v.minLength(1)) })]);
@@ -54,7 +53,7 @@ const ContractSchema: v.GenericSchema<unknown, Contract> = v.pipe(
   v.check(c => c.entries.filter(e => e.kind === 'internal').length <= INTERNAL_CAP, `at most ${INTERNAL_CAP} internal entries (PRD C2)`),
 );
 
-interface Common { id: string, feature: Feature, surface: string, checked: string[], note: string }
+interface Common { id: string, feature: Feature, surface: string, note: string }
 /**
  * A declaration in the typings: a fragment of it, or members (`has`) inside the declaration that starts at `in`, so a
  * member is tied to its parent type whatever the members around it.

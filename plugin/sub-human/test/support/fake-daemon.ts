@@ -11,6 +11,14 @@ import type { FsStore } from '../../store/fs-store.js';
 import { openFsStore } from '../../store/fs-store.js';
 import { Rooms as DaemonRooms } from '../../net/daemon/rooms.js';
 import { fsRooms } from '../../commands/context.js';
+import { parseContract } from '../../core/cc/contract.js';
+
+/** The Claude Code version the shipped contract was probed on: what a fake home's sessions run unless a test says. */
+export const PROBED: string = (() => {
+  const c = parseContract(JSON.parse(process.getBuiltinModule('node:fs').readFileSync(new URL('../../core/cc/contract.json', import.meta.url), 'utf8')));
+  if (!c.ok) throw new Error(`contract.json: ${c.error}`);
+  return c.value.probed;
+})();
 import type { Daemon, Rooms } from '../../commands/types.js';
 import { tempHome } from './command-ctx.js';
 import { must } from './must.js';
@@ -64,7 +72,7 @@ export function fakeHome(o: { machine?: string } = {}): FakeHome {
   };
   const log = async (code: string): Promise<string> => logFile(roomDir(dir, await fileKey(code)));
   const home: FakeHome = {
-    calls: [], dir, down: null, failing: new Map(), linked: new Map(), sessions: 1, modules: true, cc: ['2.1.330'], unwritable: null, now: Date.now(),
+    calls: [], dir, down: null, failing: new Map(), linked: new Map(), sessions: 1, modules: true, cc: [PROBED], unwritable: null, now: Date.now(),
     daemon: {
       putDoc: async (code, d) => guard(`put ${code} ${d.kind} ${d.doc.name}`) ?? real.handle({ op: 'put_doc', code, kind: d.kind, name: d.doc.name, doc: d.doc }),
       kick: async (code, name, by) => {
