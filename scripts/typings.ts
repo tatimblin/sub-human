@@ -6,7 +6,7 @@
  * An interactive session writes these beside a hooks module (.claude-plugin/types/); `claude plugin test` and
  * `claude plugin validate` do not, so they are taken from the binary instead, with no session:
  *   claude-code        the bundled declarations (a zstd file in the binary) behind the header a session writes
- *                      ("// Written by Claude Code X."): byte for byte what a session writes (checked on 2.1.296)
+ *                      ("// Written by Claude Code X."): byte for byte what a session wrote when last compared (2.1.296)
  *   claude-code-tools  the build's own built-in tool inputs, bundled for `claude plugin validate`. A session writes the
  *                      tools it has, so its file can differ by a tool or two
  *   claude-code-mcp    the file a session with no MCP server writes (the plugin has none)

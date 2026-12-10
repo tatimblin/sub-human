@@ -1,4 +1,4 @@
-// capture.ts on recorded tool results (test/fixtures/cc/2.1.330): what my session's work writes to the room, and the
+// capture.ts on recorded tool results (test/fixtures/cc/): what my session's work writes to the room, and the
 // presence my turns keep. Each write is a request to the kit's daemon (test/support/seed-room.ts).
 import { expect, mock, test } from 'claude-code/testing'
 import * as v from '../vendor/valibot.mjs'
@@ -7,6 +7,7 @@ import { kitReader } from '../test/support/kit-fixtures.js'
 import { CWD, EDIT, EDITED, END, START, seedRoom } from '../test/support/seed-room.js'
 
 const COMMIT = toolFixture('tool-bash-git-commit', 'Bash', kitReader)
+const SHA = /"sha":"(\w+)"/.exec(JSON.stringify(COMMIT.result))?.[1] ?? '(none recorded)' // the recorded commit's
 const NPM_TEST = toolFixture('tool-bash-test', 'Bash', kitReader)
 const CREATE = toolFixture('tool-task-create', 'TaskCreate', kitReader)
 const DONE = toolFixture('tool-task-update-completed', 'TaskUpdate', kitReader)
@@ -23,7 +24,7 @@ test('a commit and a test run are activity entries, mine and labelled my Claude\
   await $.tool.call(NPM_TEST.input)
   const mine = entries(room.store.room.lines).filter(e => e.kind === 'activity')
   expect(mine).toMatchObject([
-    { from: 'alice', by: 'claude', event: 'commit', text: 'committed 9b6afa1: add notes' },
+    { from: 'alice', by: 'claude', event: 'commit', text: `committed ${SHA}: add notes` },
     { from: 'alice', by: 'claude', event: 'test', text: 'npm test' },
   ])
   await $.session.end(END)

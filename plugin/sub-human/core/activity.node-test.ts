@@ -5,13 +5,14 @@ import { capture, plansDir } from './activity.js';
 import { bridgeOp, parseTag } from './tasks.js';
 import { toolFixture } from '../test/support/fixtures.js';
 
-// Every call here is a recorded one (test/fixtures/cc/2.1.330); where a case needs another value (a path, a command,
+// Every call here is a recorded one (test/fixtures/cc/); where a case needs another value (a path, a command,
 // a subagent's id) it changes that one field of the recorded call, never its shape.
 const ctx = (c: Partial<Context> = {}): Context => ({ name: 'ann', root: '/work/project', now: 50, ...c });
 const edit = toolFixture('tool-edit', 'Edit');
 const write = toolFixture('tool-write', 'Write');
 const planWrite = toolFixture('tool-write-2', 'Write');
 const commit = toolFixture('tool-bash-git-commit', 'Bash');
+const SHA = /"sha":"(\w+)"/.exec(JSON.stringify(commit.result))?.[1] ?? '(none recorded)'; // the recorded commit's
 const push = toolFixture('tool-bash-git-push', 'Bash');
 const npmTest = toolFixture('tool-bash-test', 'Bash');
 const failed = toolFixture('tool-bash-error', 'Bash');
@@ -23,7 +24,7 @@ test('an edit or write adds its repo-relative file to the activity document, onc
   assert.deepEqual(capture(write.input, write.result, ctx({ root: '/work/project/' })), { kind: 'doc', doc: { name: 'ann', files: ['notes.txt'], at: 50 } });
   const doc = { name: 'ann', files: ['src/a.ts'], at: 1 };
   assert.deepEqual(capture(planWrite.input, planWrite.result, ctx({ doc })),
-    { kind: 'doc', doc: { name: 'ann', files: ['src/a.ts', '.plans/without-reading-any-file-staged-firefly-of-00000000-0000-4000-8000-000000000015.md'], at: 50 } });
+    { kind: 'doc', doc: { name: 'ann', files: ['src/a.ts', planWrite.input.file_path.replace('/work/project/', '')], at: 50 } });
   // coalesced: a file already in the document changes nothing
   assert.deepEqual(capture(edit.input, edit.result, ctx({ doc: { name: 'ann', files: ['notes.txt'], at: 1 } })), { kind: 'none' });
 });
@@ -50,7 +51,7 @@ test('a plan file is no edit: in the session\'s plans directory or Claude Code\'
 
 test('a commit and a push are events from the Bash result\'s gitOperation (R12)', () => {
   assert.deepEqual(capture(commit.input, commit.result, ctx({ repo: 'project', branch: 'main' })), {
-    kind: 'events', events: [{ kind: 'activity', from: 'ann', by: 'claude', event: 'commit', text: 'committed 9b6afa1: add notes', repo: 'project', branch: 'master' }],
+    kind: 'events', events: [{ kind: 'activity', from: 'ann', by: 'claude', event: 'commit', text: `committed ${SHA}: add notes`, repo: 'project', branch: 'master' }],
   });
   assert.deepEqual(capture(push.input, push.result, ctx()), {
     kind: 'events', events: [{ kind: 'activity', from: 'ann', by: 'claude', event: 'push', text: 'pushed master', branch: 'master' }],

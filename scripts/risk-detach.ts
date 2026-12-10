@@ -8,7 +8,7 @@
  *   direct    the heart itself as the spawned child (the loop's own child, which the module's unload kills)
  *
  * Each heart writes its pid and rewrites a heartbeat file every 250 ms, and exits by itself after 60 s. The script
- * runs `claude -p "say ok"` (the pinned 2.1.330, the default model), waits for it to exit, then reads each heartbeat
+ * runs `claude -p "say ok"` (the pinned version, the default model), waits for it to exit, then reads each heartbeat
  * twice 5 s apart, kills every heart it started (capped at $0.10, so the turn ends normally), and removes what the
  * run left (cleanUp).
  *

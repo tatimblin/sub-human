@@ -29,9 +29,9 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
     XK), `pathways/` (tailscale, ssh, pipe), `host.ts`, `link.ts`, `invite.ts`, `proxy-v2.ts`.
   - top level: `cli.ts` (the one node entry; `hooks/node.sh` finds node), `keys.ts`, `home.ts`, `config.ts`,
     `resolve-ts.ts`. `vendor/`: committed ESM builds of valibot, ignore, diff and ws, with `VENDOR.json`.
-  - tests beside the code; `test/` holds scenes, net tests, fixtures (`fixtures/cc/2.1.330`) and `support/`.
-- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, typings, vendor, record-fixtures, version
-  check, the kit runner; their tests in `scripts/test/*.test.ts`. `typings/`: Claude Code's declarations (2.1.330).
+  - tests beside the code; `test/` holds scenes, net tests, fixtures (`fixtures/cc/`, its `index.json` names the version recorded on) and `support/`.
+- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, repin, typings, vendor, record-fixtures, version
+  check, the kit runner; their tests in `scripts/test/*.test.ts`. `typings/`: Claude Code's declarations, of the pinned version (contract `probed`).
 
 ## Commands
 
@@ -43,7 +43,7 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
 - `npm run typecheck`: the plugin, the runtime alone (`isolatedDeclarations`), the scripts.
 - `npm run lint`: oxlint type-aware, the type-escape ratchet (`node scripts/ts-ratchet.ts --update` lowers it), then
   `scripts/directory-lint.ts`. `scripts/lint.ts` kills tsgolint above 4 GB (`SUB_HUMAN_LINT_CAP_MB`).
-- `npm run validate`, `npm run probe`, `npm run canary -- latest`, `npm run typings`, `npm run vendor [-- --check]`.
+- `npm run validate`, `npm run probe`, `npm run canary -- latest`, `npm run repin -- X.Y.Z`, `npm run typings`, `npm run vendor [-- --check]`.
   Run at most 2 test processes at once.
 - `node scripts/budget.ts [--final]` (ARCHITECTURE §11; `--final`: tests ≤ 1.2 × runtime, `test/support/` apart), `node scripts/trace.ts
   [--check]` (TESTING §12, from `R…` tags in test names), `node scripts/check-version.ts [BASE]`.

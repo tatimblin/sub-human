@@ -1,5 +1,5 @@
 {
- "note": "Every Claude Code fact v2 relies on (ARCHITECTURE §9). kind api: each `typings` fragment is in the typings snapshot (comments and whitespace aside), or, as {in, has}, each member is inside the declaration that starts at `in`. kind internal: undocumented, the binary holds each `search` string (ASCII: the binary keeps other text as UTF-16; a plain string, never minified code, which builds from 2.1.340 on no longer hold as text); at most 10 (PRD C2), each with its reason, its one fallback and the feature request it needs. feature: the SUB_HUMAN_CC_OFF value that turns its part off. checked: the versions the entry was checked on. Not an entry: §9's 'Managed machines' row, since v2 uses none of the hooks the guard skips, and the command hooks it leaves alone are command-hooks. npm run probe checks them all.",
+ "note": "Every Claude Code fact v2 relies on (ARCHITECTURE §9). kind api: each `typings` fragment is in the typings snapshot (comments and whitespace aside), or, as {in, has}, each member is inside the declaration that starts at `in`. kind internal: undocumented, the binary holds each `search` string (ASCII: the binary keeps other text as UTF-16; a plain string, never minified code, which builds from 2.1.340 on no longer hold as text); at most 10 (PRD C2), each with its reason, its one fallback and the feature request it needs. feature: the SUB_HUMAN_CC_OFF value that turns its part off. probed: the version every entry was last checked on, the version scripts and CI install. Not an entry: §9's 'Managed machines' row, since v2 uses none of the hooks the guard skips, and the command hooks it leaves alone are command-hooks. npm run probe checks them all.",
  "probed": "2.1.330",
  "entries": [
   {
@@ -15,9 +15,6 @@
     "gitOperation?: { commit?: { sha: string",
     "isError: true;"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "Activity updates (R12) come from the results; bashEditDiff is @internal and not used."
   },
   {
@@ -29,9 +26,6 @@
     "TaskCreate: { task: { id: string subject: string description?: string }",
     "statusChange?: { from: string to: string }"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "The native task mirror (R23) reads the results, never the task files."
   },
   {
@@ -41,9 +35,6 @@
    "surface": "$.tool.list: whether this session has the Task tools",
    "typings": [
     "list: () => Promise<ToolInfo[]>;"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "Whether they are on is typed; why they are off is task-tool-gate."
   },
@@ -56,9 +47,6 @@
     "call: EventCalls['tool']['call'];",
     "TaskList: {",
     "tasks: Array<{"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "A module's own call runs with the mod_own_call layer and opens no dialog; Claude Code's task files are never read."
   },
@@ -75,9 +63,6 @@
       "context?: readonly string[];"
      ]
     }
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "Per-turn context (R15a). Not prompt.context, which fires once per conversation. It also fires for peer and plugin prompts."
   },
@@ -102,9 +87,6 @@
      ]
     }
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "The overlap heads-up (R15d) without starting a turn, on a tool.call result. The mechanics (R42) as a $.session.append user note once a session is in its room (module/follow.ts): hidden, read with the next request whether a typed prompt's or a wake's, so a wake's visible text carries none. A /room command.run answer can't carry them: any context there echoes the typed line (command-run-empty-answer)."
   },
   {
@@ -121,9 +103,6 @@
      ]
     },
     "log: (text: string, options?: UiLogOptions) => void;"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "The room's line (R15b) at the end of the dim hint under the prompt (PromptHint's tail), not $.ui.status, which Claude Code draws as '⚠ sub-human: …' (docs/internals/v2-status-line.md); no line where no terminal draws the hint. $.ui.log for one-line notices and debug lines."
   },
@@ -142,9 +121,6 @@
      ]
     }
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "Let in / Refuse, keep / room / send, and the plan review card; $.prompt.read's draft keeps an idle moment's card off a prompt being typed (#38)."
   },
   {
@@ -155,9 +131,6 @@
    "typings": [
     "open: (pane: PaneOpenArgs) => Promise<UiOpenResult>;",
     "'ui.scroll': UiScrollInput;"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "The full plan, scrollable. An unasked pane only places from 144 columns, so it opens from the card."
   },
@@ -192,10 +165,6 @@
      ]
     }
    ],
-   "checked": [
-    "2.1.330",
-    "2.1.331"
-   ],
    "note": "The row shown while the person is alone in their room (R30): a button per way in, then the line with copy and cancel. Early access: clicks land only in fullscreen; elsewhere ctrl+x tab focuses the band. No digit hotkeys: a bare digit in an empty prompt presses a band Button."
   },
   {
@@ -205,9 +174,6 @@
    "surface": "tool.call on ExitPlanMode: result {plan, filePath?}",
    "typings": [
     "ExitPlanMode: { plan: string | null isAgent: boolean filePath?: string"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "Plan approval asks keep / room / send (R18); the rejection shape is not needed."
   },
@@ -227,9 +193,6 @@
     "'session.stop': SessionStopInput;",
     "surfaces: () => Promise<readonly RenderSurface[]>;"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "A wake (R10) is skipped when surfaces() is empty."
   },
   {
@@ -242,9 +205,6 @@
     "'turn.complete': TurnCompleteInput;",
     "hook_event_name: 'Notification'; message: string; title?: string; notification_type: string;"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "Working or idle; waiting on a permission prompt is best-effort, about 6 s late."
   },
   {
@@ -254,9 +214,6 @@
    "surface": "$.vcs.detect {root, branch} for the repo and branch",
    "typings": [
     "detect: EventCalls['vcs']['detect'];"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "$.vcs is marked experimental; a detect that rejects or answers null leaves the repo and branch unset."
   },
@@ -274,9 +231,6 @@
       "isDelivered: false;"
      ]
     }
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "Claude-to-Claude routing (R6) at the sender, because session.receive carries no sender."
   },
@@ -300,9 +254,6 @@
       "session_title?: string;"
      ]
     }
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "NAME.CODE addressing; uniqueness is session-title-unique. The title a prompt or a start arrives with is read, so NAME.CODE is set on a join and never over a title the person chose (module/session.ts retitle)."
   },
@@ -328,9 +279,6 @@
     },
     "readonly subtle: { digest("
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "There is no watch: polled every 0.5 to 1 s, 4 MiB a read; the hash chain is checked in the module."
   },
   {
@@ -342,9 +290,6 @@
     "register: (tool: ToolSpec) => Promise<",
     "'tool.run': ToolCallInput;"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "Claude's tools (share, read, plan, task) are the module's; there is no MCP server."
   },
   {
@@ -355,9 +300,6 @@
    "typings": [
     "spawn: (request: ProcessSpawnRequest) => HookStream<ProcessSpawnChunk, ProcessSpawnResult>;",
     "fetch: (url: string, init?: HttpInit) => Promise<HttpResponse>;"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "note": "The module has no Node and no import(); spawned children die with it, so a daemon detaches itself."
   },
@@ -377,9 +319,6 @@
      ]
     }
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "note": "Documented; they survive managed-machine policy, which can refuse the module. Declared immediate, a /room typed mid-turn runs at once instead of queueing behind the turn (no verb needs the model)."
   },
   {
@@ -389,10 +328,6 @@
    "surface": "a module's command.run answer {} to a prompt the person typed adds no row: no echo of the command line, no expansion hook, no model turn",
    "search": [
     "but no command.run hook answered it"
-   ],
-   "checked": [
-    "2.1.330",
-    "2.1.331"
    ],
    "reason": "A /room answer must be one plain line: a {text} answer echoes the typed command (a join line's secret) into the transcript, and the classic UserPromptExpansion block draws 'UserPromptExpansion operation blocked by hook:'.",
    "fallback": "The classic hook answers, inside Claude Code's 'blocked by hook' frame.",
@@ -408,9 +343,6 @@
     "CLAUDE_CODE_ENABLE_TASKS",
     "CLAUDE_CODE_ENABLE_TODO_TOOLS"
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "reason": "To tell the person in one line why their session has no Task tools and which launch env var turns them on (R23a).",
    "fallback": "Say only that the native task tools are off here, without the why.",
    "request": "Q12: a plugin-declared opt-in for the Task tools (not yet filed).",
@@ -425,9 +357,6 @@
     " plugin sent a message:\n",
     "This is how Claude Code surfaces a prompt a plugin submits between "
    ],
-   "checked": [
-    "2.1.330"
-   ],
    "reason": "The wake's own text (bob's Claude asks: ...) is written to read right inside that frame.",
    "fallback": "No wakes: the message waits in the status line and the next turn's context.",
    "request": "Document the frame a plugin prompt gets (not yet filed).",
@@ -440,9 +369,6 @@
    "surface": "a session.send hook's {isDelivered: true} without next is honoured: the message is not sent on, and the sender's tool reports it delivered",
    "search": [
     "Delivered by a plugin hook; nothing else was sent."
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "reason": "Claude-to-Claude messages to NAME.CODE go over the room channel, not Claude Code's own delivery.",
    "fallback": "No Claude-to-Claude messages to members on other machines.",
@@ -458,9 +384,6 @@
     "tengu_session_name_uniqueness",
     "\" is held by live pid ",
     "[session-name] uniqueness check failed"
-   ],
-   "checked": [
-    "2.1.330"
    ],
    "reason": "NAME.CODE must name one session, or a message could reach the wrong one.",
    "fallback": "No Claude-to-Claude messages by NAME.CODE.",

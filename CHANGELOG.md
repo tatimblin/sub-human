@@ -2,6 +2,16 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.6: smaller re-pins
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests, `npm run probe` and `claude plugin validate --strict`.
+
+### Changed
+- **Moving to a new Claude Code version is one command.** `npm run repin -- X.Y.Z` sets the pinned version, refreshes the
+  typings and runs the contract probe. The recorded fixtures live in one folder whose `index.json` names the version
+  they were recorded on, tests read recorded values from them, and contract entries no longer keep a per-version list.
+  Nothing changes in a session.
+
 ## 1.0.5: the contract checks hold on Claude Code 2.1.340 and later
 
 Tested on Claude Code 2.1.330 (`npm run probe`, the node, script and hooks-module tests, `claude plugin validate --strict`)

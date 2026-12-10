@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { scrubber, nameFor, answer, leftovers, mergeIndex, lastFake, encodePath, FIXTURES, GAPS, type Fixture } from '../record-fixtures.ts';
 import {
-  CC_VERSION, fixtureIndex, hookFixture, promptFixture, sendFixture, toolFixture, toolListFixture, turnFixture,
+  fixtureIndex, hookFixture, promptFixture, sendFixture, toolFixture, toolListFixture, turnFixture,
 } from '../../plugin/sub-human/test/support/fixtures.ts';
 
 test('scrubber: home and work paths, in both spellings, become stand-ins, longest first', () => {
@@ -83,20 +83,23 @@ test('mergeIndex: a re-recorded session replaces its own entries only; every run
   assert.deepEqual(index.runs.map(r => r.costUsd), [0.2, 0.05]);
   assert.equal(index.costUsd, 0.25);
   assert.deepEqual(index.gaps, GAPS);
+  const next = mergeIndex(index, '9.9.10', { date: 'd3', sessions: ['b'], costUsd: 0.1 }, [f('w', 'b')]);
+  assert.deepEqual(Object.keys(next.index.fixtures), ['w'], 'a new version starts afresh');
+  assert.deepEqual(next.dropped.sort(), ['x', 'z']);
+  assert.deepEqual(next.index.runs.map(r => r.costUsd), [0.1]);
 });
 
 test('the committed fixtures: every one listed loads, and none holds this machine\'s home, user, host or temp dir', () => {
-  const dir = path.join(FIXTURES, CC_VERSION);
   const index = fixtureIndex();
-  assert.equal(index.version, CC_VERSION);
-  const files = fs.readdirSync(dir).filter(f => f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
+  assert.match(index.version, /^\d+\.\d+\.\d+/);
+  const files = fs.readdirSync(FIXTURES).filter(f => f.endsWith('.json') && f !== 'index.json').map(f => f.replace(/\.json$/, '')).sort();
   assert.deepEqual(Object.keys(index.fixtures).sort(), files);
   assert.equal(index.costUsd, Number(index.runs.reduce((s, r) => s + r.costUsd, 0).toFixed(4)), 'the total is every run\'s');
   assert.ok(index.gaps.some(g => /Notification/.test(g)) && index.gaps.some(g => /session\.send/.test(g)));
   const home = os.homedir(), user = path.basename(home), host = os.hostname().split('.')[0] ?? '';
   const tmps = [os.tmpdir(), fs.realpathSync(os.tmpdir())];
-  for (const f of fs.readdirSync(dir)) {
-    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+  for (const f of fs.readdirSync(FIXTURES).filter(f => f.endsWith('.json'))) {
+    const text = fs.readFileSync(path.join(FIXTURES, f), 'utf8');
     for (const p of [home, ...tmps]) assert.ok(!text.includes(p) && !text.includes(encodePath(p)), `${f} holds ${p}`);
     assert.ok(host.length < 3 || !text.toLowerCase().includes(host.toLowerCase()), `${f} holds the host name`);
     assert.ok(user.length < 3 || !new RegExp(`\\b${user}\\b`).test(text), `${f} holds the user name`);
@@ -132,6 +135,6 @@ test('the committed fixtures carry the shapes the design relies on (ARCHITECTURE
   assert.equal(hookFixture('hook-session-start-steps', 'SessionStart').source, 'startup');
   assert.equal(hookFixture('hook-user-prompt-expansion-steps', 'UserPromptExpansion').command_name, 'rec:steps');
   assert.throws(() => toolFixture('tool-edit', 'Write'), /not a Write call/);
-  const moved = (n: string): string => fs.readFileSync(path.join(FIXTURES, CC_VERSION, `${n}.json`), 'utf8').replaceAll('"filePath"', '"elsewhere"');
+  const moved = (n: string): string => fs.readFileSync(path.join(FIXTURES, `${n}.json`), 'utf8').replaceAll('"filePath"', '"elsewhere"');
   assert.throws(() => toolFixture('tool-edit', 'Edit', moved), /not a Edit result with filePath/);
 });

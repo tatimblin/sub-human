@@ -158,16 +158,16 @@ One manual check per release, not in CI: a real Funnel join from a machine with 
 
 Failures are grouped by feature in `scripts/canary/last.json`; a person turns a broken feature off with `SUB_HUMAN_CC_OFF` until it's fixed.
 
-The version under test is the one npm installed (its `package.json`): builds from 2.1.340 on carry no `VERSION` literal. A pass commits nothing: re-pinning (`probed`, `typings/`, the fixtures) is a separate change, made only when needed.
+The version under test is the one npm installed (its `package.json`): builds from 2.1.340 on carry no `VERSION` literal. A pass commits nothing: re-pinning is a separate change, made only when needed: `npm run repin -- X.Y.Z` sets `probed`, refreshes `typings/` and runs the probe; re-recording the fixtures is its own, paid step.
 
 In CI, `next` only reports: its job may fail while the run stays green. `latest` keeps one open issue labelled `canary`. The issue is opened at a failure, commented once for each new version that still fails, and closed when `latest` passes again.
 
 ## 8. Fixtures from real Claude Code
 
 Stubs are only honest if their shapes are real.
-- `test/fixtures/cc/<version>/` holds recorded payloads: tool results (Edit, Bash with `gitOperation`, TaskCreate, TaskUpdate, ExitPlanMode, AskUserQuestion answers), `session.send` calls, and hook stdin.
-- They're recorded once per Claude Code version by a small capture script, as in the Q11 spike's `r1`–`r4` runs, using `claude -p` with a logging hook and the default model. That costs about $0.40 per refresh.
-- The canary checks the fixtures against the typings.
+- `test/fixtures/cc/` holds recorded payloads (its `index.json` names the version they were recorded on): tool results (Edit, Bash with `gitOperation`, TaskCreate, TaskUpdate, ExitPlanMode, AskUserQuestion answers), `session.send` calls, and hook stdin.
+- They're recorded when the pin moves, by a small capture script, as in the Q11 spike's `r1`–`r4` runs, using `claude -p` with a logging hook and the default model. That costs about $0.40 per refresh.
+- `npm run typecheck` checks the typed fixture loaders against the pinned typings; the fixture values are what the real binary sent.
 - Unit and module tests import fixtures; they never build tool results by hand.
 
 ## 9. Live gate (per release)
@@ -203,7 +203,7 @@ What exists in 1.0.0, by the milestone that brought it. Node tests run with `npm
 
 | Milestone | Tests that exist |
 |---|---|
-| M0 | `test/helpers.ts` (temp homes, the REAL CONFIG TOUCHED guard) and its test; `scripts/vendor.ts --check` (the vendor smoke tests F5 folded into the tests of the code that imports each file); the fixtures recorder (`scripts/record-fixtures.ts`) and `test/fixtures/cc/2.1.330/`; the store contract on the memory, fs and mirror stores (`store/store-contract.node-test.ts`); `core/schema.node-test.ts` (with random JSON); `net/channel.node-test.ts` (cacophony and snow vectors); `core/cc/contract.node-test.ts` |
+| M0 | `test/helpers.ts` (temp homes, the REAL CONFIG TOUCHED guard) and its test; `scripts/vendor.ts --check` (the vendor smoke tests F5 folded into the tests of the code that imports each file); the fixtures recorder (`scripts/record-fixtures.ts`) and `test/fixtures/cc/`; the store contract on the memory, fs and mirror stores (`store/store-contract.node-test.ts`); `core/schema.node-test.ts` (with random JSON); `net/channel.node-test.ts` (cacophony and snow vectors); `core/cc/contract.node-test.ts` |
 | M1 | `core/deliver`, `activity`, `secrets`, `fold`, `brief`, `mechanics`, `text` unit tests; kit tests for capture, follow, context, status and news, messages (with the sender-side risk test), wake, safety and tools; the scenes `s-live`, `s-relevant`, `s-ask`, `leave`; edge tests for the command hooks (`commands/hooks.node-test.ts`, `cli.node-test.ts`), the verbs (`bare`, `verbs`, `core/join`), the bridge (`module/bridge.node-test.ts`) and the daemon (`net/daemon.node-test.ts`, `net/daemon/rooms.node-test.ts`); `store/fs-store`, `lock` and `store` tests |
 | M2 | `core/plans.node-test.ts`; `module/plans.test.ts` (approval, cards, the pane, R19's properties on every flow); `plans-notes` and `plans-pending` unit tests; the scenes `plan-together`, `send-plan` |
 | M3 | `core/tasks.node-test.ts` (rules and the bridge mapping); `module/tasks.test.ts` and `module/tasks.node-test.ts` on the recorded TaskCreate and TaskUpdate fixtures; the scene `split` |

@@ -1,18 +1,15 @@
-// Recorded Claude Code payloads (test/fixtures/cc/<version>/, scripts/record-fixtures.ts) by name, typed against the
+// Recorded Claude Code payloads (test/fixtures/cc/, scripts/record-fixtures.ts) by name, typed against the
 // typings. Tests build tool results from these, never by hand (docs/TESTING.md §8).
 //
 // Each loader is a checked cast: it checks the event, the tool or hook the name promises, and for a tool call the key
 // fields of its input and (when not an error) its result (KEYS); the rest of the type is taken on trust, as what the
-// real binary sent. The canary checks the fixtures against the typings.
+// real binary sent. index.json names the Claude Code version they were recorded on.
 import type {
   BuiltinToolName, PromptSubmitInput, PromptSubmitResult, SessionSendInput, SessionSendResult, ToolCallInput,
   ToolCallResult, ToolInfo, TurnCompleteInput, TurnCompleteResult,
   NotificationHookInput, SessionEndHookInput, SessionStartHookInput, UserPromptExpansionHookInput, UserPromptSubmitHookInput,
 } from 'claude-code'
 import * as v from '../../vendor/valibot.mjs'
-
-/** The Claude Code version the fixtures were recorded with. */
-export const CC_VERSION = '2.1.330'
 
 const Obj = v.looseObject({})
 const of = (x: unknown, k: string): unknown => (v.is(Obj, x) ? x[k] : undefined)
@@ -50,7 +47,7 @@ export type ToolFixture<T extends BuiltinToolName> = { input: Extract<ToolCallIn
 export type Reader = (name: string) => string
 const nodeReader: Reader = name => {
   const fs = process.getBuiltinModule('node:fs')
-  return fs.readFileSync(new URL(`../fixtures/cc/${CC_VERSION}/${name}.json`, import.meta.url), 'utf8')
+  return fs.readFileSync(new URL(`../fixtures/cc/${name}.json`, import.meta.url), 'utf8')
 }
 
 const entry = (name: string, event: string, read: Reader): v.InferOutput<typeof Entry> => {

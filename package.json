@@ -22,6 +22,7 @@
     "probe": "node --import ./plugin/sub-human/resolve-ts.ts scripts/probe-cc.ts",
     "canary": "node --import ./plugin/sub-human/resolve-ts.ts scripts/canary.ts",
     "typings": "node scripts/typings.ts",
+    "repin": "node scripts/repin.ts",
     "vendor": "node scripts/vendor.ts",
     "budget": "node scripts/budget.ts"
   },

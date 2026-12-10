@@ -15,9 +15,9 @@ const committed = (): Contract => {
 type Api = Extract<Entry, { kind: 'api' }>;
 type Internal = Extract<Entry, { kind: 'internal' }>;
 const api = (typings: Fragment[], over: Partial<Api> = {}): Api =>
-  ({ id: 'a', kind: 'api', feature: 'wake', surface: 's', checked: ['2.1.330'], note: 'n', typings, ...over });
+  ({ id: 'a', kind: 'api', feature: 'wake', surface: 's', note: 'n', typings, ...over });
 const internal = (search: string[], unverified?: string): Internal => ({
-  id: 'i', kind: 'internal', feature: 'messages', surface: 's', checked: [], note: 'n', search,
+  id: 'i', kind: 'internal', feature: 'messages', surface: 's', note: 'n', search,
   reason: 'r', fallback: 'f', request: 'q', ...(unverified === undefined ? {} : { unverified }),
 });
 const file = (entries: unknown[]): unknown => ({ note: 'n', probed: '2.1.330', entries });

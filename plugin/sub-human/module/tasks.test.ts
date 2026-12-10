@@ -1,5 +1,5 @@
 // Room tasks (R24) through the `task` tool, and the bridge into my native task list (R24a, ARCHITECTURE §7) on recorded
-// TaskCreate and TaskUpdate results (test/fixtures/cc/2.1.330). The M3 proof: a room task I claim goes onto my native
+// TaskCreate and TaskUpdate results (test/fixtures/cc/). The M3 proof: a room task I claim goes onto my native
 // list with its tag, and completing it there closes the room task.
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
