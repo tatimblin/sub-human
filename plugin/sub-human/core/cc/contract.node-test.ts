@@ -59,6 +59,7 @@ test('parseContract refuses a duplicate id, an unknown feature or field, a verif
     assert.ok(!r.ok && (!why || why.test(r.error)), what);
   }
   assert.ok(parseContract(file([internal([], 'no string found')])).ok, 'an unverified internal needs no search');
+  assert.ok(parseContract(file([internal(['add on("command.run", { command: "'])])).ok, 'a plain message with braces is a string, not code');
 });
 
 test('check, api: every fragment in the declarations, whitespace and comments aside', () => {

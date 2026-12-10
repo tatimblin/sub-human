@@ -34,7 +34,7 @@ const ApiSchema = v.strictObject({ ...common, kind: v.literal('api'), typings: v
 const ascii = v.pipe(
   text,
   v.regex(/^[\x00-\x7f]*$/, 'a search string must be ASCII (the binary keeps the rest as UTF-16)'),
-  v.check(t => !/![01]\b|===|\)return|[{}]/.test(t), 'a search string must be a plain string, not minified code (2.1.340 on hold none)'),
+  v.check(t => !/![01]\b|===|\)return\b/.test(t), 'a search string must be a plain string, not minified code (2.1.340 on hold none)'),
 );
 const InternalSchema = v.pipe(
   v.strictObject({
