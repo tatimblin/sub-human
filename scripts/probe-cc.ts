@@ -18,8 +18,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PLUGIN, REPO } from './lib/paths.ts';
 import { ROOTS, TARGET, writtenBy } from './typings.ts';
-import { claudeBin } from './lib/claude-bin.ts';
-import { parseContract, probe, byFeature, binaryVersion } from '../plugin/sub-human/core/cc/contract.js';
+import { claudeBin, versionOf } from './lib/claude-bin.ts';
+import { parseContract, probe, byFeature } from '../plugin/sub-human/core/cc/contract.js';
 import type { Contract, Check } from '../plugin/sub-human/core/cc/contract.js';
 import { err } from '../plugin/sub-human/core/result.js';
 import type { Result } from '../plugin/sub-human/core/result.js';
@@ -74,10 +74,10 @@ export interface Report {
   results: Check[], features: ReturnType<typeof byFeature>,
 }
 
-export function report(c: Contract, bin: string, hay: { typings: string | null, binary: string }, typings: Report['typings']): Report {
+export function report(c: Contract, bin: string, version: string | null, hay: { typings: string | null, binary: string }, typings: Report['typings']): Report {
   const results = probe(c, hay);
   const ok = results.every(r => r.status !== 'fail') && (typings?.ok ?? true);
-  return { ok, bin, version: binaryVersion(hay.binary), probed: c.probed, typings, results, features: byFeature(results) };
+  return { ok, bin, version, probed: c.probed, typings, results, features: byFeature(results) };
 }
 
 const row = (status: string, id: string, rest: string): string => `${status.toUpperCase().padEnd(4)}  ${id.padEnd(22)} ${rest}`;
@@ -113,7 +113,7 @@ function main(): number {
   let binary: string;
   try { binary = fs.readFileSync(found.bin).toString('latin1'); } catch (e) { process.stderr.write(`probe-cc: ${e instanceof Error ? e.message : String(e)}\n`); return 2; }
   const versionCheck = args.versionCheck ? typingsCheck(path.join(args.typings, 'claude-code', 'index.d.ts'), c.probed) : null;
-  const r = report(c, found.bin, { typings: readTypings(args.typings), binary }, versionCheck);
+  const r = report(c, found.bin, versionOf(found.bin), { typings: readTypings(args.typings), binary }, versionCheck);
   process.stdout.write(args.json ? `${JSON.stringify(r, null, 1)}\n` : `${lines(r).join('\n')}\n`);
   return r.ok ? 0 : 1;
 }

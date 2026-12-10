@@ -69,14 +69,29 @@ export function installedVersion(prefix: string): string | null {
   } catch { return null; }
 }
 
-/** `npm i --prefix prefix @anthropic-ai/claude-code@spec`: the binary and its version, or why there is none. */
-export function install(prefix: string, spec: string): { bin: string, version: string | null } | { error: string } {
+/**
+ * The version of a Claude Code binary: npm's package.json when it sits in an npm install, else `claude --version`
+ * (with a throwaway config dir), else null. Builds from 2.1.340 on carry no VERSION literal to read.
+ */
+export function versionOf(bin: string): string | null {
+  const at = bin.lastIndexOf(`${path.sep}node_modules${path.sep}`);
+  const npm = at < 0 ? null : installedVersion(bin.slice(0, at));
+  if (npm) return npm;
+  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-version-'));
+  try {
+    const out = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, CLAUDE_CONFIG_DIR: config } }).stdout;
+    return /\d+\.\d+\.\d+(?:-[\w.]+)?/.exec(out || '')?.[0] ?? null;
+  } finally { fs.rmSync(config, { recursive: true, force: true }); }
+}
+
+/** `npm i --prefix prefix @anthropic-ai/claude-code@spec`: the binary, or why there is none. */
+export function install(prefix: string, spec: string): { bin: string } | { error: string } {
   fs.mkdirSync(prefix, { recursive: true });
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const r = spawnSync(npm, ['i', '--prefix', prefix, '--no-audit', '--no-fund', '--no-save', `${PKG}@${spec}`], { encoding: 'utf8', timeout: 600_000 });
   if (r.status !== 0) return { error: `npm i ${PKG}@${spec} failed: ${(r.stderr || r.error?.message || '').trim().split('\n').slice(-3).join(' ')}` };
   const bin = nativeIn(prefix);
-  return bin ? { bin, version: installedVersion(prefix) } : { error: `${PKG}@${spec} installed, but no native binary for ${process.platform}-${process.arch}` };
+  return bin ? { bin } : { error: `${PKG}@${spec} installed, but no native binary for ${process.platform}-${process.arch}` };
 }
 
 /** The pinned binary, installing it on first use, or an error saying why there is none. */

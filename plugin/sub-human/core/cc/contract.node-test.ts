@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseContract, check, probe, byFeature, binaryVersion, INTERNAL_CAP } from './contract.js';
+import { parseContract, check, probe, byFeature, INTERNAL_CAP } from './contract.js';
 import type { Contract, Entry, Fragment } from './contract.js';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..', '..', '..');
@@ -47,6 +47,8 @@ test('parseContract refuses a duplicate id, an unknown feature or field, a verif
     ['field', file([{ ...api(['x']), extra: 1 }])],
     ['no search', file([internal([])])],
     ['non-ASCII search', file([internal(['sent \u2192 you'])]), /ASCII/],
+    ['minified-code search', file([internal(['.CLAUDE_CODE_ENABLE_TASKS===!1)return!1;return!0}'])]), /minified code/],
+    ['minified-code search', file([internal(['"tengu_session_name_uniqueness",!0)'])]), /minified code/],
     ['no typings', file([api([])])],
     ['empty has', file([api([{ in: 'type X =', has: [] }])])],
     ['cap', file(Array.from({ length: INTERNAL_CAP + 1 }, (_, i) => ({ ...internal(['y']), id: `i${i}` })))],
@@ -97,11 +99,4 @@ test('byFeature: totals and failed ids per feature', () => {
   assert.ok(c.ok);
   const results = probe(c.value, { typings: 'a', binary: 'c' });
   assert.deepEqual(byFeature(results), { wake: { total: 2, failed: ['a2'] }, messages: { total: 1, failed: [] } });
-});
-
-test('binaryVersion: the first VERSION literal, or null', () => {
-  assert.equal(binaryVersion('\0README_URL:"u",VERSION:"2.1.330",BUILD_TIME:'), '2.1.330');
-  assert.equal(binaryVersion('{VERSION:"2.2.0-beta.1"}'), '2.2.0-beta.1');
-  assert.equal(binaryVersion('VERSION:"next"'), null);
-  assert.equal(binaryVersion(''), null);
 });

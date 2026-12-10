@@ -18,9 +18,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { spawnSync } from 'node:child_process';
 import { REPO } from './lib/paths.ts';
-import { claudeBin, claudeEnv } from './lib/claude-bin.ts';
+import { claudeBin, versionOf } from './lib/claude-bin.ts';
 
 /** The Claude Code version on a declarations file's first line ("// Written by Claude Code X."), or null. */
 export function writtenBy(text: string): string | null {
@@ -89,8 +88,8 @@ export function extractTypings(bin: Buffer, version: string, dir: string): strin
 function main(): number {
   const found = claudeBin();
   if ('error' in found) { process.stderr.write(`typings: ${found.error}\n`); return 1; }
-  const version = /\d+\.\d+\.\d+/.exec(spawnSync(found.bin, ['--version'], { encoding: 'utf8', timeout: 30_000, env: claudeEnv(found.prefix) }).stdout || '')?.[0];
-  if (!version) { process.stderr.write(`typings: ${found.bin} --version said no version\n`); return 1; }
+  const version = versionOf(found.bin);
+  if (!version) { process.stderr.write(`typings: ${found.bin}: no version (npm package.json, claude --version)\n`); return 1; }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-typings-'));
   try {
     const why = extractTypings(fs.readFileSync(found.bin), version, tmp);

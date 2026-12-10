@@ -30,7 +30,12 @@ const common = {
 const Fragment = v.union([text, v.strictObject({ in: text, has: v.pipe(v.array(text), v.minLength(1)) })]);
 const ApiSchema = v.strictObject({ ...common, kind: v.literal('api'), typings: v.pipe(v.array(Fragment), v.minLength(1)) });
 // The binary keeps non-ASCII string constants as UTF-16, so only an ASCII search string is found byte for byte.
-const ascii = v.pipe(text, v.regex(/^[\x00-\x7f]*$/, 'a search string must be ASCII (the binary keeps the rest as UTF-16)'));
+// From 2.1.340 the binary holds its strings but no readable code, so a search string is never minified code.
+const ascii = v.pipe(
+  text,
+  v.regex(/^[\x00-\x7f]*$/, 'a search string must be ASCII (the binary keeps the rest as UTF-16)'),
+  v.check(t => !/![01]\b|===|\)return|[{}]/.test(t), 'a search string must be a plain string, not minified code (2.1.340 on hold none)'),
+);
 const InternalSchema = v.pipe(
   v.strictObject({
     ...common,
@@ -132,10 +137,4 @@ export function byFeature(results: readonly Check[]): Partial<Record<Feature, { 
     if (r.status === 'fail') g.failed.push(r.id);
   }
   return out;
-}
-
-/** The version a Claude Code binary was built as: its first `VERSION:"X"` literal (latin1 view), or null. */
-export function binaryVersion(binary: string): string | null {
-  const at = binary.indexOf('VERSION:"');
-  return at < 0 ? null : /^VERSION:"(\d+\.\d+\.\d+(?:-[\w.]+)?)"/.exec(binary.slice(at, at + 48))?.[1] ?? null;
 }
