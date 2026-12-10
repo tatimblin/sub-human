@@ -3,7 +3,7 @@
 import type { RoomState } from '../core/entries.js';
 import { parts } from '../core/plans.js';
 import { tag } from '../core/tasks.js';
-import { datamark, markLabel } from '../core/text.js';
+import { datamark, markLabel, oneLine } from '../core/text.js';
 import type { Pending } from './plans-pending.js';
 
 /** What the context gets of a plan's text; `read op plan` has all of it. */
@@ -58,6 +58,12 @@ export function unaskedLine(names: readonly string[], name?: string, version?: n
   const one = names.length === 1;
   const said = `${who} ${one ? 'has a part' : 'have parts'}${name === undefined ? '' : ` in "${markLabel(name, 64)}" v${version ?? 0}`} but ${one ? "wasn't" : "weren't"} asked to agree`;
   return name === undefined ? `; ${said}` : ` ${said}; once it's agreed, ${one ? 'that part is an open task' : 'those parts are open tasks'} to claim.`;
+}
+
+/** My person's line when a newer version came out while the card for theirs was open; a note typed is given back. */
+export function supersededLine(p: Pending, at: number, note?: string): string {
+  const kept = note === undefined ? '' : `; your note was: ${oneLine(note, 200)}`;
+  return `${markLabel(p.name, 64)} v${at} came out while you had v${p.version} open, so your answer wasn't sent${kept}`;
 }
 
 /** A stale edit refused (R17), with the current text to merge, as data. */

@@ -13,7 +13,15 @@ Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `clau
   agree. All of it comes from the room's record, never from the plan's heading.
 - **Owners are asked first.** "Who should agree" puts the people the plan gives a part at the top, each with their part
   under their name. If you leave an owner out, your Claude is told (and, on a next version, so are you), and once the
-  plan is agreed that owner's Claude learns their part is an open task for them to claim.
+  plan is agreed that owner's Claude learns their part is an open task for them to claim. Claude hears it whether the
+  plan was shared from plan mode or with the room's plan tool.
+
+### Fixed
+- **An answer on a card for an old version isn't lost.** A card can't be closed once it's up, so when a newer version of
+  the plan comes out while yours is open, the answer you give isn't sent: one line says so, gives back any note you
+  typed, and the newer version's card comes up next.
+- **sub-human's notices name it once.** Claude Code already puts the plugin's name before each line sub-human shows, so
+  lines such as "sub-human: and 2 more: /room news" no longer read "sub-human: sub-human: …".
 
 ## 1.0.6: smaller re-pins
 

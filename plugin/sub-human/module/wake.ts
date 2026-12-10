@@ -64,16 +64,16 @@ export function registerWake(on: On): void {
         if (!(await $.session.surfaces()).length) { session.wakes = []; flight = null; return; } // the drawn lines stay
         if (off(session, 'wake')) {
           session.wakes = [];
-          if (once(session, 'off wake')) $.ui.log('sub-human won\'t wake Claude for the room here (SUB_HUMAN_CC_OFF); the lines above are for you to pass on.');
+          if (once(session, 'off wake')) $.ui.log('not waking Claude for the room here (SUB_HUMAN_CC_OFF); the lines above are for you to pass on.');
           return;
         }
         const text = retry?.text ?? compose(session, session.room);
         flight = { text, tries: (retry?.tries ?? 0) + 1, ended: session.turns.ended, aborted: false };
         const r = await $.prompt.submit({ text });
-        if (r.drop !== undefined) { flight = null; $.ui.log(`sub-human: a wake was dropped: ${r.drop}`, { to: 'debug' }); }
+        if (r.drop !== undefined) { flight = null; $.ui.log(`a wake was dropped: ${r.drop}`, { to: 'debug' }); }
       } catch (x) {
         flight = null;
-        $.ui.log(`sub-human: a wake wasn't submitted: ${why(x)}`, { to: 'debug' });
+        $.ui.log(`a wake wasn't submitted: ${why(x)}`, { to: 'debug' });
       } finally {
         busy = false;
       }

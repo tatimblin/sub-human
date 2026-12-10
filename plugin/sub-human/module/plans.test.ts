@@ -89,7 +89,7 @@ test('who should agree puts the plan\'s owners first with their part under them;
   w.plan = `${PAGING}- and a test\n`
   await $.tool.call(EXIT.input)
   expect(w.asked).toHaveLength(2)
-  expect(room.logs).toContain('sub-human: shared as "cursor-paging" v2; asked carol again; bob has a part but wasn\'t asked to agree')
+  expect(room.logs).toContain('shared as "cursor-paging" v2; asked carol again; bob has a part but wasn\'t asked to agree')
   untouched(w)
   await $.session.end(END)
 })
@@ -227,7 +227,7 @@ test('a name nobody has keeps the plan, in one line; "Don\'t send" and a dismiss
   await $.tool.call(EXIT.input)
   w.answer(null)
   await $.tool.call(EXIT.input)
-  expect(room.logs).toEqual([`sub-human: ${room.code} has no member named zed; your plan stays yours.`, `sub-human: ${room.code} has no member named zed; your plan stays yours.`])
+  expect(room.logs).toEqual([`${room.code} has no member named zed; your plan stays yours.`, `${room.code} has no member named zed; your plan stays yours.`])
   expect(room.requests.filter(q => q.op === 'plan')).toEqual([])
   untouched(w)
   await $.session.end(END)
@@ -382,6 +382,32 @@ test('plan tool: edit is compare-and-swap; a stale base is refused with the curr
   await $.session.end(END)
 })
 
+test('plan tool: an ask that leaves out an owner names them to Claude, as plan approval does (R21, #37)', async ($, on) => {
+  const { room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
+  await start()
+  await $.tool.run(planTool({ op: 'edit', name: 'paging', base: 0, text: `${PAGING}\n## Docs @carol\n- the README\n` }))
+  expect(await $.tool.run(planTool({ op: 'ask', name: 'paging', version: 1, people: ['bob'] }))).toEqual({
+    result: 'Asked bob to agree on paging v1; each answers in their own session. carol has a part in "paging" v1 but wasn\'t asked to agree; once it\'s agreed, that part is an open task to claim.',
+  })
+  expect((await $.tool.run(planTool({ op: 'ask', name: 'paging', version: 1, people: ['bob', 'carol'] }))).result).toBe('Asked bob, carol to agree on paging v1; each answers in their own session.')
+  expect(room.logs).toEqual([])
+  await $.session.end(END)
+})
+
+test('a card answered after a newer version came out sends nothing, says so in one line, and the newer one is next', async ($, on) => {
+  const { clock, w, room, start } = await inRoom($, on)
+  await start()
+  await room.as('bob').plan('paging', PAGING, ['alice'])
+  await room.poll(clock)
+  w.meanwhile(async () => { await room.as('bob').plan('paging', `${PAGING}- and a limit\n`, ['alice']); await room.poll(clock) })
+  w.answer('Fix the store first', 'Agree')
+  await $.turn.complete(TURN)
+  expect(w.asked.map(c => c.question.split(' (')[0])).toEqual(['bob asks you to agree on plan paging v1', 'bob asks you to agree on plan paging v2'])
+  expect(room.logs.at(-1)).toBe('paging v2 came out while you had v1 open, so your answer wasn\'t sent; your note was: Fix the store first')
+  expect(entries(room, 'plan_answer')).toMatchObject([{ name: 'paging', version: 2, answer: 'agree' }])
+  await $.session.end(END)
+})
+
 test('a save the daemon can\'t take is an answer for Claude, never a red error (R19)', async ($, on) => {
   const { room, start } = await inRoom($, on)
   await start()
@@ -427,7 +453,7 @@ test('where the pane can\'t be placed, that is one line a session; the card goes
   w.answer('Read the full plan', 'Read the full plan')
   await $.turn.complete(TURN)
   expect(w.opened).toEqual([PLAN_PANE, PLAN_PANE])
-  expect(room.logs.slice(before)).toEqual(['sub-human: the full plan isn\'t shown here (too narrow); ask Claude to read plan paging to you.'])
+  expect(room.logs.slice(before)).toEqual(['the full plan isn\'t shown here (too narrow); ask Claude to read plan paging to you.'])
   await $.session.end(END)
 })
 

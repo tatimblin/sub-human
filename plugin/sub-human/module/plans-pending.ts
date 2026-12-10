@@ -85,3 +85,9 @@ export function paneLines(p: Pending, before: string | null, after: string): str
   const diff = before === null ? ['New to you: no earlier version to compare.'] : [`Changes since v${p.before?.version ?? 0}:`, ...planDiff(p.name, before, after).split('\n').filter(l => l)];
   return [...head, '', ...diff, '', 'The full plan:', ...after.split('\n')];
 }
+
+/** The plan's newer version, out since the card for this one was drawn: an answer on this one isn't sent. Null if none. */
+export function superseded(s: RoomState, p: Pending): number | null {
+  const at = p.kind === 'review' ? s.plans.find(x => x.name === p.name)?.versions.at(-1)?.version ?? 0 : 0;
+  return at > p.version ? at : null;
+}

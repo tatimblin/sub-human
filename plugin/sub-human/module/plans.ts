@@ -79,7 +79,7 @@ export function registerPlans(on: On): void {
       const q = request({ op: 'plan', code: room.code, from: room.name, ...act }, room.home);
       const a = await $.http.fetch(q.url, q).then(x => readAnswer('plan', x), (x: unknown) => err(why(x)));
       const no = !a.ok ? a.error : 'refused' in a.value ? a.value.refused : '';
-      if (no) $.ui.log(`sub-human couldn't share your plan with ${room.code}: ${no}`);
+      if (no) $.ui.log(`couldn't share your plan with ${room.code}: ${no}`);
       return a.ok && 'seq' in a.value ? ok(a.value.latest?.version ?? 0) : err(no);
     };
     // my person's asks carry this session's tag, so this session alone waits on them, after a restart too (R21a)
@@ -107,7 +107,7 @@ export function registerPlans(on: On): void {
       const asked = await askFor(rev.name, at.value, rev.people);
       const again = asked ? `; asked ${rev.people.join(', ')} again` : '';
       if (drawn) {
-        $.ui.log(`sub-human: shared as "${rev.name}" v${at.value}${again}${asked ? unaskedLine(left(rev.people)) : ''}`);
+        $.ui.log(`shared as "${rev.name}" v${at.value}${again}${asked ? unaskedLine(left(rev.people)) : ''}`);
         session.drawn++; // within the lines a prompt's turn may draw (R41)
       }
       return shared(rev.name, at.value, rev.people, asked);
@@ -182,7 +182,14 @@ export function registerPlans(on: On): void {
       case 'edit':
         if (!planSession.stored.has(req.name)) planSession.stored.set(req.name, '');
         return { result: `Stored plan ${req.name} v${n} in ${room.code}.` };
-      case 'ask': return { result: `Asked ${req.people.join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.` };
+      case 'ask': { // the plan-mode path's note too: an owner nobody asked only gets an open task (#37)
+        const s = session.state;
+        const at = a.value.latest?.version === req.version ? a.value.latest : s?.plans.find(p => p.name === req.name)?.versions.find(x => x.version === req.version);
+        const hash = at?.hash;
+        const asked = hash ? (await $.fs.read(blobFile(room.dir, hash)).catch(() => null)) ?? '' : '';
+        const left = s ? unasked(parts(asked, s.members.filter(m => !m.kicked).map(m => m.name)), req.people, room.name) : [];
+        return { result: `Asked ${req.people.join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.${unaskedLine(left, req.name, req.version)}` };
+      }
       case 'send': return { result: `Sent plan ${req.name} v${n} to ${req.to ?? 'the room'}.` };
     }
   });

@@ -22,7 +22,7 @@ export function registerMessages(on: On): void {
     const to = room && addressed(e.to, room.code);
     if (!room || to === null) return next(e);
     if (off(session, 'messages')) {
-      if (once(session, 'off messages')) $.ui.log('sub-human isn\'t carrying Claude\'s messages to colleagues here (SUB_HUMAN_CC_OFF); Claude Code sends them itself.');
+      if (once(session, 'off messages')) $.ui.log('not carrying Claude\'s messages to colleagues here (SUB_HUMAN_CC_OFF); Claude Code sends them itself.');
       return next(e);
     }
     let name = to;

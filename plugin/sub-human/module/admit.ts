@@ -16,7 +16,7 @@ export const POLL_MS = 3000;
 
 /** The card for an ask: its question and two labels, Yes first; or, for an alert, only its line. */
 export function card(a: Ask): { readonly question: string; readonly options: readonly [string, string] } | { readonly line: string } {
-  if (a.kind === 'again') return { line: `sub-human: someone else also used the invite for ${a.expected}; nobody got in with it` };
+  if (a.kind === 'again') return { line: `someone else also used the invite for ${a.expected}; nobody got in with it` };
   if (a.kind === 'leaked') return { question: `Someone else also used the invite ${a.name} joined ${a.code} with. Remove ${a.name}?`, options: [`Remove ${a.name}`, 'Keep'] };
   const who = a.name === a.expected ? a.name : `${a.name} (the invite was for ${a.expected})`;
   const already = a.as !== undefined ? ` ${a.name} joins as ${a.as} (${a.name} is already in the room from ${a.holder ?? 'another machine'}).`
@@ -39,7 +39,7 @@ export function registerAdmit(on: On): void {
     let busy = false, said = '';
     // a failure is one line, said again only when it changes, so a poll every few seconds never repeats it; and only
     // once the person has invited: before that, follow.ts's ping already says a daemon that is down
-    const fail = (why: string): void => { if (why !== said && invited) $.ui.log(`sub-human: no joiner can be let in: ${why}`); said = why; };
+    const fail = (why: string): void => { if (why !== said && invited) $.ui.log(`no joiner can be let in: ${why}`); said = why; };
     timer = $.clock.every(POLL_MS, () => {
       if (busy || (!session.room && !invited)) return;
       busy = true;
@@ -57,7 +57,7 @@ export function registerAdmit(on: On): void {
             if (a.kind === 'leaked' && !yes) continue;
             const reply = request({ op: 'admit', session: id, code: a.code, id: a.id, answer: yes ? (a.kind === 'leaked' ? 'kick' : 'let_in') : 'refuse' }, home);
             const r = readAnswer('admit', await $.http.fetch(reply.url, reply));
-            if (!r.ok) $.ui.log(`sub-human: ${r.error}`);
+            if (!r.ok) $.ui.log(r.error);
           }
         } catch {
           fail('sub-human did not answer'); // the next poll asks again

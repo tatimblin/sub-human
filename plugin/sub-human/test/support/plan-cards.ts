@@ -28,6 +28,8 @@ export interface PlanWorld {
   readonly described: string[][]
   /** The answers the next cards get, in order: a label, typed text, or null for a dismissed card. */
   answer(...picks: (string | null)[]): void
+  /** What happens while the next card is open, before it is answered (a newer version arriving). */
+  meanwhile(f: () => Promise<void>): void
   readonly opened: string[]
   readonly closed: string[]
   /** The person closes the pane `id` with Esc: no `ui.close` call, it is just gone from `$.ui.panes()`. */
@@ -47,9 +49,10 @@ export const PLAN_FILE: string = APPROVED.filePath
  */
 export function planWorld(on: On, o: { branch?: string; isAgent?: boolean; placed?: false } = {}): PlanWorld {
   const picks: (string | null)[] = []
+  const during: (() => Promise<void>)[] = []
   const open = new Set<string>()
-  const w: PlanWorld = { plan: APPROVED.plan, asked: [], described: [], answer: (...p) => { picks.push(...p) }, escape: id => { open.delete(id) }, opened: [], closed: [], writes: [], configs: [], tools: [] }
-  on('tool.call', (_, e) => {
+  const w: PlanWorld = { plan: APPROVED.plan, asked: [], described: [], answer: (...p) => { picks.push(...p) }, meanwhile: f => { during.push(f) }, escape: id => { open.delete(id) }, opened: [], closed: [], writes: [], configs: [], tools: [] }
+  on('tool.call', async (_, e) => {
     if (e.tool === 'ExitPlanMode') return { result: { ...APPROVED, plan: w.plan, ...(o.isAgent && { isAgent: true }) }, text: RECORDED.text }
     w.tools.push(e.tool)
     if (e.tool !== 'AskUserQuestion') return { isError: true, result: null, text: `no ${e.tool} in this test` }
@@ -57,6 +60,7 @@ export function planWorld(on: On, o: { branch?: string; isAgent?: boolean; place
     const q = asked[0]
     w.asked.push({ question: q.question, options: q.options.map(x => x.label), multiSelect: q.multiSelect === true })
     w.described.push(q.options.map(x => x.description ?? ''))
+    await during.shift()?.()
     const pick = picks.shift()
     if (pick === undefined) throw new Error(`no answer scripted for "${q.question}"`)
     if (pick === null) throw new Error('dismissed')

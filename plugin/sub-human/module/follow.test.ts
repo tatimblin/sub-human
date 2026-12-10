@@ -141,7 +141,7 @@ test('a daemon that is down while I am idle is one line a session, not a line a 
   await room.settled(clock)
   for (let i = 0; i < 40; i++) await room.poll(clock) // two more pings
   expect(room.requests.filter(r => r.op === 'ping')).toHaveLength(3)
-  expect(room.logs).toEqual([`sub-human didn't answer, so ${room.code} may show you away: the daemon is broken for this test. /room doctor says why.`])
+  expect(room.logs).toEqual([`not answering here, so ${room.code} may show you away: the daemon is broken for this test. /room doctor says why.`])
   await $.session.end(END)
 })
 
@@ -223,7 +223,7 @@ test('the line cap is per prompt: two bursts in two polls draw three lines and o
   await room.as('bob').finding(`${EDITED} six`)
   await room.poll(clock)
   expect(room.logs).toHaveLength(4)
-  expect(room.logs.at(-1)).toBe('sub-human: and 2 more: /room news')
+  expect(room.logs.at(-1)).toBe('and 2 more: /room news')
   await $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' } })
   await room.as('bob').finding(`${EDITED} seven`)
   await room.poll(clock)

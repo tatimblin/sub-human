@@ -93,7 +93,7 @@ export function choice(picked: string | null, a: Extract<Approval, { kind: 'ask'
   if (to && to !== me) return { kind: 'send', to: [to] };
   return { kind: 'keep', line: noMember(code, said) };
 }
-const noMember = (code: string, said: string): string => `sub-human: ${code} has no member named ${oneLine(said, 64)}; your plan stays yours.`;
+const noMember = (code: string, said: string): string => `${code} has no member named ${oneLine(said, 64)}; your plan stays yours.`;
 
 /** Who gets a plan sent to the room: each member here, or everyone; null when nobody else is here (it goes to the room). */
 export function recipientsCard(s: RoomState, me: string, name: string): Card | null {

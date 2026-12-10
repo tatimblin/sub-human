@@ -19,7 +19,7 @@ export function registerCapture(on: On): void {
     // an update of a task the map lacks (after a resume or restart): list before it runs, as a deletion leaves no trace
     if (session.room && (e.tool === 'TaskCreate' || e.tool === 'TaskUpdate') && needsList(tasks, await $.session.id(), e)) {
       const list = await $.tool.call({ tool: 'TaskList' }).catch((x: unknown) => why(x));
-      if (!fill(tasks, list)) $.ui.log(`sub-human: TaskList didn't answer; the next unknown task asks again (${typeof list === 'string' ? list : 'refused'})`, { to: 'debug' });
+      if (!fill(tasks, list)) $.ui.log(`TaskList didn't answer; the next unknown task asks again (${typeof list === 'string' ? list : 'refused'})`, { to: 'debug' });
     }
     const r = await next(e);
     const room = session.room;
@@ -37,12 +37,12 @@ export function registerCapture(on: On): void {
     }
     const bridged = bridgeCall(r, tasks, room, session.state);
     if (bridged && off(session, 'tasks-bridge')) {
-      if (once(session, 'off tasks-bridge')) $.ui.log(`sub-human isn't updating ${room.code}'s tasks from your task list here (SUB_HUMAN_CC_OFF); /room tasks shows them.`);
-    } else if (bridged === 'already') $.ui.log(`sub-human: room ${room.code} already shows that task change`, { to: 'debug' });
+      if (once(session, 'off tasks-bridge')) $.ui.log(`not updating ${room.code}'s tasks from your task list here (SUB_HUMAN_CC_OFF); /room tasks shows them.`);
+    } else if (bridged === 'already') $.ui.log(`room ${room.code} already shows that task change`, { to: 'debug' });
     else if (bridged) {
       const q = request(bridged, room.home);
       const res = await $.http.fetch(q.url, q).then(x => readAnswer('task', x), (x: unknown) => err(why(x)));
-      if (!res.ok && once(session, `task ${bridged.act} ${bridged.n}`)) $.ui.log(`sub-human couldn't update task #${bridged.n} in ${room.code}: ${res.error}`);
+      if (!res.ok && once(session, `task ${bridged.act} ${bridged.n}`)) $.ui.log(`couldn't update task #${bridged.n} in ${room.code}: ${res.error}`);
     }
     if (c.kind === 'none') return r;
     if (c.kind === 'doc') session.mine = c.doc;
@@ -53,7 +53,7 @@ export function registerCapture(on: On): void {
     for (const q of calls) {
       const res = await $.http.fetch(q.url, q).then(x => readAnswer(op, x), (x: unknown) => err(why(x)));
       if (!res.ok && once(session, 'write')) { // one line a session (C3)
-        $.ui.log(`sub-human couldn't share your work with room ${room.code}: ${res.error}`);
+        $.ui.log(`couldn't share your work with room ${room.code}: ${res.error}`);
       }
     }
     return r;
