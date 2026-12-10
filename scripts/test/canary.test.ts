@@ -2,9 +2,11 @@
 // install (scripts/lib/claude-bin.ts), no network.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, typingsDiff, verdict, summary } from '../canary.ts';
-import { platformKey, binaryFor } from '../lib/claude-bin.ts';
+import { platformKey, binaryFor, installedVersion, PKG } from '../lib/claude-bin.ts';
 import type { Steps } from '../canary.ts';
 import { report } from '../probe-cc.ts';
 import { parseContract } from '../../plugin/sub-human/core/cc/contract.js';
@@ -40,6 +42,16 @@ test('binaryFor: the platform package binary, else bin/claude.exe once it is no 
   assert.equal(binaryFor(p, 'linux-x64', ...files({})), null);
   assert.equal(binaryFor(p, 'win32-x64', ...files({ [path.join(p, 'node_modules', '@anthropic-ai/claude-code-win32-x64', 'claude.exe')]: 2e8 })),
     path.join(p, 'node_modules', '@anthropic-ai/claude-code-win32-x64', 'claude.exe'));
+});
+
+test('installedVersion: npm\'s package.json, since a build may carry no VERSION literal (2.1.340 on)', () => {
+  const p = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-canary-test-'));
+  try {
+    assert.equal(installedVersion(p), null, 'nothing installed');
+    fs.mkdirSync(path.join(p, 'node_modules', PKG), { recursive: true });
+    fs.writeFileSync(path.join(p, 'node_modules', PKG, 'package.json'), '{"name":"x","version":"2.1.341"}');
+    assert.equal(installedVersion(p), '2.1.341');
+  } finally { fs.rmSync(p, { recursive: true, force: true }); }
 });
 
 test('typingsDiff: the lines only one side has, the version line aside', () => {

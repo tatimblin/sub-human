@@ -60,14 +60,23 @@ export function binaryFor(prefix: string, key: string, exists: (f: string) => bo
 export const nativeIn = (prefix: string): string | null =>
   binaryFor(prefix, platformKey(process.platform, process.arch, isMusl()), fs.existsSync, f => fs.statSync(f).size);
 
-/** `npm i --prefix prefix @anthropic-ai/claude-code@spec`: the binary, or why there is none. */
-export function install(prefix: string, spec: string): { bin: string } | { error: string } {
+/** The version npm installed at prefix, from the package's own package.json (a build may carry no VERSION literal). */
+export function installedVersion(prefix: string): string | null {
+  try {
+    const json: unknown = JSON.parse(fs.readFileSync(path.join(prefix, 'node_modules', PKG, 'package.json'), 'utf8'));
+    const v = json && typeof json === 'object' && 'version' in json ? json.version : undefined;
+    return typeof v === 'string' ? v : null;
+  } catch { return null; }
+}
+
+/** `npm i --prefix prefix @anthropic-ai/claude-code@spec`: the binary and its version, or why there is none. */
+export function install(prefix: string, spec: string): { bin: string, version: string | null } | { error: string } {
   fs.mkdirSync(prefix, { recursive: true });
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const r = spawnSync(npm, ['i', '--prefix', prefix, '--no-audit', '--no-fund', '--no-save', `${PKG}@${spec}`], { encoding: 'utf8', timeout: 600_000 });
   if (r.status !== 0) return { error: `npm i ${PKG}@${spec} failed: ${(r.stderr || r.error?.message || '').trim().split('\n').slice(-3).join(' ')}` };
   const bin = nativeIn(prefix);
-  return bin ? { bin } : { error: `${PKG}@${spec} installed, but no native binary for ${process.platform}-${process.arch}` };
+  return bin ? { bin, version: installedVersion(prefix) } : { error: `${PKG}@${spec} installed, but no native binary for ${process.platform}-${process.arch}` };
 }
 
 /** The pinned binary, installing it on first use, or an error saying why there is none. */

@@ -158,6 +158,10 @@ One manual check per release, not in CI: a real Funnel join from a machine with 
 
 Failures are grouped by feature in `scripts/canary/last.json`; a person turns a broken feature off with `SUB_HUMAN_CC_OFF` until it's fixed.
 
+The version under test is the one npm installed (its `package.json`): builds from 2.1.340 on carry no `VERSION` literal. A pass commits nothing: re-pinning (`probed`, `typings/`, the fixtures) is a separate change, made only when needed.
+
+In CI, `next` only reports: its job may fail while the run stays green. `latest` keeps one open issue labelled `canary`. The issue is opened at a failure, commented once for each new version that still fails, and closed when `latest` passes again.
+
 ## 8. Fixtures from real Claude Code
 
 Stubs are only honest if their shapes are real.
