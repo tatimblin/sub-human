@@ -24,6 +24,21 @@ test('a slash command takes no context; the next prompt does', async ($, on) => 
   await $.session.end(END)
 })
 
+test('a line the daemon has for the person, a kept write that did not land, is said once at a ping (R32)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  const line = `your claim on task #3 in ${room.code} wasn't kept: task #3 is bob's`
+  room.told.push(line)
+  await clock.advance(PING_MS)
+  await room.poll(clock)
+  await clock.advance(PING_MS)
+  await room.poll(clock)
+  expect(room.logs.filter(l => l === line)).toHaveLength(1)
+  await $.session.end(END)
+})
+
 test('a document whose file did not change is not read again', async ($, on) => {
   const clock = mock.clock(on)
   const room = await seedRoom(on, { me: 'alice', others: ['bob', 'carol'], now: clock.now })

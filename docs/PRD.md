@@ -287,9 +287,9 @@ These findings change the requirements as follows:
   - If the host doesn't answer within a few minutes, the joiner is told to ask again. A refused or expired line is dead.
 - **R31 (P0)** `/room kick NAME` (host only) ends that person's access immediately and permanently for this room.
 - **R32 (P0)** Reconnect is handled by a pure, clock-injected state machine with backoff, heartbeat and sleep/network-change detection. While offline:
-  - a member's latest-wins documents (activity, presence, focus) are kept locally and re-sent on reconnect (R12);
-  - a person's `@room` posts queue for a bounded time;
-  - every other write fails fast.
+  - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);
+  - their appends (posts, findings, records of work), task acts and plan answers are kept on their machine for 7 days. They go to the host in order, one at a time, under their ids, once it's back, while a session runs on that machine. A refusal for now (too many writes, no answer) tries again later; a refusal for good, or a week away, ends the write, and its author is told in one line, once;
+  - a plan edit, ask or send fails fast, since what follows it needs the version it makes; so does a message (R6).
 - **R33 (P0)** The protocol carries a version and capability list. On a version skew, both sides say which side must update.
 - **R34 (P1)** The host being away is visible to everyone ("host away") instead of showing up as silent failure. The room is hosted while the host has a session in it. When the host's last session ends, remote members see "host away" until it returns, since failover is a non-goal.
 
@@ -297,7 +297,7 @@ These findings change the requirements as follows:
 The threat is outsiders: someone who isn't in the room reading it, writing to it, or impersonating the host. Inside a room, members and their Claudes are trusted collaborators. v2 does not try to stop a member's own Claude from acting for its person. The POC did, with per-person keys only hooks could use and a prompt-origin gate, and v2 drops that machinery.
 - **R35 (P0)** **Attribution is honest and plain.** Every entry records the member and machine it came from, and whether the person or their Claude wrote it. A Claude's posts and updates are labelled as that Claude's. This is a labelling rule, not a security boundary.
 - **R36 (P0)** The log is append-only and hash-chained, with the host authoritative, so mirrors detect a fork and never silently diverge. On a fork, the mirror discards its copy and resyncs from the host's snapshot (R28). Its queued posts are re-sent under their original ids, and the host drops duplicates.
-- **R37 (P0)** Each machine authenticates to the host with its own link key (R29c). The host checks that each write comes from one of that link's members, and refuses system-only kinds from links. Replays are refused.
+- **R37 (P0)** Each machine authenticates to the host with its own link key (R29c). The host checks that each write comes from one of that link's members, and refuses system-only kinds from links. A replayed handshake is refused; a kept write sent again under its id (R32) lands once.
 - **R38 (P0)** **Security never depends on parsing Bash.** Any command guard only advises, and must not deny text that merely mentions a command.
 - **R39 (P0)** No hook answers a permission check with allow. A person keeps every permission decision.
 - **R40 (P1)** Per-link rate limits on a few write operations, instead of an 11-row quota table.

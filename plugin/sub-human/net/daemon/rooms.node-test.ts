@@ -11,6 +11,7 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, roomDir } from '../../home.js';
 import { NO_LINKS, Rooms } from './rooms.js';
 import { RETAIN_MS } from '../../store/retention.js';
+import { SNAPSHOT_EVERY } from '../../core/fold.js';
 import { home, joined, post } from '../../test/support/daemon.js';
 import { must } from '../../test/support/must.js';
 
@@ -69,6 +70,21 @@ test('a retried append (same id) answers the first seq and hash and writes nothi
   assert.ok(store.ok);
   const lines = await store.value.read(0);
   assert.equal(lines.ok && lines.value[1]?.entry.id, draft.id, 'the entry keeps the caller\'s id');
+});
+
+test('a call sent again under its id lands once, after a snapshot and a restart too: a kept task or plan act (R36, R32)', async () => {
+  const h = await home();
+  const r = rooms(h);
+  await room(r, 'K', 'alice', 'bob');
+  const id = randomUUID();
+  const add = { op: 'task', code: 'K', from: 'bob', act: 'add', title: 'invoices' } as const;
+  const first = await r.handle(add, { machine: 'mb', id });
+  assert.ok(first.ok);
+  assert.deepEqual(await r.handle(add, { machine: 'mb', id }), first);
+  for (let i = 0; i < SNAPSHOT_EVERY + 5; i++) await okv(r, { op: 'append', code: 'K', draft: post('alice', `n${i}`) });
+  assert.deepEqual(await rooms(h).handle(add, { machine: 'mb', id }), first, 'known from the log\'s last lines, not only the snapshot\'s');
+  assert.equal((await kinds(h, 'K')).filter(k => k === 'task').length, 1);
+  assert.ok((await r.handle(add, { machine: 'mb', id: randomUUID() })).ok, 'another call is another task');
 });
 
 test('the host refuses its own kinds (plan acts come only through the plan op), a stranger\'s line and document, and a write its caller may not make (R35, R37)', async () => {

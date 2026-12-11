@@ -4,18 +4,17 @@
  * from a seed kept in the state, so a table test drives every path on a fake clock.
  *
  * One connection at a time, each an id: dial -> connected (channel up, hellos agreed) -> subscribe -> synced -> online,
- * where flush re-sends the member's documents and every post not yet acked. A failure goes offline and retries after a
+ * where flush re-sends the member's documents and starts its kept writes (core/outbox.ts). A failure goes offline and retries after a
  * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good. A ping
  * every pingMs; no pong within pongMs is a dead, half-open connection. tick every tickMs: a gap or a backwards jump is
  * sleep or a clock change, and like a network change it checks now: a ping when online, else a dial now, dropping a
  * dial or a sync under way, which may never finish. A dial not synced within dialMs is dropped too.
- * A fork resubscribes from scratch, and the posts still queued are re-sent under their client ids. A post waits for
- * its ack at most postTtlMs, then is dropped and named in an expired effect.
+ * A fork resubscribes from scratch, then flushes again.
  */
 import type { ByeReason } from './protocol.js';
 
 export interface Timings {
-  retryMs: number; retryMaxMs: number; dialMs: number; pingMs: number; pongMs: number; tickMs: number; postTtlMs: number;
+  retryMs: number; retryMaxMs: number; dialMs: number; pingMs: number; pongMs: number; tickMs: number;
 }
 export type Phase = 'connecting' | 'online' | 'offline' | 'host_away' | 'stopped';
 export type Timer = 'retry' | 'dial' | 'ping' | 'pong';
@@ -34,8 +33,6 @@ export interface LinkState {
   readonly seed: number;
   readonly lastTick: number;
   readonly retrying: boolean;
-  /** posts sent or waiting, not yet acked, oldest first */
-  readonly queue: readonly { id: string; at: number }[];
 }
 
 export type LinkEvent =
@@ -46,17 +43,14 @@ export type LinkEvent =
   | { type: 'timer'; name: Timer }
   | { type: 'tick' }
   | { type: 'network' }
-  | { type: 'post' | 'acked'; id: string }
   | { type: 'stop'; why: string };
 
 export type LinkEffect =
   | { type: 'dial' | 'close' | 'ping'; conn: number }
   | { type: 'subscribe'; conn: number; fresh: boolean }
-  | { type: 'flush'; conn: number; posts: string[] }
-  | { type: 'send'; conn: number; id: string }
+  | { type: 'flush'; conn: number }
   | { type: 'setTimer'; name: Timer; ms: number }
   | { type: 'clearTimer'; name: Timer }
-  | { type: 'expired'; ids: string[] }
   | { type: 'status'; phase: Phase; why: string | null }
   | { type: 'finish'; why: string };
 
@@ -83,7 +77,7 @@ export const backoff = (prev: number, base: number, cap: number, r: number): num
 export function initial(timings: Timings, now: number, seed: number): LinkState {
   return {
     timings, phase: 'connecting', why: null, since: now, conn: null, synced: false, next: 1, delay: timings.retryMs,
-    seed, lastTick: now, retrying: false, queue: [],
+    seed, lastTick: now, retrying: false,
   };
 }
 
@@ -146,12 +140,6 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
     clear('ping');
     fx.push({ type: 'ping', conn }, { type: 'setTimer', name: 'pong', ms: T.pongMs });
   };
-  const expire = (): void => {
-    const old = s.queue.filter(p => now - p.at >= T.postTtlMs);
-    if (!old.length) return;
-    s.queue = s.queue.filter(p => now - p.at < T.postTtlMs);
-    fx.push({ type: 'expired', ids: old.map(p => p.id) });
-  };
 
   switch (event.type) {
     case 'start':
@@ -168,7 +156,7 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
       clear('dial');
       s.delay = T.retryMs;
       enter('online', null);
-      fx.push({ type: 'flush', conn: event.conn, posts: s.queue.map(p => p.id) });
+      fx.push({ type: 'flush', conn: event.conn });
       if (T.pingMs > 0) fx.push({ type: 'setTimer', name: 'ping', ms: T.pingMs });
       break;
     case 'fork':
@@ -195,25 +183,15 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
       else if (event.name === 'ping') { if (s.conn !== null && s.synced) ping(s.conn); }
       else if (event.name === 'dial') { if (s.conn !== null && !s.synced) drop(`no answer from the host within ${T.dialMs / 1000} s`); }
       else if (s.conn !== null) drop(`no answer from the host within ${T.pongMs / 1000} s`);
-      expire();
       break;
     case 'tick': {
       const gap = now - s.lastTick;
       s.lastTick = now;
       if (gap < 0 || gap > 3 * T.tickMs) check(); // slept, or the wall clock jumped
-      expire();
       break;
     }
     case 'network':
       check();
-      break;
-    case 'post':
-      if (s.phase === 'stopped' || s.queue.some(p => p.id === event.id)) break;
-      s.queue = [...s.queue, { id: event.id, at: now }];
-      if (s.conn !== null && s.synced) fx.push({ type: 'send', conn: s.conn, id: event.id });
-      break;
-    case 'acked':
-      s.queue = s.queue.filter(p => p.id !== event.id);
       break;
     case 'stop':
       stop(event.why);

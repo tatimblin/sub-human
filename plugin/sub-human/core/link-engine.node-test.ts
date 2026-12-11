@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { backoff, initial, step } from './link-engine.js';
 import type { LinkEffect, LinkEvent, LinkState, Timer, Timings } from './link-engine.js';
 
-const T: Timings = { retryMs: 1000, retryMaxMs: 10_000, dialMs: 20_000, pingMs: 15_000, pongMs: 5000, tickMs: 2000, postTtlMs: 60_000 };
+const T: Timings = { retryMs: 1000, retryMaxMs: 10_000, dialMs: 20_000, pingMs: 15_000, pongMs: 5000, tickMs: 2000 };
 
 /** The engine on a fake clock; fx holds every effect since the last take(). */
 function rig(seed = 1) {
@@ -74,7 +74,7 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
       assert.deepEqual(r.take(), [
         { type: 'clearTimer', name: 'dial' },
         { type: 'status', phase: 'online', why: null },
-        { type: 'flush', conn: 1, posts: [] },
+        { type: 'flush', conn: 1 },
         { type: 'setTimer', name: 'ping', ms: T.pingMs },
       ]);
       assert.equal(r.st.since, r.now);
@@ -172,53 +172,15 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
     },
   },
   {
-    name: 'posts: sent at once when online, queued when not, flushed on reconnect under their ids until acked',
+    name: 'fork: resubscribe from scratch, then flush again',
     run(r) {
       r.send({ type: 'start' });
       r.online(1);
-      r.take();
-      r.send({ type: 'post', id: 'c-1' });
-      assert.deepEqual(r.take(), [{ type: 'send', conn: 1, id: 'c-1' }]);
-      r.send({ type: 'failed', conn: 1, why: 'gone' });
-      r.send({ type: 'post', id: 'c-2' });
-      r.send({ type: 'post', id: 'c-2' });
-      assert.ok(!r.take().some(e => e.type === 'send'), 'offline: queued, once');
-      r.advance(r.st.delay);
-      r.online(2);
-      assert.deepEqual(of(r.take(), 'flush'), [{ type: 'flush', conn: 2, posts: ['c-1', 'c-2'] }], 'c-1 was never acked');
-      r.send({ type: 'acked', id: 'c-1' });
-      r.send({ type: 'acked', id: 'c-2' });
-      assert.deepEqual(r.st.queue, []);
-    },
-  },
-  {
-    name: 'a post not acked within postTtlMs is dropped and named',
-    run(r) {
-      r.send({ type: 'start' });
-      r.send({ type: 'failed', conn: 1, why: 'gone' });
-      r.send({ type: 'post', id: 'c-1' });
-      r.advance(30_000);
-      r.send({ type: 'post', id: 'c-2' });
-      r.take();
-      r.advance(30_000);
-      r.send({ type: 'tick' });
-      assert.deepEqual(of(r.take(), 'expired'), [{ type: 'expired', ids: ['c-1'] }]);
-      assert.deepEqual(r.st.queue.map(p => p.id), ['c-2']);
-    },
-  },
-  {
-    name: 'fork: resubscribe from scratch, then re-send the queued posts under their ids',
-    run(r) {
-      r.send({ type: 'start' });
-      r.online(1);
-      r.send({ type: 'post', id: 'c-9' });
       r.take();
       r.send({ type: 'fork', conn: 1 });
       assert.deepEqual(r.take(), [{ type: 'subscribe', conn: 1, fresh: true }, { type: 'setTimer', name: 'dial', ms: T.dialMs }]);
-      r.send({ type: 'post', id: 'c-10' });
-      assert.ok(!r.take().some(e => e.type === 'send'), 'not while resyncing');
       r.send({ type: 'synced', conn: 1 });
-      assert.deepEqual(of(r.take(), 'flush'), [{ type: 'flush', conn: 1, posts: ['c-9', 'c-10'] }]);
+      assert.deepEqual(of(r.take(), 'flush'), [{ type: 'flush', conn: 1 }]);
     },
   },
   {
@@ -326,6 +288,6 @@ test('link engine: step never changes the state passed in', () => {
   const s = initial(T, 0, 1);
   const copy = structuredClone(s);
   step(s, { type: 'start' }, 0);
-  step(s, { type: 'post', id: 'x' }, 0);
+  step(s, { type: 'tick' }, 5000);
   assert.deepEqual(s, copy);
 });

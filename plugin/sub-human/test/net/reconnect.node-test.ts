@@ -1,5 +1,6 @@
-// A link that drops and comes back, on a fake clock (R32, R36): a person's post queued offline is sent again under its
-// id and the host keeps one line; every other write fails at once; a fork is found and the copy resynced.
+// A link that drops and comes back, on a fake clock (R32, R36): what a member writes meanwhile is kept on their machine
+// and lands once, in order, under its ids; a kept write the host refuses, or that waited a week, is one line for its
+// author; a fork is found and the copy resynced.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -10,6 +11,7 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, logFile, roomDir } from '../../home.js';
 import type { Clock } from '../../net/link.js';
 import { pipe } from '../../net/pathways/pipe.js';
+import { KEEP_MS } from '../../core/outbox.js';
 import { CODE, joinBob, linkIs, twoHomes } from '../support/two-homes.js';
 import type { Homes } from '../support/two-homes.js';
 import { joined, post, until } from '../support/daemon.js';
@@ -27,18 +29,28 @@ function fakeClock(): Clock & { advance(ms: number): void } {
     },
   };
 }
-const timings = { retryMs: 1000, retryMaxMs: 4000, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000, postTtlMs: 600_000 };
+const timings = { retryMs: 1000, retryMaxMs: 4000, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000 };
 
-async function setup(t: Parameters<typeof twoHomes>[0]): Promise<{ h: Homes; clock: ReturnType<typeof fakeClock>; cut: () => void }> {
+interface Rig { h: Homes; clock: ReturnType<typeof fakeClock>; cut: () => void; block: (b: boolean) => void }
+async function setup(t: Parameters<typeof twoHomes>[0]): Promise<Rig> {
   const clock = fakeClock();
   const streams: Duplex[] = [];
+  let blocked = false;
   const h = await twoHomes(t, {
     joinOpts: { clock, timings },
-    dial: net => { const d = pipe((s, src) => { net.accept(s, src); }); return async (via, code) => { const s = await d(via, code); streams.push(s); return s; }; },
+    dial: net => {
+      const d = pipe((s, src) => { net.accept(s, src); });
+      return async (via, code) => { if (blocked) throw new Error('no network'); const s = await d(via, code); streams.push(s); return s; };
+    },
   });
   await joinBob(h);
   await h.joiner.ok({ op: 'append', code: CODE, draft: joined('bob') });
-  return { h, clock, cut: () => { for (const s of streams.splice(0)) s.destroy(); } };
+  return { h, clock, cut: () => { for (const s of streams.splice(0)) s.destroy(); }, block: b => { blocked = b; } };
+}
+/** The lines the daemon gave the person at their sessions' pings since the last call. */
+async function told(h: Homes): Promise<string[]> {
+  const r = await h.joiner.ok({ op: 'ping', session: 'sb', code: CODE, name: 'bob' });
+  return [...(r?.told ?? [])];
 }
 
 async function hostPosts(h: Homes): Promise<string[]> {
@@ -49,30 +61,58 @@ async function hostPosts(h: Homes): Promise<string[]> {
   return r.value.flatMap(l => (l.entry.kind === 'post' ? [l.entry.text] : []));
 }
 
-test('offline: a person\'s post queues and is sent again under its id on reconnect; the host keeps one line, and places one it never saw (R32, R36)', async t => {
+test('offline: a post, a finding and task acts are kept, then land once, in order, under their ids; one the host already had is not doubled (R32, R36)', async t => {
   const { h, clock, cut } = await setup(t);
+  await h.host.ok({ op: 'task', code: CODE, from: 'alice', act: 'add', title: 'pdf' });
   cut();
   await linkIs(h, 'offline');
   const id = randomUUID();
-  assert.deepEqual(await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'while away', id, 'person') }), { seq: 0, hash: '' });
-  assert.deepEqual(await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'while away', id, 'person') }), { seq: 0, hash: '' });
-  const finding = await h.joiner.call({ op: 'append', code: CODE, draft: { kind: 'finding', id: randomUUID(), from: 'bob', by: 'claude', text: 'x' } });
-  assert.ok(!finding.ok && /host is away/.test(finding.error), 'every other write fails fast');
-  const plan = await h.joiner.call({ op: 'task', code: CODE, from: 'bob', act: 'add', title: 'x' });
-  assert.ok(!plan.ok);
-  // the first send reached the host before the cut: the host has the line already
+  const kept = { seq: 0, hash: '' };
+  assert.deepEqual(await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'while away', id, 'person') }), kept);
+  assert.deepEqual(await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'while away', id, 'person') }), kept, 'the same post again: kept once');
+  assert.deepEqual(await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'finding', id: randomUUID(), from: 'bob', by: 'claude', text: 'cents, not floats' } }), kept);
+  assert.deepEqual(await h.joiner.ok({ op: 'task', code: CODE, from: 'bob', act: 'add', title: 'refunds' }), { ...kept, n: 0 });
+  assert.deepEqual(await h.joiner.ok({ op: 'task', code: CODE, from: 'bob', act: 'claim', n: 1 }), { ...kept, n: 0 });
+  const plan = await h.joiner.call({ op: 'plan', code: CODE, from: 'bob', act: 'edit', name: 'p', base: 0, text: '# P\n' });
+  assert.ok(!plan.ok && /host is away/.test(plan.error), 'an edit is not kept: what comes next needs its version');
+  // the first send of the post reached the host before the cut: the host has the line already
   await h.host.ok({ op: 'ping', session: 'sb-host', code: CODE, name: 'bob' });
   await h.host.ok({ op: 'append', code: CODE, draft: post('bob', 'while away', id, 'person') });
-  await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'queued', undefined, 'person') }); // one it never saw
-  assert.deepEqual(await hostPosts(h), ['while away']);
   clock.advance(4000);
   await linkIs(h, 'online');
-  await until('the post acked', async () => {
-    const mine = await new MirrorStore(roomDir(h.joiner.home, await fileKey(CODE)), { append: () => Promise.resolve({ ok: true, value: null }), putDoc: () => Promise.resolve(), putBlob: () => Promise.resolve() }).read(0);
-    return mine.ok && mine.value.some(l => l.entry.id === id) ? true : null;
-  });
-  await until('the queued post on the host', async () => ((await hostPosts(h)).length === 2 ? true : null));
-  assert.deepEqual(await hostPosts(h), ['while away', 'queued']);
+  const host = await openFsStore({ home: h.host.home, code: CODE });
+  assert.ok(host.ok);
+  const said = async () => {
+    const r = await host.value.read(0);
+    assert.ok(r.ok);
+    return r.value.flatMap(l => (l.entry.kind === 'post' || l.entry.kind === 'finding' ? [l.entry.text]
+      : l.entry.kind === 'task' ? [`#${l.entry.task.n} ${l.entry.task.title} ${l.entry.task.status}`] : []));
+  };
+  await until('all kept writes landed', async () => ((await said()).length === 5 ? true : null));
+  assert.deepEqual(await said(), ['#1 pdf open', 'while away', 'cents, not floats', '#2 refunds open', '#1 pdf claimed']);
+  const outbox = `${roomDir(h.joiner.home, await fileKey(CODE))}/outbox`;
+  await until('nothing left kept', async () => ((await fs.readdir(outbox)).length === 0 ? true : null));
+  assert.deepEqual(await told(h), []);
+});
+
+test('a kept write the host refuses for good, or that waited a week, ends with one line for its author, once (R32)', async t => {
+  const { h, clock, cut, block } = await setup(t);
+  await h.host.ok({ op: 'task', code: CODE, from: 'alice', act: 'add', title: 'pdf' });
+  block(true);
+  cut();
+  await linkIs(h, 'offline');
+  await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'finding', id: randomUUID(), from: 'bob', by: 'claude', text: 'old news' } });
+  clock.advance(KEEP_MS);
+  await h.joiner.ok({ op: 'task', code: CODE, from: 'bob', act: 'claim', n: 1 });
+  await h.host.ok({ op: 'task', code: CODE, from: 'alice', act: 'claim', n: 1 }); // meanwhile, alice took it
+  block(false);
+  clock.advance(5000);
+  await linkIs(h, 'online');
+  const lines = await until('the line', async () => { const l = await told(h); return l.length ? l : null; });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? '', new RegExp(`^2 things you did in ${CODE} while its host was away weren't kept; the first, your finding in ${CODE} wasn't kept: its host was away for 7 days$`));
+  assert.deepEqual(await told(h), [], 'once');
+  assert.deepEqual(await hostPosts(h), []);
 });
 
 for (const offline of [true, false]) {

@@ -7,7 +7,7 @@
 import type { On, ToolSpec } from 'claude-code';
 import * as v from '../vendor/valibot.mjs';
 import type { Request } from '../core/api.js';
-import { MAX_BODY, readAnswer } from '../core/api.js';
+import { MAX_BODY, kept, keptLine, readAnswer } from '../core/api.js';
 import { brief } from '../core/brief.js';
 import type { Input } from '../core/deliver.js';
 import type { AppendDraft, RoomState } from '../core/entries.js';
@@ -139,7 +139,7 @@ export function registerTools(on: On): void {
     const q = request(c.value.req, room.home);
     const r = await $.http.fetch(q.url, q).then(x => readAnswer(c.value.req.op, x), (x: unknown) => err(why(x)));
     if (!r.ok) return { deny: `Nothing was shared with ${room.code}: ${r.error}` };
-    return { result: c.value.done };
+    return { result: kept(r.value) ? `Not shared yet: ${keptLine(room.code)}` : c.value.done };
   });
   on('tool.run', { tool: toolName('read') }, async ($, e) => {
     const room = session.room;

@@ -69,7 +69,7 @@ import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
 /** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 8;
+export const API_VERSION = 9;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
@@ -170,6 +170,10 @@ export type LinkPhase = 'waiting' | 'connecting' | 'online' | 'offline' | 'host_
 export function hostAway(phase: LinkPhase | undefined): boolean { return phase === 'host_away' || phase === 'offline'; }
 /** What a write to a room whose host can't be reached answers. */
 export const HOST_AWAY = 'the room\'s host is away; nothing was sent';
+/** A write kept on this machine until the room's host takes it (core/outbox.ts): seq 0, which no line has. */
+export const KEPT = { seq: 0, hash: '', n: 0, latest: null } as const;
+export const kept = (a: unknown): boolean => typeof a === 'object' && a !== null && 'seq' in a && a.seq === 0;
+export const keptLine = (code: string): string => `kept for ${code}: its host is away, so it goes to the room when they're back.`;
 export interface LinkStatus { readonly phase: LinkPhase; readonly why: string | null }
 
 export type Request =
@@ -213,7 +217,7 @@ export interface Answers {
   retire: null;
   handoff: null;
   claim: { readonly pointer: Pointer | null };
-  ping: { readonly notes: readonly string[] } | null;
+  ping: { readonly notes: readonly string[]; readonly told?: readonly string[] } | null;
   message: null;
   inbox: { readonly messages: readonly Message[] };
   status: Status;
@@ -288,7 +292,7 @@ const latest = v.nullable(v.object({ version, hash: v.string() }));
 const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   append: v.object(placed),
   plan: v.union([v.object({ ...placed, latest }), v.object({ refused: v.string(), latest })]),
-  task: v.object({ ...placed, n: version }),
+  task: v.object({ ...placed, n: count }), // 0 when kept (KEPT)
   put_doc: v.null(),
   put_blob: v.object({ hash: v.string() }),
   join: v.union([
@@ -299,7 +303,7 @@ const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   retire: v.null(),
   handoff: v.null(),
   claim: v.object({ pointer: v.nullable(v.object(pointerFields())) }),
-  ping: v.nullable(v.object({ notes: v.array(v.string()) })),
+  ping: v.nullable(v.object({ notes: v.array(v.string()), told: opt(v.array(v.string())) })),
   message: v.null(),
   inbox: v.object({ messages: v.array(v.object({ code: name, from: name, text, at: count })) }),
   status: v.object({ version: count, pid: count, sessions: count, cc: v.array(v.string()), pinged: opt(v.boolean()), unwritable: opt(v.string()) }),

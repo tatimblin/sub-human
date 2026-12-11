@@ -70,6 +70,8 @@ interface Room { readonly store: FsStore; snap: Snapshot; readonly ids: Map<stri
 /** A session's rooms (code → its name there) and when it was last heard from. */
 interface Session { at: number; cc?: string; readonly rooms: Map<string, string> }
 interface Writer { readonly code: string; readonly from: string }
+/** The link a write came over: its machine, and for a call the id its entries are named from (`id:0`, `id:1`, …). */
+interface Via { readonly machine: string; readonly id?: string }
 
 export interface RoomsOptions {
   readonly home: string;
@@ -96,8 +98,9 @@ export class Rooms {
   private readonly pointers: Pointers;
   /** When each session last pinged: what liveness reads (core/api.ts LIVE_MS). Kept a day. */
   private readonly pinged = new Map<string, number>();
-  /** Debug lines for the next ping to take (core/api.ts ping). */
+  /** Debug lines, and lines for the person, for the next ping to take (core/api.ts ping). */
   private notes: string[] = [];
+  private told: string[] = [];
   /** The last write probe of the home: when (real time, so a test's clock never holds it), and the code it failed with. */
   private probed: { readonly at: number; readonly why: string | null } | null = null;
 
@@ -117,18 +120,20 @@ export class Rooms {
 
   /** A debug line for the next ping to take. */
   note(line: string): void { this.notes.push(line); }
+  /** A line for the person, for the next ping from a session to take and say. */
+  tell(line: string): void { this.told.push(line); }
 
   /**
    * `link` names the machine of a link a write came over; with none, it came from this machine. Only a request that
    * succeeds keeps the daemon up.
    */
-  async handle(req: RoomRequest, link?: { readonly machine: string }): Promise<Result<Answers[Op]>> {
+  async handle(req: RoomRequest, link?: Via): Promise<Result<Answers[Op]>> {
     const r = await this.act(req, link);
     if (r.ok) this.lastSeen = this.o.now();
     return r;
   }
 
-  private act(req: RoomRequest, link?: { readonly machine: string }): Promise<Result<Answers[Op]>> {
+  private act(req: RoomRequest, link?: Via): Promise<Result<Answers[Op]>> {
     const { links } = this;
     const now = this.o.now();
     const machine = link?.machine ?? this.o.machine;
@@ -148,9 +153,9 @@ export class Rooms {
         });
       }
       case 'plan':
-        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.plan(room, req));
+        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.plan(room, req, link?.id));
       case 'task':
-        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.task(room, req));
+        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.task(room, req, link?.id));
       case 'put_doc':
         if (links.hosts(req.code)) return links.forward(req.code, req);
         return this.queue(req.code, async room => {
@@ -210,8 +215,8 @@ export class Rooms {
     if (req.code !== undefined && req.name !== undefined) s.rooms.set(req.code, req.name);
     this.sessions.set(req.session, s);
     for (const [id, x] of this.sessions) if (now - x.at > this.o.idleMs) this.sessions.delete(id);
-    const notes = this.notes.splice(0);
-    return ok(notes.length ? { notes } : null);
+    const notes = this.notes.splice(0), told = this.told.splice(0);
+    return ok(notes.length || told.length ? { notes, ...(told.length && { told }) } : null);
   }
 
   private async status(session: string | undefined): Promise<Result<Answers['status']>> {
@@ -347,30 +352,35 @@ export class Rooms {
   /** Settles once every write started so far has finished. */
   drain(): Promise<void> { return this.chains.drain(); }
 
-  private async plan(room: Room, req: Writer & PlanAct): Promise<Result<Answers['plan']>> {
+  private async plan(room: Room, req: Writer & PlanAct, id?: string): Promise<Result<Answers['plan']>> {
     const s = asRoom(room.snap.state);
+    const again = id === undefined ? undefined : room.ids.get(`${id}:0`);
+    if (again) return ok({ ...again, latest: latestVersion(s, req.name) }); // a call sent again: it landed the first time
     const applied = applyPlan(s, req, req.act === 'edit' ? await sha256(req.text) : '', req.act === 'answer' ? await texts(room, [req.name]) : () => '');
     if (!applied.ok) return applied;
     if ('refused' in applied.value) return ok({ refused: applied.value.refused, latest: latestVersion(s, req.name) });
     // the base is checked before the text is stored, so a refused edit leaves no file behind
     if (req.act === 'edit') await room.store.putBlob(req.text);
-    const r = await this.commit(room, applied.value.drafts);
+    const r = await this.commit(room, applied.value.drafts, id);
     const after = asRoom(room.snap.state);
     return r.ok ? ok({ seq: after.seq, hash: after.hash, latest: latestVersion(after, req.name) }) : r;
   }
 
-  private async task(room: Room, req: Writer & TaskAct): Promise<Result<Answers['task']>> {
-    const applied = applyTask(asRoom(room.snap.state), req);
+  private async task(room: Room, req: Writer & TaskAct, id?: string): Promise<Result<Answers['task']>> {
+    const s = asRoom(room.snap.state);
+    const again = id === undefined ? undefined : room.ids.get(`${id}:0`);
+    if (again) return ok({ ...again, n: 'n' in req ? req.n : s.tasks.findLast(t => t.title === req.title)?.n ?? 0 });
+    const applied = applyTask(s, req);
     if (!applied.ok) return applied;
-    const r = await this.commit(room, applied.value.drafts);
+    const r = await this.commit(room, applied.value.drafts, id);
     return r.ok ? ok({ seq: room.snap.state.seq, hash: room.snap.state.hash, n: applied.value.n }) : r;
   }
 
   /** A rule's entries, stamped by the host and placed in order; the last one placed, or null for none. */
-  private async commit(room: Room, drafts: readonly Draft[]): Promise<Result<Placed | null>> {
+  private async commit(room: Room, drafts: readonly Draft[], id?: string): Promise<Result<Placed | null>> {
     let last: Placed | null = null;
-    for (const d of drafts) {
-      const r = await this.place(room, { ...d, id: randomUUID(), at: this.o.now(), machine: this.o.machine });
+    for (const [i, d] of drafts.entries()) {
+      const r = await this.place(room, { ...d, id: id === undefined ? randomUUID() : `${id}:${i}`, at: this.o.now(), machine: this.o.machine });
       if (!r.ok) return r;
       last = r.value;
     }
@@ -409,8 +419,11 @@ export class Rooms {
     if (!store.ok) return store;
     const c = await store.value.catchup();
     if (!c.ok) return err(`room ${code}'s log can't be read (${c.error}); nothing was written`);
+    // the ids of the last IDS_MAX lines, not just those since the snapshot: a write kept a week is still known
+    const head = c.value.lines.at(-1)?.entry.seq ?? c.value.snapshot?.state.seq ?? 0;
+    const tail = await store.value.read(Math.max(0, head - IDS_MAX));
     const ids = new Map<string, Placed>();
-    for (const l of c.value.lines) remember(ids, l.entry.id, { seq: l.entry.seq, hash: l.hash });
+    for (const l of tail.ok ? tail.value : c.value.lines) remember(ids, l.entry.id, { seq: l.entry.seq, hash: l.hash });
     const room = { store: store.value, snap: nextSnapshot(c.value.snapshot, c.value.lines), ids, followers: new Set<Follower>() };
     this.rooms.set(code, room);
     return ok(room);

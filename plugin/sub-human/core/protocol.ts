@@ -22,7 +22,11 @@ import type { Result } from './result.js';
 import { err, ok } from './result.js';
 import { decodeEntry, decodeSnapshot } from './schema.js';
 
-export const VERSION = 2;
+/**
+ * 3: a refusal for now says `again`, and a call's entries take their ids from the call's, so a kept write
+ * (core/outbox.ts) sent again lands once; a 2 peer only treats every refusal as final.
+ */
+export const VERSION = 3;
 /** 2: a message carries an id, answered ack or refused, so an undelivered one is never told as sent. */
 export const MIN_VERSION = 2;
 export const CAPS: readonly string[] = [];
@@ -51,7 +55,7 @@ export type ToLink =
   | Hello | Ping | Pong | PutDoc | PutBlob | Message
   | { t: 'ack'; id: string }
   | { t: 'answer'; id: string; value: unknown }
-  | { t: 'refused'; id: string; reason: string }
+  | { t: 'refused'; id: string; reason: string; again?: true }
   | { t: 'snapshot'; snapshot: Snapshot }
   | { t: 'lines'; lines: LogLine[] }
   | { t: 'bye'; reason: ByeReason };
@@ -88,7 +92,7 @@ const toLink: v.GenericSchema<unknown, Raw<ToLink>> = v.variant('t', [
   ...both,
   v.object({ t: v.literal('ack'), id }),
   v.object({ t: v.literal('answer'), id, value: v.unknown() }),
-  v.object({ t: v.literal('refused'), id, reason: str }),
+  v.object({ t: v.literal('refused'), id, reason: str, again: v.exactOptional(v.literal(true)) }),
   v.object({ t: v.literal('snapshot'), snapshot: v.unknown() }),
   v.object({ t: v.literal('lines'), lines: v.array(v.object({ entry: v.unknown(), hash: id })) }),
   v.object({ t: v.literal('bye'), reason: v.fallback(v.picklist(['kicked', 'refused', 'skew', 'host_away', 'closed']), 'closed') }),

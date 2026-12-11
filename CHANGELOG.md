@@ -2,6 +2,24 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.10: writes wait while the host is away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **What you and your Claude write while a room's host is away is kept, not lost.** Findings, posts, task changes
+  and your answers on plans wait on your machine for up to a week and go to the room in order once its host is back
+  (while a session of yours is running). Each lands once, even if the host restarted meanwhile. The tool or card
+  says it's kept, never that it was shared.
+- **One line when a kept write doesn't land:** "your claim on task #3 in vole-8126 wasn't kept: …", in your next
+  session, once. Several become one line with a count.
+
+### Changed
+- **Too many writes at once is no longer an error:** the write is kept and tried again a little later.
+- Writing a new plan version, or asking for agreement, still needs the host: it says so at once.
+- sub-human on each machine restarts once after the update. Hosts and members on 1.0.9 still talk to each other; a
+  host on 1.0.10 is the one that keeps a write sent twice from landing twice.
+
 ## 1.0.9: back after time away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

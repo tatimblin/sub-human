@@ -37,6 +37,20 @@ test('share: a finding, a post to a member and my focus, each labelled my Claude
   await $.session.end(END)
 })
 
+test('while the host is away, a finding and a task act are kept on this machine, and the tool says so, never that they landed (R32)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  room.link = { phase: 'host_away', why: null }
+  const before = room.store.room.lines.length
+  const kept = `kept for ${room.code}: its host is away, so it goes to the room when they're back.`
+  expect(await $.tool.run(share({ op: 'finding', text: 'cents, not floats' }))).toEqual({ result: `Not shared yet: ${kept}` })
+  expect(await $.tool.run({ tool: toolName('task'), tool_use_id: 'toolu_task', op: 'add', title: 'refunds' })).toEqual({ result: `Not changed yet: ${kept}` })
+  expect(room.store.room.lines.length).toBe(before)
+  await $.session.end(END)
+})
+
 test('share refuses a secret, a member nobody is, and a session in no room; nothing is written (R14a)', async ($, on) => {
   const clock = mock.clock(on)
   const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })

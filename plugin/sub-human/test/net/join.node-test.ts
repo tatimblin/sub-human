@@ -275,16 +275,14 @@ test('kick: the link is refused at once and the mirror stops, for good (R31)', a
   assert.equal((await h.joiner.call({ op: 'kick', code: CODE, from: 'bob', name: 'alice' })).ok, false, 'only the host kicks');
 });
 
-test('a link\'s appends are rate-limited per minute (R40)', async t => {
+test('a link\'s appends are rate-limited per minute: one over the limit is kept here to try again, never refused (R40, R32)', async t => {
   const h = await twoHomes(t, { hostOpts: { rates: { append: 5, put_blob: 5 } } });
   await joinBob(h);
   await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'joined', id: crypto.randomUUID(), from: 'bob', by: 'system' } });
-  const errors: string[] = [];
-  for (let i = 0; i < 10 && !errors.length; i++) {
-    const r = await h.joiner.call({ op: 'append', code: CODE, draft: post('bob', `n${i}`) });
-    if (!r.ok) errors.push(r.error);
-  }
-  assert.match(errors[0] ?? '', /too many writes from this machine/);
+  const seqs: number[] = [];
+  for (let i = 0; i < 10 && !seqs.includes(0); i++) seqs.push((await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', `n${i}`) })).seq);
+  assert.deepEqual(seqs.map(s => s > 0), [true, true, true, true, false], 'the fifth append in the minute is kept, with seq 0');
+  assert.equal((await hostLog(h)).filter(k => k === 'post').length, 4, 'the joined and four posts: five a minute');
   assert.ok((await h.host.call({ op: 'append', code: CODE, draft: post('alice', 'the host is not limited') })).ok);
 });
 

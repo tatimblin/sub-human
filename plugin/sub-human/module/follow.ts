@@ -193,6 +193,7 @@ export function registerFollow(on: On): void {
         const r = await $.http.fetch(q.url, q).then(x => readAnswer('ping', x), (x: unknown) => err(why(x)));
         if (r.ok) pinged = { id, at: now };
         for (const n of r.ok ? r.value?.notes ?? [] : []) $.ui.log(n, { to: 'debug' }); // the daemon's (a room swept)
+        for (const n of r.ok ? r.value?.told ?? [] : []) $.ui.log(n); // a write kept while a host was away, not kept after all
         if (!r.ok && p) say(`not answering here, so ${p.code} may show you away: ${r.error}. /room doctor says why.`, 'ping');
       }
       const code = p?.code ?? session.joining;

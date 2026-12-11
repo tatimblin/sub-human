@@ -1,20 +1,23 @@
 // The joiner's side (ARCHITECTURE §7 "Remote join", §8, R28, R32, R36), in the daemon: one link per room hosted
 // elsewhere, each running core/link-engine.ts and doing its effects, and keeping store/mirror-store.ts in step with
 // the host (the snapshot and the lines after it; a fork resyncs). Writes, private messages and plan and task requests
-// go over it; while it is down the member's own documents wait here and are sent again on reconnect, a person's post
-// queues for a while under its id, and every other write fails at once. join() proves an invite line and waits for
+// go over it. Appends, task acts and plan answers are kept on disk and go one at a time, in order, under their ids
+// (core/outbox.ts), so while it is down they wait, for up to a week; the member's own documents are sent again on
+// reconnect, and every other write fails at once. join() proves an invite line and waits for
 // the host's Let in; then the room's link starts and stays, across restarts, until the host removes this machine.
 import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import * as v from '../vendor/valibot.mjs';
 import type { Answers, LinkStatus, Op, RoomRequest } from '../core/api.js';
-import { HOST_AWAY as AWAY, decodeAppendDraft, readAnswer } from '../core/api.js';
-import type { AppendDraft, RoomState, StoreDraft } from '../core/entries.js';
+import { HOST_AWAY as AWAY, KEPT, decodeAppendDraft, readAnswer } from '../core/api.js';
+import type { RoomState } from '../core/entries.js';
 import { DOC_KINDS } from '../core/entries.js';
 import type { Clock as FullClock } from '../core/clock.js';
 import { REAL_CLOCK } from '../core/clock.js';
 import { fold } from '../core/fold.js';
+import type { Ended, Keepable, Kept } from '../core/outbox.js';
+import { KEEP_MS, endedLine, keepable, retryIn } from '../core/outbox.js';
 import type { LinkEffect, LinkEvent, LinkState, Timer, Timings } from '../core/link-engine.js';
 import { initial, step } from '../core/link-engine.js';
 import type { ToHost } from '../core/protocol.js';
@@ -25,6 +28,7 @@ import { decodeDoc, parseJson } from '../core/schema.js';
 import { fileKey, linkFile, roomDir } from '../home.js';
 import { writeAtomic } from '../store/atomic.js';
 import { MirrorStore } from '../store/mirror-store.js';
+import { Outbox } from '../store/outbox.js';
 import type { Channel, KeyPair } from './channel.js';
 import { NoiseError, connect } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
@@ -35,10 +39,12 @@ import { mac, parse } from './invite.js';
 export type Dial = (via: Address, code: string) => Promise<Duplex>;
 /** The link's part of the clock. */
 export type Clock = Pick<FullClock, 'now' | 'after'>;
-export const TIMINGS: Timings = { retryMs: 1000, retryMaxMs: 60_000, dialMs: 20_000, pingMs: 25_000, pongMs: 10_000, tickMs: 5000, postTtlMs: 10 * 60_000 };
+export const TIMINGS: Timings = { retryMs: 1000, retryMaxMs: 60_000, dialMs: 20_000, pingMs: 25_000, pongMs: 10_000, tickMs: 5000 };
 /** How long a write waits for the host's ack, and a join for the host's answer (its card waits five minutes). */
 const WRITE_MS = 15_000;
 const JOIN_MS = 6 * 60_000;
+/** The host's answer to one send: `again` when it may land later (no answer, the link down, too many writes). */
+type Reply = Result<unknown> & { readonly again?: true };
 
 const linkRecord = v.object({
   code: v.string(), name: v.string(), hostKey: v.string(), stopped: v.exactOptional(v.string()),
@@ -163,9 +169,18 @@ class Link {
   private state: LinkState;
   private readonly conns = new Map<number, Channel>();
   private readonly timers = new Map<Timer, () => void>();
-  private readonly waits = new Map<string, (r: Result<unknown>) => void>();
-  /** Posts not yet acked, by id: the engine says when to send them. */
-  private readonly posts = new Map<string, AppendDraft>();
+  private readonly waits = new Map<string, (r: Reply) => void>();
+  /** Writes kept for the host, oldest first, and on disk; the first is the one being sent. */
+  private kept: Kept[] = [];
+  private readonly outbox: Outbox;
+  private readonly loaded: Promise<void>;
+  /** A caller waiting on its kept write, for up to WRITE_MS; ended without landing and with nobody waiting, it is told. */
+  private readonly callers = new Map<string, (r: Result<unknown>) => void>();
+  private ended: Ended[] = [];
+  private draining = false;
+  private tries = 0;
+  private retry: (() => void) | null = null;
+  private closed = false;
   private subscribing: number | null = null;
   private chain: Promise<void> = Promise.resolve();
   private pings = 0;
@@ -176,8 +191,14 @@ class Link {
     this.file = file;
     this.clock = o.clock ?? REAL_CLOCK;
     this.state = initial(o.timings ?? TIMINGS, this.clock.now(), Math.floor(Math.random() * 2 ** 31));
+    this.outbox = new Outbox(dir);
+    this.loaded = this.outbox.load().then(k => { this.kept = k; });
     this.mirror = new MirrorStore(dir, {
-      append: d => this.write(d),
+      append: async d => {
+        const e = decodeAppendDraft(d);
+        const r = e.ok ? await this.keep({ op: 'append', code: file.code, draft: e.value }) : e;
+        return r.ok ? ok(null) : r;
+      },
       putDoc: (kind, n, doc) => { this.send({ t: 'put_doc', id: randomUUID(), key: `${kind}/${n}`, doc }); return Promise.resolve(); },
       putBlob: (text, hash) => { this.send({ t: 'put_blob', id: randomUUID(), hash, text }); return Promise.resolve(); },
     });
@@ -190,24 +211,27 @@ class Link {
     this.ticking = this.clock.after(this.state.timings.tickMs, tick);
   }
   close(): void {
+    this.closed = true;
     this.ticking?.();
+    this.retry?.();
+    for (const c of this.callers.values()) c(ok(KEPT));
     for (const t of this.timers.values()) t();
     for (const c of this.conns.values()) c.close();
     this.conns.clear();
-    for (const w of this.waits.values()) w(err(AWAY));
+    for (const w of this.waits.values()) w({ ...err(AWAY), again: true });
   }
 
   async forward(req: RoomRequest): Promise<Result<Answers[Op]>> {
     if (this.status.phase === 'stopped') return err(`${this.status.why ?? AWAY}; nothing was sent`);
     const online = this.status.phase === 'online';
+    if (keepable(req)) {
+      const r = await this.keep(req);
+      if (!r.ok || r.value === KEPT) return r.ok ? ok(KEPT) : r;
+      if (req.op !== 'append') return readAnswer(req.op, { status: 200, text: JSON.stringify({ ok: true, value: r.value }) });
+      const line = await this.mirror.find(req.draft.id);
+      return line.ok ? ok({ seq: line.value.entry.seq, hash: line.value.hash }) : line;
+    }
     switch (req.op) {
-      case 'append': {
-        const draft = { ...req.draft, at: this.clock.now(), machine: this.o.machine };
-        if (!online && !(draft.kind === 'post' && draft.by === 'person')) return err(AWAY);
-        if (!online) return (await this.queue(draft)).ok ? ok({ seq: 0, hash: '' }) : err(AWAY);
-        const line = await this.mirror.append(draft);
-        return line.ok ? ok({ seq: line.value.entry.seq, hash: line.value.hash }) : line;
-      }
       case 'put_doc': await this.mirror.putDoc(req.kind, req.name, req.doc); return ok(null);
       case 'put_blob': return online ? ok({ hash: await this.mirror.putBlob(req.text) }) : err(AWAY);
       case 'message': {
@@ -216,7 +240,7 @@ class Link {
         const r = await this.wait(id, () => { this.send({ t: 'message', id, to: req.to, from: req.from, text: req.text }); });
         return r.ok ? ok(null) : r;
       }
-      case 'plan': case 'task': {
+      case 'plan': { // an edit, ask or send: what comes next needs its version now
         if (!online) return err(AWAY);
         const id = randomUUID();
         const r = await this.wait(id, () => { this.send({ t: 'call', id, req }); });
@@ -227,27 +251,58 @@ class Link {
     }
   }
 
-  /** The host's ack for a draft, its line by then extended here. A person's post goes through the engine's queue. */
-  private async write(d: StoreDraft): Promise<Result<null>> {
-    if (d.kind === 'post' && d.by === 'person') return this.queue(d);
-    const e = decodeAppendDraft(d);
-    if (!e.ok) return e;
-    const r = await this.wait(d.id, () => { this.send({ t: 'append', entry: e.value }); });
-    return r.ok ? ok(null) : r;
-  }
-  private async queue(d: StoreDraft): Promise<Result<null>> {
-    const e = decodeAppendDraft(d);
-    if (!e.ok) return e;
-    this.posts.set(d.id, e.value);
-    const r = await this.wait(d.id, () => { this.run({ type: 'post', id: d.id }); }, this.status.phase === 'online' ? WRITE_MS : 0);
-    return r.ok ? ok(null) : r;
+  /**
+   * Keeps a write (once per id: an append's own, a call's new) and starts the outbox. Online, waits up to WRITE_MS for
+   * the host's answer; offline, or with no answer by then, answers KEPT, and the write goes when it can.
+   */
+  private async keep(req: Keepable): Promise<Result<unknown>> {
+    await this.loaded;
+    const id = req.op === 'append' ? req.draft.id : randomUUID();
+    if (!this.kept.some(k => k.id === id)) {
+      const k = { id, at: this.clock.now(), req };
+      this.kept.push(k);
+      await this.outbox.put(k);
+    }
+    if (this.status.phase !== 'online') return ok(KEPT);
+    return new Promise(resolve => {
+      const cancel = this.clock.after(WRITE_MS, () => { this.callers.delete(id); resolve(ok(KEPT)); });
+      this.callers.set(id, r => { cancel(); this.callers.delete(id); resolve(r); });
+      void this.drain();
+    });
   }
 
-  /** Runs `go`, then waits up to `ms` for the host's answer to `id` (0: only starts it). */
-  private wait(id: string, go: () => void, ms = WRITE_MS): Promise<Result<unknown>> {
+  /** Sends the kept writes, first to last, each once answered; one the host may take later stays first, tried again. */
+  private async drain(): Promise<void> {
+    if (this.draining) return;
+    this.draining = true;
+    try {
+      for (let k = this.kept[0]; k && !this.closed && this.status.phase === 'online' && !this.retry; k = this.kept[0]) {
+        if (this.clock.now() - k.at >= KEEP_MS) { await this.end(k, err(`its host was away for ${KEEP_MS / 86_400_000} days`)); continue; }
+        const r = await this.wait(k.id, () => { this.send(k.req.op === 'append' ? { t: 'append', entry: k.req.draft } : { t: 'call', id: k.id, req: k.req }); });
+        if (!r.again) { this.tries = 0; await this.end(k, r); continue; }
+        this.callers.get(k.id)?.(ok(KEPT)); // its caller waits no longer: it goes when it can
+        if (this.closed) break;
+        this.retry = this.clock.after(retryIn(this.tries++, Math.random()), () => { this.retry = null; void this.drain(); });
+      }
+    } finally {
+      this.draining = false;
+      const line = endedLine(this.ended.splice(0), this.file.code);
+      if (line) this.o.rooms.tell(line);
+    }
+  }
+  /** A kept write's end: its caller's answer, or, with none waiting, a line for its author when it didn't land. */
+  private async end(k: Kept, r: Result<unknown>): Promise<void> {
+    this.kept = this.kept.filter(x => x !== k);
+    await this.outbox.drop(k.id);
+    const caller = this.callers.get(k.id);
+    if (caller) caller(r);
+    else if (!r.ok) this.ended.push({ kept: k, why: r.error });
+  }
+
+  /** Runs `go`, then waits up to WRITE_MS for the host's answer to `id`. */
+  private wait(id: string, go: () => void): Promise<Reply> {
     return new Promise(resolve => {
-      if (ms === 0) { go(); resolve(ok(null)); return; }
-      const cancel = this.clock.after(ms, () => { this.waits.delete(id); resolve(err('the room\'s host did not answer; nothing was confirmed')); });
+      const cancel = this.clock.after(WRITE_MS, () => { this.waits.delete(id); resolve({ ...err('the room\'s host did not answer; nothing was confirmed'), again: true }); });
       this.waits.set(id, r => { cancel(); this.waits.delete(id); resolve(r); });
       go();
     });
@@ -277,16 +332,16 @@ class Link {
             const doc = await this.mirror.getDoc(kind, this.file.name);
             if (doc) this.send({ t: 'put_doc', id: randomUUID(), key: `${kind}/${this.file.name}`, doc });
           }
-          for (const id of fx.posts) this.sendPost(id);
+          this.retry?.(); // back: what waited on a backoff goes now
+          this.retry = null;
+          void this.drain();
         });
         break;
-      case 'send': this.sendPost(fx.id); break;
       case 'setTimer':
         this.timers.get(fx.name)?.();
         this.timers.set(fx.name, this.clock.after(fx.ms, () => { this.timers.delete(fx.name); this.run({ type: 'timer', name: fx.name }); }));
         break;
       case 'clearTimer': this.timers.get(fx.name)?.(); this.timers.delete(fx.name); break;
-      case 'expired': for (const id of fx.ids) { this.posts.delete(id); this.waits.get(id)?.(err('the room\'s host stayed away; the post was not sent')); } break;
       case 'status': this.status = { phase: fx.phase, why: fx.why }; this.o.phase?.(this.file.code, fx.phase); break;
       case 'finish': void this.finish(fx.why); break;
     }
@@ -346,18 +401,12 @@ class Link {
       case 'put_blob': await this.mirror.hostBlob(m.text); return;
       case 'message': this.o.rooms.receive(this.file.code, m.to, m.from, m.text); return;
       case 'ack': case 'refused': case 'answer':
-        this.posts.delete(m.id);
-        this.run({ type: 'acked', id: m.id });
-        this.waits.get(m.id)?.(m.t === 'refused' ? err(m.reason) : ok(m.t === 'answer' ? m.value : null));
+        this.waits.get(m.id)?.(m.t === 'refused' ? { ...err(m.reason), ...(m.again && { again: true }) } : ok(m.t === 'answer' ? m.value : null));
         return;
       case 'bye': this.run({ type: 'bye', conn, reason: m.reason }); return;
     }
   }
 
-  private sendPost(id: string): void {
-    const entry = this.posts.get(id);
-    if (entry) this.send({ t: 'append', entry });
-  }
   /** On the live connection, if there is one; nothing otherwise (the engine re-sends what must be). */
   private send(m: ToHost): void {
     const ch = this.state.conn === null ? undefined : this.conns.get(this.state.conn);

@@ -135,12 +135,14 @@ plugin/sub-human/
     mechanics.ts     the injected mechanics text (R42)
     text.ts          one clean line, why() and the datamark; hash.ts SHA-256 through crypto.subtle
     link-engine.ts   reconnect state machine (clock injected)
+    outbox.ts        what a link keeps while its host is away, how it retries, and the line for one that didn't land (R32)
     protocol.ts      wire messages, version and caps
     cc/              contract.json (every Claude Code fact relied on) and its probe
   store/
     store.ts         RoomStore interface, line placing and chain checks
     fs-store.ts      host: log, documents, plan blobs, the tail file; lock.ts (open 'wx'), atomic.ts (crash-safe write)
     mirror-store.ts  a room hosted elsewhere: the host's snapshot plus its lines, every write sent to the host
+    outbox.ts        a link's kept writes on disk, `outbox/<n>.json` in the room's folder
   module/          the hooks module (Claude Code edge); no Node, relative imports only
     register.ts      wires each part's hooks; nothing else
     session.ts       the plain data the parts share (a `$` never crosses a file)
@@ -347,8 +349,8 @@ No Claude Code task file is read or written, and the mirror never waits on a del
   - `ping` and `pong`, both ways;
   - `bye {reason}` before the host closes a link: `kicked`, `refused`, `skew`, `host_away` or `closed`.
 
-  There is no host-key query op. While offline, the member's own documents wait locally and are re-sent on reconnect, and a person's `post` queues for a bounded time under a client id the host deduplicates. Every other write fails fast (R32).
-- **Link engine.** `core/link-engine.ts` is pure, `(state, event, now) → (state, effects[])`. It covers backoff, heartbeat, sleep and network-change detection, and fork. On a fork, it resyncs from the snapshot and re-sends queued posts under their ids (R36). `net/link.ts` executes the effects.
+  There is no host-key query op. While offline, the member's own documents wait locally and are re-sent on reconnect. Appends, task acts and plan answers always go through the link's outbox (`core/outbox.ts`, `store/outbox.ts`): kept on disk first, then sent one at a time, in order, each under its id. An append keeps its own id; a call's entries are named from the call's id (`id:0`, `id:1`, …), and the host remembers the ids of its log's last 10,000 lines, so a write sent again lands once (R36). Online, the caller waits up to 15 s for the host's answer; offline, or past that, it is answered `KEPT` (seq 0). A refusal marked `again` (too many writes) or no answer retries with a jittered backoff; any other refusal, or a week kept, ends the write, and a line for its author goes out with the next ping (`told`). The outbox drains only while the daemon runs, so while a session runs on that machine (R32).
+- **Link engine.** `core/link-engine.ts` is pure, `(state, event, now) → (state, effects[])`. It covers backoff, heartbeat, sleep and network-change detection, and fork. On a fork, it resyncs from the snapshot, then flushes again (R36). `net/link.ts` executes the effects.
 - **Host checks.** These are refused before anything is started for a connection:
   - a connection with no PROXY v2 header behind Funnel;
   - a handshake whose third message carries neither a known link key nor a valid invite MAC.

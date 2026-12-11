@@ -424,9 +424,10 @@ export class Host {
     if (!r.ok || !r.value || l.closing) return;
     const m = r.value, { code, name, machine } = l.link, rooms = this.o.rooms;
     const refuse = (id: string, reason = `this machine writes as ${name} only`): void => { this.send(l, { t: 'refused', id, reason }); };
+    const busy = (id: string): void => { this.send(l, { t: 'refused', id, reason: 'too many writes from this machine; wait a minute', again: true }); };
     const write = async (id: string, req: Result<RoomRequest>, rate?: Rated): Promise<void> => {
       if (!req.ok) return refuse(id, req.error);
-      if (rate && !this.allow(l, rate)) return refuse(id, 'too many writes from this machine; wait a minute');
+      if (rate && !this.allow(l, rate)) return busy(id);
       const a = await rooms.handle(req.value, { machine });
       this.send(l, a.ok ? { t: 'ack', id } : { t: 'refused', id, reason: a.error });
     };
@@ -449,8 +450,8 @@ export class Host {
       case 'call': {
         const q = m.req;
         if (q.code !== code || q.from !== name) return refuse(m.id);
-        if (!this.allow(l, 'append')) return refuse(m.id, 'too many writes from this machine; wait a minute');
-        const a = await rooms.handle(q, { machine });
+        if (!this.allow(l, 'append')) return busy(m.id);
+        const a = await rooms.handle(q, { machine, id: m.id }); // the call's id names its entries: sent again, it lands once
         this.send(l, a.ok ? { t: 'answer', id: m.id, value: a.value } : { t: 'refused', id: m.id, reason: a.error });
         return;
       }
