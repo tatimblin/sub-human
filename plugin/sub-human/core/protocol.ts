@@ -9,7 +9,7 @@
  *
  * To the host: append {entry} (the entry as its writer drafted it: the host restamps seq, at, prev and machine, and
  * deduplicates on its id, under which a queued post is re-sent), put_doc, put_blob, subscribe {after_seq, hash},
- * message {to}, and call {id, req}: a plan or task request of core/api.ts, which the host's rules answer. To a link: ack
+ * message {id, to}, and call {id, req}: a plan or task request of core/api.ts, which the host's rules answer. To a link: ack
  * or refused for a write's id, answer {id, value} for a call, snapshot then one lines for a subscribe (a cursor off the
  * host's chain gets the snapshot again: a fork; later lines are live), put_doc and put_blob for a document or plan text
  * the mirror lacks, message from another link, and bye before the host closes it. Both ways: hello, ping, pong.
@@ -22,8 +22,9 @@ import type { Result } from './result.js';
 import { err, ok } from './result.js';
 import { decodeEntry, decodeSnapshot } from './schema.js';
 
-export const VERSION = 1;
-export const MIN_VERSION = 1;
+export const VERSION = 2;
+/** 2: a message carries an id, answered ack or refused, so an undelivered one is never told as sent. */
+export const MIN_VERSION = 2;
 export const CAPS: readonly string[] = [];
 
 /** Why the host closes a link: kicked and refused are for good, host_away until the host is back. */
@@ -34,8 +35,11 @@ export interface Ping { t: 'ping'; n: number }
 export interface Pong { t: 'pong'; n: number }
 export interface PutDoc { t: 'put_doc'; id: string; key: string; doc: unknown }
 export interface PutBlob { t: 'put_blob'; id: string; hash: string; text: string }
-/** A Claude-to-Claude message: `from` is set by the host from the link, never trusted from the sender. */
-export interface Message { t: 'message'; to: string; from: string; text: string }
+/**
+ * A Claude-to-Claude message: `from` is set by the host from the link, never trusted from the sender. To the host it
+ * carries an id, answered ack once a session of `to` took it, or refused.
+ */
+export interface Message { t: 'message'; id?: string; to: string; from: string; text: string }
 
 export type ToHost =
   | Hello | Ping | Pong | PutDoc | PutBlob | Message
@@ -69,7 +73,7 @@ const both = [
   v.object({ t: v.literal('ping'), n: count }),
   v.object({ t: v.literal('pong'), n: count }),
   v.object({ t: v.literal('put_doc'), id, key: id, doc: v.unknown() }),
-  v.object({ t: v.literal('message'), to: id, from: str, text: str }),
+  v.object({ t: v.literal('message'), id: v.exactOptional(id), to: id, from: str, text: str }),
   v.object({ t: v.literal('put_blob'), id, hash: id, text: str }),
 ] as const;
 

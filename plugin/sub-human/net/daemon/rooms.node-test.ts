@@ -232,7 +232,7 @@ test('messages go to inboxes by session and room, never the log, and are taken o
   await okv(r, { op: 'message', code: 'R1', to: 'bob', from: 'alice', text: 'which port?' });
   await okv(r, { op: 'message', code: 'R2', to: 'bob', from: 'carol', text: 'paging?' });
   const nobody = await r.handle({ op: 'message', code: 'R1', to: 'carol', from: 'alice', text: 'hi' });
-  assert.ok(!nobody.ok && /carol isn't in R1/.test(nobody.error));
+  assert.ok(!nobody.ok && /carol has no session in R1 now/.test(nobody.error));
   assert.partialDeepStrictEqual(await okv(r, { op: 'inbox', session: 's-bob' }), {
     messages: [{ code: 'R1', from: 'alice', text: 'which port?' }, { code: 'R2', from: 'carol', text: 'paging?' }],
   });

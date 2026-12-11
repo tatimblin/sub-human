@@ -210,7 +210,12 @@ class Link {
       }
       case 'put_doc': await this.mirror.putDoc(req.kind, req.name, req.doc); return ok(null);
       case 'put_blob': return online ? ok({ hash: await this.mirror.putBlob(req.text) }) : err(AWAY);
-      case 'message': if (!online) return err(AWAY); this.send({ t: 'message', to: req.to, from: req.from, text: req.text }); return ok(null);
+      case 'message': {
+        if (!online) return err(AWAY);
+        const id = randomUUID();
+        const r = await this.wait(id, () => { this.send({ t: 'message', id, to: req.to, from: req.from, text: req.text }); });
+        return r.ok ? ok(null) : r;
+      }
       case 'plan': case 'task': {
         if (!online) return err(AWAY);
         const id = randomUUID();

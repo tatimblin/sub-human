@@ -103,6 +103,13 @@ test('writes go to the host and come back: posts, documents, plans, tasks; a mes
   assert.ok(!sys.ok && /host's to write/.test(sys.error), 'a host kind is refused');
 });
 
+test('a message to a member with no session comes back undelivered across machines, never told as sent (R6)', async t => {
+  const h = await twoHomes(t);
+  await joinBob(h);
+  const none = await h.joiner.call({ op: 'message', code: CODE, to: 'dave', from: 'bob', text: 'are you there?' });
+  assert.ok(!none.ok && /dave has no session in/.test(none.error));
+});
+
 test('a late joiner syncs from the snapshot and the lines after it, not the whole log (R28)', async t => {
   const h = await twoHomes(t);
   // a long room, written before the daemon opens it, with a snapshot every 50 lines

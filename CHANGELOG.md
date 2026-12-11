@@ -2,6 +2,19 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.8: a message to someone away is never told as sent
+
+Tested on Claude Code 2.1.330: the node and script tests.
+
+### Fixed
+- **A message to a colleague on another machine who has no session open is no longer lost while its sender is told it
+  was sent.** The host now answers each message: taken, or not, with the reason ("dave has no session in CODE now"),
+  which your Claude reads as it would for a colleague on your own machine.
+
+### Changed
+- **Everyone in a room updates together.** The link between machines changed, so a machine on 1.0.7 or older is told
+  to run `/plugin update sub-human` instead of joining.
+
 ## 1.0.7: who is behind a room plan
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

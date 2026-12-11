@@ -180,7 +180,7 @@ export class Rooms {
       case 'message':
         if (this.receive(req.code, req.to, req.from, req.text) || links.relay(req.code, req.to, req.from, req.text)) return Promise.resolve(ok(null));
         if (links.hosts(req.code)) return links.forward(req.code, req);
-        return refuse(`${req.to} isn't in ${req.code} on this machine; nothing was sent`);
+        return refuse(`${req.to} has no session in ${req.code} now; nothing was sent`);
       case 'inbox': {
         const messages: Message[] = [];
         for (const code of this.sessions.get(req.session)?.rooms.keys() ?? []) {

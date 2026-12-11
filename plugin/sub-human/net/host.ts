@@ -456,7 +456,9 @@ export class Host {
       }
       case 'message': {
         const q = decodeRequest({ op: 'message', code, to: m.to, from: name, text: m.text }); // the socket's limits
-        if (q.ok && q.value.op === 'message' && this.allow(l, 'message')) await rooms.handle(q.value);
+        const a = !q.ok ? q : q.value.op !== 'message' ? err('not a message')
+          : this.allow(l, 'message') ? await rooms.handle(q.value) : err('too many messages from this machine; wait a minute');
+        if (m.id !== undefined) this.send(l, a.ok ? { t: 'ack', id: m.id } : { t: 'refused', id: m.id, reason: a.error });
         return;
       }
     }
