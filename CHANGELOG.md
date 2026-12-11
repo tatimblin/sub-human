@@ -2,6 +2,25 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.11: messages wait for a colleague who is away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **A message from your Claude to a colleague's who has no session open is held, not refused.** The room's host keeps
+  it, sealed so that only their machine can read it, and their Claude gets it when they're back, marked with when it
+  was sent. Several held messages wake their Claude once, together. Your line says `to bob's Claude, held until
+  they're back: …`. A message held two weeks is dropped, and you're told.
+- A message sent while the room's host is away waits on your machine, like any other write (1.0.10).
+
+### Fixed
+- **A message to a colleague whose machine was connected but had no session open was lost** while the sender was
+  told it was delivered. It is now held until a session of theirs takes it.
+
+### Changed
+- Every member updates together: 1.0.11 and 1.0.7 or earlier don't talk to each other, and the older side is told
+  to update.
+
 ## 1.0.10: writes wait while the host is away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

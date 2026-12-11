@@ -23,12 +23,14 @@ import { err, ok } from './result.js';
 import { decodeEntry, decodeSnapshot } from './schema.js';
 
 /**
- * 3: a refusal for now says `again`, and a call's entries take their ids from the call's, so a kept write
- * (core/outbox.ts) sent again lands once; a 2 peer only treats every refusal as final.
+ * 2: a message carries an id, answered ack or refused, so an undelivered one is never told as sent. 3: a refusal for
+ * now says `again`, and a call's entries take their ids from the call's, so a kept write (core/outbox.ts) sent again
+ * lands once; a message the host sends a link carries an id too, which the link answers, so one with no session to
+ * take it is held (R6), and a held one comes sealed to the link's key, with when it was sent; `told` is a line for
+ * the link's person.
  */
 export const VERSION = 3;
-/** 2: a message carries an id, answered ack or refused, so an undelivered one is never told as sent. */
-export const MIN_VERSION = 2;
+export const MIN_VERSION = 3;
 export const CAPS: readonly string[] = [];
 
 /** Why the host closes a link: kicked and refused are for good, host_away until the host is back. */
@@ -40,22 +42,24 @@ export interface Pong { t: 'pong'; n: number }
 export interface PutDoc { t: 'put_doc'; id: string; key: string; doc: unknown }
 export interface PutBlob { t: 'put_blob'; id: string; hash: string; text: string }
 /**
- * A Claude-to-Claude message: `from` is set by the host from the link, never trusted from the sender. To the host it
- * carries an id, answered ack once a session of `to` took it, or refused.
+ * A Claude-to-Claude message: `from` is set by the host from the link, never trusted from the sender. With an id,
+ * either way, it is answered ack once a session of `to` took it, or refused. One the host held comes with `at`, and
+ * for a member on another machine its text `sealed` to that machine's key (net/seal.ts), `text` then empty.
  */
-export interface Message { t: 'message'; id?: string; to: string; from: string; text: string }
+export interface Message { t: 'message'; id?: string; to: string; from: string; text: string; at?: number; sealed?: string }
+type Answer = { t: 'ack'; id: string } | { t: 'refused'; id: string; reason: string; again?: true };
 
 export type ToHost =
   | Hello | Ping | Pong | PutDoc | PutBlob | Message
   | { t: 'append'; entry: AppendDraft }
   | { t: 'subscribe'; after_seq: number; hash: string }
-  | { t: 'call'; id: string; req: Extract<Request, { op: 'plan' | 'task' }> };
+  | { t: 'call'; id: string; req: Extract<Request, { op: 'plan' | 'task' }> }
+  | Answer;
 
 export type ToLink =
-  | Hello | Ping | Pong | PutDoc | PutBlob | Message
-  | { t: 'ack'; id: string }
+  | Hello | Ping | Pong | PutDoc | PutBlob | Message | Answer
   | { t: 'answer'; id: string; value: unknown }
-  | { t: 'refused'; id: string; reason: string; again?: true }
+  | { t: 'told'; text: string }
   | { t: 'snapshot'; snapshot: Snapshot }
   | { t: 'lines'; lines: LogLine[] }
   | { t: 'bye'; reason: ByeReason };
@@ -77,7 +81,9 @@ const both = [
   v.object({ t: v.literal('ping'), n: count }),
   v.object({ t: v.literal('pong'), n: count }),
   v.object({ t: v.literal('put_doc'), id, key: id, doc: v.unknown() }),
-  v.object({ t: v.literal('message'), id: v.exactOptional(id), to: id, from: str, text: str }),
+  v.object({ t: v.literal('message'), id: v.exactOptional(id), to: id, from: str, text: str, at: v.exactOptional(count), sealed: v.exactOptional(str) }),
+  v.object({ t: v.literal('ack'), id }),
+  v.object({ t: v.literal('refused'), id, reason: str, again: v.exactOptional(v.literal(true)) }),
   v.object({ t: v.literal('put_blob'), id, hash: id, text: str }),
 ] as const;
 
@@ -90,17 +96,16 @@ const toHost: v.GenericSchema<unknown, Raw<ToHost>> = v.variant('t', [
 
 const toLink: v.GenericSchema<unknown, Raw<ToLink>> = v.variant('t', [
   ...both,
-  v.object({ t: v.literal('ack'), id }),
   v.object({ t: v.literal('answer'), id, value: v.unknown() }),
-  v.object({ t: v.literal('refused'), id, reason: str, again: v.exactOptional(v.literal(true)) }),
+  v.object({ t: v.literal('told'), text: str }),
   v.object({ t: v.literal('snapshot'), snapshot: v.unknown() }),
   v.object({ t: v.literal('lines'), lines: v.array(v.object({ entry: v.unknown(), hash: id })) }),
   v.object({ t: v.literal('bye'), reason: v.fallback(v.picklist(['kicked', 'refused', 'skew', 'host_away', 'closed']), 'closed') }),
 ]);
 
 const KNOWN: Readonly<Record<'host' | 'link', readonly string[]>> = {
-  host: ['hello', 'ping', 'pong', 'put_doc', 'put_blob', 'message', 'append', 'subscribe', 'call'],
-  link: ['hello', 'ping', 'pong', 'put_doc', 'put_blob', 'message', 'ack', 'answer', 'refused', 'snapshot', 'lines', 'bye'],
+  host: ['hello', 'ping', 'pong', 'put_doc', 'put_blob', 'message', 'append', 'subscribe', 'call', 'ack', 'refused'],
+  link: ['hello', 'ping', 'pong', 'put_doc', 'put_blob', 'message', 'ack', 'answer', 'refused', 'snapshot', 'lines', 'bye', 'told'],
 };
 
 export const hello = (name: string, machine: string): Hello =>

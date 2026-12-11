@@ -9,7 +9,7 @@ const claim: Keepable = { op: 'task', code: 'c', from: 'bob', act: 'claim', n: 3
 const finding: Keepable = { op: 'append', code: 'c', draft: { kind: 'finding', id: 'f', from: 'bob', by: 'claude', text: 't' } };
 const work: Keepable = { op: 'append', code: 'c', draft: { kind: 'activity', id: 'a', from: 'bob', by: 'system', event: 'test', text: 'npm test', ok: true } };
 
-test('kept: appends, task acts, plan answers and acceptances; not an edit, ask or send, whose version comes next (R32)', () => {
+test('kept: appends, task acts, plan answers and acceptances, messages; not an edit, ask or send, whose version comes next (R32)', () => {
   const reqs: Request[] = [
     finding, claim,
     { op: 'plan', code: 'c', from: 'bob', act: 'answer', name: 'p', version: 1, answer: 'agree' },
@@ -18,7 +18,7 @@ test('kept: appends, task acts, plan answers and acceptances; not an edit, ask o
     { op: 'plan', code: 'c', from: 'bob', act: 'ask', name: 'p', version: 1, people: ['ann'], by: 'person' },
     { op: 'message', code: 'c', to: 'ann', from: 'bob', text: 'hi' },
   ];
-  assert.deepEqual(reqs.map(r => keepable(r)), [true, true, true, true, false, false, false]);
+  assert.deepEqual(reqs.map(r => keepable(r)), [true, true, true, true, false, false, true], 'a message waits too (R6)');
 });
 
 test('tries back off from RETRY_MS, doubling, jittered down to half, never past RETRY_MAX_MS', () => {

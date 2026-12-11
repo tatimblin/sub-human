@@ -69,7 +69,7 @@ import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
 /** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 9;
+export const API_VERSION = 10;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
@@ -218,7 +218,8 @@ export interface Answers {
   handoff: null;
   claim: { readonly pointer: Pointer | null };
   ping: { readonly notes: readonly string[]; readonly told?: readonly string[] } | null;
-  message: null;
+  /** held: `to` has no session now; the room's host keeps it for their next one (R6). */
+  message: { readonly held: true } | null;
   inbox: { readonly messages: readonly Message[] };
   status: Status;
   invite: { readonly line: string; readonly id: string; readonly expires: number };
@@ -304,7 +305,7 @@ const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   handoff: v.null(),
   claim: v.object({ pointer: v.nullable(v.object(pointerFields())) }),
   ping: v.nullable(v.object({ notes: v.array(v.string()), told: opt(v.array(v.string())) })),
-  message: v.null(),
+  message: v.nullable(v.object({ held: v.literal(true) })),
   inbox: v.object({ messages: v.array(v.object({ code: name, from: name, text, at: count })) }),
   status: v.object({ version: count, pid: count, sessions: count, cc: v.array(v.string()), pinged: opt(v.boolean()), unwritable: opt(v.string()) }),
   invite: v.object({ line: v.string(), id: name, expires: count }),

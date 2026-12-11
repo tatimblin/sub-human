@@ -5,7 +5,7 @@ import type { ActivityDoc, DocKind, DocKinds, Docs, LogLine, ReadDoc, RoomState 
 import { DIGEST_MAX, digest } from '../core/digest.js';
 import { datamark } from '../core/text.js';
 import type { Input, Item, Me, State } from '../core/deliver.js';
-import { deliver, edits } from '../core/deliver.js';
+import { deliver, edits, held } from '../core/deliver.js';
 import { updatesSince } from '../core/fold.js';
 import { parseJson } from '../core/schema.js';
 import type { Result } from '../core/result.js';
@@ -126,7 +126,7 @@ export interface Absorbed {
  */
 export function absorb(
   state: State, lines: readonly LogLine[], activity: readonly { readonly before?: ActivityDoc; readonly doc: ActivityDoc }[], me: Me, now: number,
-  messages: readonly { readonly from: string; readonly text: string }[] = [],
+  messages: readonly { readonly from: string; readonly text: string; readonly at?: number }[] = [],
 ): Absorbed {
   const edited = activity.flatMap(d => edits(d.before?.files ?? [], d.doc) ?? []);
   // a file a colleague and I both took up in one poll is one overlap, told as theirs (R15d)
@@ -137,7 +137,7 @@ export function absorb(
       const files = i.from === me.name ? i.files.filter(f => !theirs.has(f)) : i.files;
       return files.length ? [{ ...i, files }] : [];
     }),
-    ...messages.map(m => ({ kind: 'message', from: m.from, text: m.text }) satisfies Input),
+    ...messages.map(m => ({ kind: 'message', from: m.from, text: m.text, ...(m.at !== undefined && { at: m.at }) }) satisfies Input),
   ];
   let s = state;
   const items: Item[] = [];
@@ -145,9 +145,13 @@ export function absorb(
   const wakes: string[] = [];
   const wakeLines: Drawn[] = [];
   const kept: Input[] = [];
+  let woken = false;
   for (const input of inputs) {
     const d = deliver(input, me, s, now);
-    s = d.state;
+    // messages held while I was away wake once together: past the first, they cost no more of the hour's budget
+    const again = input.kind === 'message' && held(input.at, now) && d.verdict.kind === 'wake' && woken;
+    s = again ? { ...d.state, wakes: d.state.wakes.slice(0, -1) } : d.state;
+    woken ||= input.kind === 'message' && held(input.at, now) && d.verdict.kind === 'wake';
     const v = d.verdict;
     if (v.kind === 'context') items.push(v.item);
     if (v.kind === 'wake') {

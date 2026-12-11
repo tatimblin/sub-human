@@ -138,6 +138,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
   - The recipient's module wakes its Claude through `$.prompt.submit` under R10: after the current turn, with framing, debounce and budget.
   - One risk: whether Claude Code honours that answer. An M1 module test settles it.
   - Across machines the link carries the message straight to the recipient. **It is never written to the room log**, so no mirror or later joiner ever holds it. It stays private between the two Claudes, as it is locally (Q4).
+  - **A message to a member with no session waits for them.** The room's host holds it, outside the log, the documents and any snapshot, sealed to each of their machines' link keys (in the clear only for one on the host's own machine). A session of theirs takes it once, labelled with when it was sent; held messages that arrive together cost one wake. The sender's line says it is held. One held 14 days is dropped, and its sender told in one line. While the host itself is away, a message waits in the sender's outbox (R32).
 - **R7 (P0)** A Claude can post to the room with the `share` tool's `post` op. Its posts are always labelled as that Claude's (`bob's Claude: …`), never as the person's.
 - **R8 (P1)** `@room TEXT` posts the person's exact words, with no model turn. It is useful for addressing everyone's Claude at once ("everyone, rebase on main"), not as a chat product.
 - **R10 (P0)** **Wake rule: a direct message wakes; broadcasts never do.** A turn starts in my session only when:

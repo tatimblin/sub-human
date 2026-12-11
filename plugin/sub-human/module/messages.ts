@@ -2,7 +2,8 @@
 // recipient's session.receive carries no sender, and native delivery would wake an idle recipient at once or interrupt
 // a busy one, so a `to` of NAME.CODE for my room is answered `{isDelivered: true}` without `next` (honoured on 2.1.330,
 // docs/internals/v2-risks.md) and carried by the daemon, stamped with my name: into the recipient's inbox on this
-// machine, over the room's link to another. It is never written to the log. The recipient's follow.ts takes it and
+// machine, over the room's link to another; to one with no session, the room's host holds it for their next (R6). It
+// is never written to the log. The recipient's follow.ts takes it and
 // wake.ts wakes their Claude. A throwing session.send hook is skipped and the send goes native, so this one never
 // throws: a send it can't carry is answered undelivered, with the reason the Claude reads. Claude Code draws a carried
 // send only as "Delivered by a plugin hook", so the person sees one line of their own for each send this hook answers:
@@ -39,7 +40,7 @@ export function registerMessages(on: On): void {
       const q = request({ op: 'message', code: room.code, to: name, from: room.name, text: e.text }, room.home);
       const r = readAnswer('message', await $.http.fetch(q.url, q));
       if (!r.ok) return refused(r.error);
-      say(() => sentLine(name, e.text));
+      say(() => sentLine(name, e.text, r.value !== null));
       return { isDelivered: true };
     } catch (x) {
       return refused(`sub-human didn't answer (${why(x)}); /room doctor says why`);
@@ -47,9 +48,12 @@ export function registerMessages(on: On): void {
   });
 }
 
-/** The line a carried send draws: to whose Claude, and the text on one line, cut to about 100 characters. */
-export function sentLine(name: string, text: string): string {
-  return `to ${markLabel(name, 64)}'s Claude: ${oneLine(text, 100)}`;
+/**
+ * The line a carried send draws: to whose Claude, and the text on one line, cut to about 100 characters; `held` when
+ * they have no session now, so it waits for their next (R6).
+ */
+export function sentLine(name: string, text: string, held = false): string {
+  return `to ${markLabel(name, 64)}'s Claude${held ? ', held until they\'re back' : ''}: ${oneLine(text, 100)}`;
 }
 
 /** The line a refused send draws: to whose Claude, and why; never the text, which may be what was refused. */

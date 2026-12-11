@@ -172,6 +172,7 @@ plugin/sub-human/
     pathways/        tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), pipe.ts (tests)
     host.ts          host side: accept, PROXY v2 (proxy-v2.ts), handshake, admission, serve ops, rate limits
     link.ts          joiner side: one link per room hosted elsewhere, running link-engine
+    seal.ts          a held message sealed to one machine's link key (R6)
     invite.ts        invite lines, the secret and its MAC
   vendor/          committed ESM builds of valibot, ignore, diff and ws, plus VENDOR.json (§2a)
   cli.ts           the one node entry for command hooks, and doctor and help in a terminal
@@ -230,7 +231,7 @@ plugin/sub-human/
 
 **Replacing a daemon.** Answering isn't enough. `status` reports the daemon's `version` and, from a write probe in the home cached for 5 s, `unwritable`. A sandbox gone away (ENOSYS), a read-only home (EROFS) and lost permissions (EACCES) all show up here. `ensure()` keeps a daemon whose version is newer, or the same with no `unwritable`. It ends any other: it sends SIGTERM to the pid that just answered, then SIGKILL if that same pid still answers, re-checking status before each signal. Then it starts one, at most once per call. A write error that the home's probe confirms makes the daemon answer one line and exit. Only a request that succeeds counts toward its idle time.
 
-**What it holds.** `net/daemon/rooms.ts` applies every request (core/api.ts): one promise chain per room hosted here, so its own writes never contend for the file lock (the lock guards against a second process), deduplication by entry id, and the plan and task rules of `core/`. `pointers.ts` keeps each session's pointer (`sessions/ID.json`, the room, name and title the module and the command hooks read) and the handoffs `/clear` and `/resume` leave. `net.ts` holds the host side and the links. Each session in a room pings every 20 s with its Claude Code version (`$.session.version()`, for doctor); a session is live while it has pinged within a minute, and the daemon exits once no request has come for its idle time. Private Claude-to-Claude messages wait in the recipient session's inbox there until its module takes them.
+**What it holds.** `net/daemon/rooms.ts` applies every request (core/api.ts): one promise chain per room hosted here, so its own writes never contend for the file lock (the lock guards against a second process), deduplication by entry id, and the plan and task rules of `core/`. `pointers.ts` keeps each session's pointer (`sessions/ID.json`, the room, name and title the module and the command hooks read) and the handoffs `/clear` and `/resume` leave. `net.ts` holds the host side and the links. Each session in a room pings every 20 s with its Claude Code version (`$.session.version()`, for doctor); a session is live while it has pinged within a minute, and the daemon exits once no request has come for its idle time. Private Claude-to-Claude messages wait in the recipient session's inbox there until its module takes them. One to a member with no session, in a room hosted here, is held (`held.ts`, `held.json` in the room's folder, never the log), sealed per machine to the link keys the host knows for them (`net/seal.ts`: X25519, HKDF-SHA256, ChaCha20-Poly1305), in the clear only for a member seen on the host's machine. The host hands what it holds to a link when it subscribes or puts its member's presence, one message at a time; the link answers whether a session there took it, so only a taken one stops being held. A local session's ping takes its own. One held 14 days goes, told to its sender (`told`).
 
 When the host's last session leaves a room, the listener stops serving it, and remote members see "host away" until it returns (R34). There is no room-level Claude and no background job besides the daemon (PRD §4).
 
@@ -428,13 +429,13 @@ of each area beside its cap, then the tests and, on a row of its own, their supp
 | `store/` | 800 |
 | `module/` (including tools, 400) | 1,900 |
 | `commands/` | 700 |
-| `net/` (channel 300, pathways 600, host, link, invite) | 2,300 |
+| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,450 |
 | keys, home, config, CLI | 1,000 |
 | **Total** | **9,000** (`vendor/` not counted) |
 | Tests (PRD Q-3) | at most 1.2 × the runtime; `test/support/` counted apart |
 
 The owner set Q-3 at 1.2:1 with the harness apart (2026-11-23). The tests meet it by consolidation: a test is deleted
-only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion.
+only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones.
 
 ## 12. Testing
 

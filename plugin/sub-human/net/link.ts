@@ -29,11 +29,18 @@ import { fileKey, linkFile, roomDir } from '../home.js';
 import { writeAtomic } from '../store/atomic.js';
 import { MirrorStore } from '../store/mirror-store.js';
 import { Outbox } from '../store/outbox.js';
+import { open } from './seal.js';
 import type { Channel, KeyPair } from './channel.js';
 import { NoiseError, connect } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
 import type { Address } from './invite.js';
 import { mac, parse } from './invite.js';
+
+/** A kept write as the host takes it: an append, a message, or a call, each under the write's id. */
+function sent(k: Kept): ToHost {
+  const q = k.req;
+  return q.op === 'append' ? { t: 'append', entry: q.draft } : q.op === 'message' ? { t: 'message', id: k.id, to: q.to, from: q.from, text: q.text } : { t: 'call', id: k.id, req: q };
+}
 
 /** A pathway's one job: a byte stream to the host the line names. */
 export type Dial = (via: Address, code: string) => Promise<Duplex>;
@@ -226,7 +233,7 @@ class Link {
     const online = this.status.phase === 'online';
     if (keepable(req)) {
       const r = await this.keep(req);
-      if (!r.ok || r.value === KEPT) return r.ok ? ok(KEPT) : r;
+      if (!r.ok || r.value === KEPT) return !r.ok ? r : req.op === 'message' ? ok({ held: true }) : ok(KEPT);
       if (req.op !== 'append') return readAnswer(req.op, { status: 200, text: JSON.stringify({ ok: true, value: r.value }) });
       const line = await this.mirror.find(req.draft.id);
       return line.ok ? ok({ seq: line.value.entry.seq, hash: line.value.hash }) : line;
@@ -234,12 +241,6 @@ class Link {
     switch (req.op) {
       case 'put_doc': await this.mirror.putDoc(req.kind, req.name, req.doc); return ok(null);
       case 'put_blob': return online ? ok({ hash: await this.mirror.putBlob(req.text) }) : err(AWAY);
-      case 'message': {
-        if (!online) return err(AWAY);
-        const id = randomUUID();
-        const r = await this.wait(id, () => { this.send({ t: 'message', id, to: req.to, from: req.from, text: req.text }); });
-        return r.ok ? ok(null) : r;
-      }
       case 'plan': { // an edit, ask or send: what comes next needs its version now
         if (!online) return err(AWAY);
         const id = randomUUID();
@@ -278,7 +279,7 @@ class Link {
     try {
       for (let k = this.kept[0]; k && !this.closed && this.status.phase === 'online' && !this.retry; k = this.kept[0]) {
         if (this.clock.now() - k.at >= KEEP_MS) { await this.end(k, err(`its host was away for ${KEEP_MS / 86_400_000} days`)); continue; }
-        const r = await this.wait(k.id, () => { this.send(k.req.op === 'append' ? { t: 'append', entry: k.req.draft } : { t: 'call', id: k.id, req: k.req }); });
+        const r = await this.wait(k.id, () => { this.send(sent(k)); });
         if (!r.again) { this.tries = 0; await this.end(k, r); continue; }
         this.callers.get(k.id)?.(ok(KEPT)); // its caller waits no longer: it goes when it can
         if (this.closed) break;
@@ -399,7 +400,14 @@ class Link {
         return;
       }
       case 'put_blob': await this.mirror.hostBlob(m.text); return;
-      case 'message': this.o.rooms.receive(this.file.code, m.to, m.from, m.text); return;
+      case 'message': {
+        // one held for this member comes sealed to this machine's key; answered, so one nobody here took stays held
+        const text = m.sealed === undefined ? m.text : open(m.sealed, this.o.key);
+        const took = text !== null && this.o.rooms.receive(this.file.code, m.to, m.from, text, m.at);
+        if (m.id !== undefined) this.send(took ? { t: 'ack', id: m.id } : { t: 'refused', id: m.id, reason: text === null ? 'not sealed to this machine' : 'no session here' });
+        return;
+      }
+      case 'told': this.o.rooms.tell(m.text); return;
       case 'ack': case 'refused': case 'answer':
         this.waits.get(m.id)?.(m.t === 'refused' ? { ...err(m.reason), ...(m.again && { again: true }) } : ok(m.t === 'answer' ? m.value : null));
         return;

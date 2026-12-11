@@ -103,11 +103,39 @@ test('writes go to the host and come back: posts, documents, plans, tasks; a mes
   assert.ok(!sys.ok && /host's to write/.test(sys.error), 'a host kind is refused');
 });
 
-test('a message to a member with no session comes back undelivered across machines, never told as sent (R6)', async t => {
+test('a message to someone in no room is refused across machines, never told as sent (R6)', async t => {
   const h = await twoHomes(t);
   await joinBob(h);
   const none = await h.joiner.call({ op: 'message', code: CODE, to: 'dave', from: 'bob', text: 'are you there?' });
-  assert.ok(!none.ok && /dave has no session in/.test(none.error));
+  assert.ok(!none.ok && /dave is not in/.test(none.error));
+});
+
+test('a message to a member with no session is held by the host, sealed to their machine, and reaches their next session once, with when it was sent (R6)', async t => {
+  const h = await twoHomes(t);
+  await hostRoom(h); // bob is let in, and his machine's link is up, but no session of his is running
+  const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'ssh' });
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: (await nextAsk(h)).id, answer: 'let_in' });
+  await linkIs(h, 'online');
+  await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'joined', id: crypto.randomUUID(), from: 'bob', by: 'system' } });
+  const text = 'the refunds table is migrated; rebase before you touch it';
+  assert.deepEqual(await h.host.ok({ op: 'message', code: CODE, to: 'bob', from: 'alice', text }), { held: true });
+  const files = async (home: string): Promise<string> => {
+    const dir = roomDir(home, await fileKey(CODE));
+    const names = await fs.readdir(dir, { recursive: true });
+    return (await Promise.all(names.map(n => fs.readFile(`${dir}/${n}`, 'utf8').catch(() => '')))).join('\n');
+  };
+  assert.ok((await files(h.host.home)).includes('"to":"bob"'), 'held on the host');
+  for (const home of [h.host.home, h.joiner.home]) assert.ok(!(await files(home)).includes('refunds table'), 'in no file in the clear, on either machine');
+  // bob's session starts: it pings, then its presence reaches the host, which hands over what it held
+  await h.joiner.ok({ op: 'ping', session: 'sb', code: CODE, name: 'bob' });
+  await h.joiner.ok({ op: 'put_doc', code: CODE, kind: 'presence', name: 'bob', doc: { name: 'bob', state: 'working', at: 1 } });
+  const got = await until('the held message', async () => { const r = await h.joiner.ok({ op: 'inbox', session: 'sb' }); return r.messages.length ? r.messages : null; });
+  assert.partialDeepStrictEqual(got, [{ code: CODE, from: 'alice', text }]);
+  assert.ok((got[0]?.at ?? Infinity) <= Date.now());
+  await h.joiner.ok({ op: 'put_doc', code: CODE, kind: 'presence', name: 'bob', doc: { name: 'bob', state: 'idle', at: 2 } });
+  await until('held no more', async () => (!(await files(h.host.home)).includes('"to":"bob"') ? true : null));
+  assert.deepEqual(await h.joiner.ok({ op: 'inbox', session: 'sb' }), { messages: [] }, 'once');
 });
 
 test('my read place reaches my other machines through the host, and an older copy never moves it back (R16b)', async t => {

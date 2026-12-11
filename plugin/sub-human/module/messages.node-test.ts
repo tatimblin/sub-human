@@ -18,6 +18,7 @@ test('a to that is no string is null, never a throw', () => {
 
 test('a carried send is one line to whose Claude, the text collapsed and cut near 100 characters (R6)', () => {
   assert.equal(sentLine('jess', 'GET /api/items is now paginated\n\treturns { items, nextCursor }'), "to jess's Claude: GET /api/items is now paginated returns { items, nextCursor }");
+  assert.equal(sentLine('jess', 'rebase first', true), "to jess's Claude, held until they're back: rebase first"); // no session now (R6)
   const long = sentLine('jess', 'y'.repeat(300));
   assert.ok(long.endsWith('…'));
   assert.equal(long.length, "to jess's Claude: ".length + 100);

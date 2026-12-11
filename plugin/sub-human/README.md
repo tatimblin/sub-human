@@ -118,7 +118,9 @@ Joining a room is the opt-in: what follows is shared while you're in one, and no
 Never shared: anything that looks like a secret (a curated pattern list, from gitleaks); secret-holding files
 (`.env*`, `*.pem`, keys, credentials); files your repo's top-level `.gitignore` ignores, and files outside the repo;
 file contents, beyond a short excerpt your Claude chose to quote. Messages between two Claudes are private to them:
-they never go into the room's history, on any machine.
+they never go into the room's history, on any machine. One to a colleague with no session open is held by the room's
+host, sealed so only their machine can read it, and reaches their Claude when they're back, marked with when it was
+sent; after two weeks it's dropped and the sender is told.
 
 **What reaches your Claude.** Only updates that bear on your work go to your Claude, beside your next prompt, marked
 as data from a named colleague and capped at about 400 tokens. The rest waits for `/room news`, or for your Claude to
