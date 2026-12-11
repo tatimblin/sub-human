@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { docFile, fileKey, roomDir } from '../home.js'
 import { EDIT, EDITED, END, HOME, SESSION, START, expandReply, seedRoom, slash } from '../test/support/seed-room.js'
 import { PING_MS } from '../core/api.js'
+import { DOC_KINDS } from '../core/entries.js'
 import { POLL_MS } from './follow.js'
 
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
@@ -20,6 +21,21 @@ test('a slash command takes no context; the next prompt does', async ($, on) => 
   const cmd = await $.prompt.submit({ ...typed('/compact'), command: { name: 'compact', args: '' } })
   expect(cmd.context).toBeUndefined()
   expect((await $.prompt.submit(typed('go'))).context?.join('\n')).toContain(`${EDITED} changed`)
+  await $.session.end(END)
+})
+
+test('a line the daemon has for the person, a kept write that did not land, is said once at a ping (R32)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  const line = `your claim on task #3 in ${room.code} wasn't kept: task #3 is bob's`
+  room.told.push(line)
+  await clock.advance(PING_MS)
+  await room.poll(clock)
+  await clock.advance(PING_MS)
+  await room.poll(clock)
+  expect(room.logs.filter(l => l === line)).toHaveLength(1)
   await $.session.end(END)
 })
 
@@ -52,7 +68,7 @@ test('new lines alone list no documents: only a new documents stamp does', async
   expect(lists()).toBe(before)
   await room.as('bob').presence('idle')
   await room.poll(clock)
-  expect(lists()).toBe(before + 3)
+  expect(lists()).toBe(before + DOC_KINDS.length) // one listing per document kind
   await $.session.end(END)
 })
 

@@ -32,7 +32,7 @@ export const WAKE_TEXT = 2000;
 export type Input =
   | { readonly kind: 'entry'; readonly entry: Entry }
   /** A colleague's Claude's direct message to mine (SendMessage to NAME.CODE): never a log entry (R6). */
-  | { readonly kind: 'message'; readonly from: string; readonly text: string }
+  | { readonly kind: 'message'; readonly from: string; readonly text: string; readonly at?: number }
   /** Files newly in a colleague's activity document (see `edits`). */
   | { readonly kind: 'edits'; readonly from: string; readonly files: readonly string[] };
 
@@ -97,8 +97,8 @@ const NONE: Verdict = { kind: 'none' };
 export function deliver(input: Input, me: Me, state: State, now: number, budget: number = WAKES_PER_HOUR): Delivered {
   const s = prune(state, now);
   switch (input.kind) {
-    case 'message':
-      return wake(s, me.code, now, budget, `from:${input.from}`, { label: label(input.from, 'claude'), text: input.text, verb: 'messaged' });
+    case 'message': // one the room's host held while I was away says when it was sent (R6)
+      return wake(s, me.code, now, budget, `from:${input.from}`, { label: `${label(input.from, 'claude')}${held(input.at, now) ? `, sent ${utc(input.at ?? now)}` : ''}`, text: input.text, verb: 'messaged' });
     case 'edits': return { verdict: overlap(input.from, input.files, me, s.room, now), state: s };
     case 'entry': return onEntry(input.entry, me, s, now, budget);
   }
@@ -364,7 +364,8 @@ export function terms(text: string): readonly string[] {
 }
 
 /** Whether a name a person or Claude addressed (`to`, `@name`, a leading `name,`) is mine. */
-function names(text: string, to: string | undefined, me: string): boolean {
+/** Whether a line names me: addressed to me, starting `me,` or `me:`, or with `@me` in it. */
+export function names(text: string, to: string | undefined, me: string): boolean {
   if (to === me) return true;
   const n = me.toLowerCase();
   const t = text.toLowerCase();
@@ -398,6 +399,14 @@ export function runs(text: string): boolean {
 }
 
 /** A member as drawn: one line, no brackets, so a name can't close a label and open another. */
+/** A message older than a minute was held for me, not sent just now. */
+export const held = (at: number | undefined, now: number): boolean => at !== undefined && now - at > 60_000;
+/** `Tue 14:05 UTC` */
+function utc(at: number): string {
+  const d = new Date(at);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] ?? ''} ${d.toISOString().slice(11, 16)} UTC`;
+}
+
 function label(from: string, by: By): string {
   return by === 'claude' ? `${markLabel(from, 64)}'s Claude` : markLabel(from, 64);
 }

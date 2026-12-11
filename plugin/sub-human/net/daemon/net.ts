@@ -82,7 +82,9 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
   const links: Links = {
     hosts: code => set?.hosts(code) ?? false,
     forward: (code, req) => set?.forward(code, req) ?? Promise.resolve(err(HOST_AWAY)),
-    relay: (code, to, from, text) => host?.relay(code, to, from, text) ?? false,
+    relay: (code, to, from, text) => host?.relay(code, to, from, text) ?? Promise.resolve(false),
+    keys: (code, name) => host?.keys(code, name) ?? [],
+    tell: (code, name, line) => host?.tell(code, name, line) ?? false,
     state: code => set?.state(code) ?? Promise.resolve(null),
     forget: async code => { await set?.forget(code); },
     name: code => set?.name(code),

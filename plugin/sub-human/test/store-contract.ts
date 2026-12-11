@@ -74,6 +74,16 @@ export function storeContract(name: string, backend: Backend): void {
       assert.deepEqual(await s.head(), { ok: true, value: { seq: 0, hash: '' } });
     });
 
+    test('a read place only moves forward: an older copy, as a reconnect re-sends, loses (R16b)', async () => {
+      const room = await backend.room();
+      const s = room.open();
+      await s.putDoc('read', 'ann', { name: 'ann', seq: 9, at: 2 });
+      await s.putDoc('read', 'ann', { name: 'ann', seq: 4, at: 3 });
+      assert.deepEqual(await room.open().getDoc('read', 'ann'), { name: 'ann', seq: 9, at: 2 });
+      await s.putDoc('read', 'ann', { name: 'ann', seq: 12, at: 4 });
+      assert.deepEqual((await s.docs()).read, [{ name: 'ann', seq: 12, at: 4 }]);
+    });
+
     test('plan text is stored by its hash', async () => {
       const s = (await backend.room()).open();
       const h = await s.putBlob('# plan\n\n1. page');

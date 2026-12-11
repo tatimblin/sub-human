@@ -3,7 +3,7 @@
 import type { Input, Item, Me, Wait } from '../core/deliver.js';
 import type { ActivityDoc, RoomState } from '../core/entries.js';
 import type { Gated } from '../config.js';
-import type { LinkStatus, Pointer } from '../core/api.js';
+import type { LinkStatus, Pointer, Request } from '../core/api.js';
 
 /** The /room command's name in a prompt.submit, as Claude Code gives it. */
 export const COMMAND: RegExp = /^(?:sub-human:)?room$/;
@@ -30,6 +30,10 @@ export interface Session {
   fed: number;
   /** Where news (the person) and `read since` (my Claude) last read the feed to. */
   read: { news: number; since: number };
+  /** My read place in the room (R16b): the seq of my read document, or the one this session last stored. */
+  mark: number;
+  /** What I missed while away, for Claude beside my next prompt (context.ts), once. */
+  back: string | null;
   shown: string;
   /** The plan versions this session's person asked people to agree on (R21a): plans.ts adds, deliver ends them. */
   waiting: readonly Wait[];
@@ -64,7 +68,7 @@ export interface Session {
   opened: string | null;
 }
 export const fresh = (): Session => ({
-  room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, shown: '', waiting: [], wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
+  room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
   titled: '', said: [], off: [], away: false, down: false, joining: null, hosted: false, opened: null,
 });
 export const session: Session = fresh();
@@ -120,7 +124,18 @@ export function retitle(s: Session, current: string | undefined): string | undef
 /** A title a join gives: NAME.CODE. */
 const OUR_TITLE = /^\S+\.[a-z]+-\d{4}$/;
 
+/**
+ * The request that moves my read place to what this session has read of the room (R16b), or null when it hasn't moved:
+ * sent at a prompt the person typed and at news, never at a session's start or a wake, so a place moves only once I looked.
+ */
+export function looked(s: Session, at: number): Request | null {
+  const seq = s.state?.seq ?? 0;
+  if (!s.room || seq <= s.mark) return null;
+  s.mark = seq;
+  return { op: 'put_doc', code: s.room.code, kind: 'read', name: s.room.name, doc: { name: s.room.name, seq, at } };
+}
+
 /** What the session knew of a room it is no longer in. */
 export function forget(s: Session): void {
-  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false });
+  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false });
 }

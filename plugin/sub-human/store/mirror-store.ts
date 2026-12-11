@@ -41,10 +41,14 @@ export class MirrorStore implements RoomStore {
 
   async append(draft: StoreDraft): Promise<Result<LogLine>> {
     const sent = await this.up.append(draft);
-    if (!sent.ok) return sent;
+    return sent.ok ? this.find(draft.id) : sent;
+  }
+
+  /** The line of the entry with this id, once the host's line is here. */
+  async find(id: string): Promise<Result<LogLine>> {
     const { base } = await this.copy();
     const all = await this.read(base);
-    const line = all.ok ? all.value.findLast(l => l.entry.id === draft.id) : undefined;
+    const line = all.ok ? all.value.findLast(l => l.entry.id === id) : undefined;
     return line ? ok(line) : err('the host took the entry, but its line is not here yet');
   }
 

@@ -136,17 +136,26 @@ export interface PresenceDoc {
 }
 export interface ActivityDoc { readonly name: string; readonly files: readonly string[]; readonly at: number }
 export interface FocusDoc { readonly name: string; readonly text: string; readonly repo?: string; readonly branch?: string; readonly at: number }
-/** The host's members document: which link each member's machine came in on. */
-export interface DocKinds { presence: PresenceDoc; activity: ActivityDoc; focus: FocusDoc }
+/**
+ * Where a member last looked (R15b, R16b): the room's seq as of their last prompt or news, in any session on any
+ * machine. It only moves forward: a store keeps the higher of two (`replaces`), so a reconnect's older copy loses.
+ */
+export interface ReadDoc { readonly name: string; readonly seq: number; readonly at: number }
+export interface DocKinds { presence: PresenceDoc; activity: ActivityDoc; focus: FocusDoc; read: ReadDoc }
 /** The documents a member writes about itself. */
-export const DOC_KINDS: readonly ['presence', 'activity', 'focus'] = ['presence', 'activity', 'focus'];
+export const DOC_KINDS: readonly ['presence', 'activity', 'focus', 'read'] = ['presence', 'activity', 'focus', 'read'];
 export type DocKind = (typeof DOC_KINDS)[number];
 export interface Docs {
   readonly presence: readonly PresenceDoc[];
   readonly activity: readonly ActivityDoc[];
   readonly focus: readonly FocusDoc[];
+  readonly read: readonly ReadDoc[];
 }
-export const NO_DOCS: Docs = { presence: [], activity: [], focus: [] };
+export const NO_DOCS: Docs = { presence: [], activity: [], focus: [], read: [] };
+/** Whether `doc` takes the place of `old`: latest wins, except that a member's read place never moves back. */
+export function replaces(old: DocKinds[DocKind] | null, doc: DocKinds[DocKind]): boolean {
+  return !(old && 'seq' in old && 'seq' in doc && old.seq >= doc.seq);
+}
 
 // What the log folds to (fold.ts). A snapshot holds exactly this; documents are merged on top.
 export interface MemberRecord {

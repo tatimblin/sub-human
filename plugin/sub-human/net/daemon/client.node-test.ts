@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { err } from '../../core/result.js';
-import { socketFile } from '../../core/api.js';
+import { API_VERSION, socketFile } from '../../core/api.js';
 import { call, ensure } from './client.js';
 import { must } from '../../test/support/must.js';
 import { DAEMON, RESOLVE, gone, home, joined, pidOf, stop, until } from '../../test/support/daemon.js';
@@ -73,7 +73,7 @@ test('ensure replaces a daemon that can\'t write or is older; a newer one is lef
     assert.ok(next.ok && next.value.unwritable === undefined && next.value.pid !== old, JSON.stringify(next));
     await stop(next.value.pid);
   });
-  for (const [version, kept] of [[6, false], [8, true]] as const) {
+  for (const [version, kept] of [[API_VERSION - 1, false], [API_VERSION + 1, true]] as const) { // older, newer
     await t.test(`v${version}: ${kept ? 'kept' : 'ended'}`, async st => {
       const h = await home();
       const other = spawn(process.execPath, ['-e', OTHER, socketFile(h), String(version)], { stdio: 'ignore' });
@@ -82,19 +82,19 @@ test('ensure replaces a daemon that can\'t write or is older; a newer one is lef
       await until('the other daemon', () => pidOf(h));
       const r = await ensure(h);
       assert.ok(r.ok, r.ok ? '' : r.error);
-      assert.deepEqual([r.value.version, r.value.pid === pid, gone(pid)], kept ? [8, true, false] : [7, false, true]);
+      assert.deepEqual([r.value.version, r.value.pid === pid, gone(pid)], kept ? [API_VERSION + 1, true, false] : [API_VERSION, false, true]);
       if (!kept) await stop(r.value.pid);
     });
   }
   await t.test('two at once: the old one ends, and neither ends the new one the other started', async st => {
     const h = await home();
-    const other = spawn(process.execPath, ['-e', OTHER, socketFile(h), '6'], { stdio: 'ignore' });
+    const other = spawn(process.execPath, ['-e', OTHER, socketFile(h), String(API_VERSION - 1)], { stdio: 'ignore' });
     const pid = must(other.pid, 'pid');
     st.after(() => { other.kill('SIGKILL'); });
     await until('the other daemon', () => pidOf(h));
     const [a, b] = await Promise.all([ensure(h), ensure(h)]);
     assert.ok(a.ok && b.ok, JSON.stringify([a, b]));
-    assert.deepEqual([a.value.version, a.value.pid === b.value.pid, gone(pid)], [7, true, true]);
+    assert.deepEqual([a.value.version, a.value.pid === b.value.pid, gone(pid)], [API_VERSION, true, true]);
     await sleep(300);
     assert.equal(await pidOf(h), a.value.pid, 'the new one still serves');
     await stop(a.value.pid);
@@ -102,7 +102,7 @@ test('ensure replaces a daemon that can\'t write or is older; a newer one is lef
   await t.test('an older one still there after the one try is an error line, never ok', async st => {
     const h = await home();
     // in this process, so ensure never signals it
-    const v6 = JSON.stringify({ ok: true, value: { version: 6, pid: process.pid, sessions: 0, cc: [] } });
+    const v6 = JSON.stringify({ ok: true, value: { version: API_VERSION - 1, pid: process.pid, sessions: 0, cc: [] } });
     const server = http.createServer((q, s) => { q.resume(); q.on('end', () => { s.end(v6); }); }).listen(socketFile(h));
     st.after(() => { server.close(); });
     await until('it answers', () => pidOf(h));

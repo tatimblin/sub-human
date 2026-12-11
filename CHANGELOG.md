@@ -2,6 +2,75 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.11: messages wait for a colleague who is away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **A message from your Claude to a colleague's who has no session open is held, not refused.** The room's host keeps
+  it, sealed so that only their machine can read it, and their Claude gets it when they're back, marked with when it
+  was sent. Several held messages wake their Claude once, together. Your line says `to bob's Claude, held until
+  they're back: …`. A message held two weeks is dropped, and you're told.
+- A message sent while the room's host is away waits on your machine, like any other write (1.0.10).
+
+### Fixed
+- **A message to a colleague whose machine was connected but had no session open was lost** while the sender was
+  told it was delivered. It is now held until a session of theirs takes it.
+
+### Changed
+- Every member updates together: 1.0.11 and 1.0.7 or earlier don't talk to each other, and the older side is told
+  to update.
+
+## 1.0.10: writes wait while the host is away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **What you and your Claude write while a room's host is away is kept, not lost.** Findings, posts, task changes
+  and your answers on plans wait on your machine for up to a week and go to the room in order once its host is back
+  (while a session of yours is running). Each lands once, even if the host restarted meanwhile. The tool or card
+  says it's kept, never that it was shared.
+- **One line when a kept write doesn't land:** "your claim on task #3 in vole-8126 wasn't kept: …", in your next
+  session, once. Several become one line with a count.
+
+### Changed
+- **Too many writes at once is no longer an error:** the write is kept and tried again a little later.
+- Writing a new plan version, or asking for agreement, still needs the host: it says so at once.
+- sub-human on each machine restarts once after the update. Hosts and members on 1.0.9 still talk to each other; a
+  host on 1.0.10 is the one that keeps a write sent twice from landing twice.
+
+## 1.0.9: back after time away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **Coming back after time away, you're told what happened, and so is your Claude.** One line says how many updates
+  came in since you were last here, and how long ago that was. Your Claude gets them once, with your next prompt,
+  ranked by what bears on you: a plan waiting on your answer or a line naming you first, then plans and decisions,
+  findings and posts, tasks as they stand now; commits and test runs are only counted. "Last here" is where you last
+  typed a prompt or opened `/room news`, in any session on any of your machines, so a wake or a session left open
+  overnight doesn't count as you looking.
+- **`/room news` opens where you left off,** not where this session started.
+
+### Changed
+- **The catch-up lists members who are away,** with when they were last here and what they were on, and its recent
+  updates no longer fill up with test runs.
+- **`/room news` counts test and build runs** per person instead of listing each one.
+- sub-human on each machine restarts once after the update, so the link change in 1.0.8 takes effect.
+
+## 1.0.8: a message to someone away is never told as sent
+
+Tested on Claude Code 2.1.330: the node and script tests.
+
+### Fixed
+- **A message to a colleague on another machine who has no session open is no longer lost while its sender is told it
+  was sent.** The host now answers each message: taken, or not, with the reason ("dave has no session in CODE now"),
+  which your Claude reads as it would for a colleague on your own machine.
+
+### Changed
+- **Everyone in a room updates together.** The link between machines changed, so a machine on 1.0.7 or older is told
+  to run `/plugin update sub-human` instead of joining.
+
 ## 1.0.7: who is behind a room plan
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

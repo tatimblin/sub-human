@@ -131,15 +131,18 @@ plugin/sub-human/
     clock.ts         the one injected clock; chains.ts calls run one at a time per key
     activity.ts      tool result → activity document or event; secrets.ts (+ data/secret-patterns.ts) the filter
     brief.ts         RoomState → catch-up text (R16), size-bounded
+    digest.ts        RoomState + the entries after a read place → what a member missed while away (R16b), ranked
     mechanics.ts     the injected mechanics text (R42)
     text.ts          one clean line, why() and the datamark; hash.ts SHA-256 through crypto.subtle
     link-engine.ts   reconnect state machine (clock injected)
+    outbox.ts        what a link keeps while its host is away, how it retries, and the line for one that didn't land (R32)
     protocol.ts      wire messages, version and caps
     cc/              contract.json (every Claude Code fact relied on) and its probe
   store/
     store.ts         RoomStore interface, line placing and chain checks
     fs-store.ts      host: log, documents, plan blobs, the tail file; lock.ts (open 'wx'), atomic.ts (crash-safe write)
     mirror-store.ts  a room hosted elsewhere: the host's snapshot plus its lines, every write sent to the host
+    outbox.ts        a link's kept writes on disk, `outbox/<n>.json` in the room's folder
   module/          the hooks module (Claude Code edge); no Node, relative imports only
     register.ts      wires each part's hooks; nothing else
     session.ts       the plain data the parts share (a `$` never crosses a file)
@@ -169,6 +172,7 @@ plugin/sub-human/
     pathways/        tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), pipe.ts (tests)
     host.ts          host side: accept, PROXY v2 (proxy-v2.ts), handshake, admission, serve ops, rate limits
     link.ts          joiner side: one link per room hosted elsewhere, running link-engine
+    seal.ts          a held message sealed to one machine's link key (R6)
     invite.ts        invite lines, the secret and its MAC
   vendor/          committed ESM builds of valibot, ignore, diff and ws, plus VENDOR.json (§2a)
   cli.ts           the one node entry for command hooks, and doctor and help in a terminal
@@ -206,6 +210,7 @@ plugin/sub-human/
 - `presence/NAME@MACHINE.json`: working, idle or away on one machine, plus a best-effort permission wait. A member is here on each machine whose presence isn't away, and their machines are those; "here" and "away" never come from the log. A room is open while any member is here;
 - `activity/NAME.json`: files edited since joining, coalesced;
 - `focus/NAME.json`: one-line focus, repo, branch.
+- `read/NAME.json`: the member's read place (R16b), the seq as of their last typed prompt or news. The one document that isn't latest-wins: a store keeps the higher seq, so a reconnect's older copy loses, and it is the one document of a member's own that the host sends back down, to their other machines.
 
 **Plan text** lives in `plans/<hash>.md`, content-addressed.
 
@@ -226,7 +231,7 @@ plugin/sub-human/
 
 **Replacing a daemon.** Answering isn't enough. `status` reports the daemon's `version` and, from a write probe in the home cached for 5 s, `unwritable`. A sandbox gone away (ENOSYS), a read-only home (EROFS) and lost permissions (EACCES) all show up here. `ensure()` keeps a daemon whose version is newer, or the same with no `unwritable`. It ends any other: it sends SIGTERM to the pid that just answered, then SIGKILL if that same pid still answers, re-checking status before each signal. Then it starts one, at most once per call. A write error that the home's probe confirms makes the daemon answer one line and exit. Only a request that succeeds counts toward its idle time.
 
-**What it holds.** `net/daemon/rooms.ts` applies every request (core/api.ts): one promise chain per room hosted here, so its own writes never contend for the file lock (the lock guards against a second process), deduplication by entry id, and the plan and task rules of `core/`. `pointers.ts` keeps each session's pointer (`sessions/ID.json`, the room, name and title the module and the command hooks read) and the handoffs `/clear` and `/resume` leave. `net.ts` holds the host side and the links. Each session in a room pings every 20 s with its Claude Code version (`$.session.version()`, for doctor); a session is live while it has pinged within a minute, and the daemon exits once no request has come for its idle time. Private Claude-to-Claude messages wait in the recipient session's inbox there until its module takes them.
+**What it holds.** `net/daemon/rooms.ts` applies every request (core/api.ts): one promise chain per room hosted here, so its own writes never contend for the file lock (the lock guards against a second process), deduplication by entry id, and the plan and task rules of `core/`. `pointers.ts` keeps each session's pointer (`sessions/ID.json`, the room, name and title the module and the command hooks read) and the handoffs `/clear` and `/resume` leave. `net.ts` holds the host side and the links. Each session in a room pings every 20 s with its Claude Code version (`$.session.version()`, for doctor); a session is live while it has pinged within a minute, and the daemon exits once no request has come for its idle time. Private Claude-to-Claude messages wait in the recipient session's inbox there until its module takes them. One to a member with no session, in a room hosted here, is held (`held.ts`, `held.json` in the room's folder, never the log), sealed per machine to the link keys the host knows for them (`net/seal.ts`: X25519, HKDF-SHA256, ChaCha20-Poly1305), in the clear only for a member seen on the host's machine. The host hands what it holds to a link when it subscribes or puts its member's presence, one message at a time; the link answers whether a session there took it, so only a taken one stops being held. A local session's ping takes its own. One held 14 days goes, told to its sender (`told`).
 
 When the host's last session leaves a room, the listener stops serving it, and remote members see "host away" until it returns (R34). There is no room-level Claude and no background job besides the daemon (PRD §4).
 
@@ -345,8 +350,8 @@ No Claude Code task file is read or written, and the mirror never waits on a del
   - `ping` and `pong`, both ways;
   - `bye {reason}` before the host closes a link: `kicked`, `refused`, `skew`, `host_away` or `closed`.
 
-  There is no host-key query op. While offline, the member's own documents wait locally and are re-sent on reconnect, and a person's `post` queues for a bounded time under a client id the host deduplicates. Every other write fails fast (R32).
-- **Link engine.** `core/link-engine.ts` is pure, `(state, event, now) → (state, effects[])`. It covers backoff, heartbeat, sleep and network-change detection, and fork. On a fork, it resyncs from the snapshot and re-sends queued posts under their ids (R36). `net/link.ts` executes the effects.
+  There is no host-key query op. While offline, the member's own documents wait locally and are re-sent on reconnect. Appends, task acts and plan answers always go through the link's outbox (`core/outbox.ts`, `store/outbox.ts`): kept on disk first, then sent one at a time, in order, each under its id. An append keeps its own id; a call's entries are named from the call's id (`id:0`, `id:1`, …), and the host remembers the ids of its log's last 10,000 lines, so a write sent again lands once (R36). Online, the caller waits up to 15 s for the host's answer; offline, or past that, it is answered `KEPT` (seq 0). A refusal marked `again` (too many writes) or no answer retries with a jittered backoff; any other refusal, or a week kept, ends the write, and a line for its author goes out with the next ping (`told`). The outbox drains only while the daemon runs, so while a session runs on that machine (R32).
+- **Link engine.** `core/link-engine.ts` is pure, `(state, event, now) → (state, effects[])`. It covers backoff, heartbeat, sleep and network-change detection, and fork. On a fork, it resyncs from the snapshot, then flushes again (R36). `net/link.ts` executes the effects.
 - **Host checks.** These are refused before anything is started for a connection:
   - a connection with no PROXY v2 header behind Funnel;
   - a handshake whose third message carries neither a known link key nor a valid invite MAC.
@@ -424,13 +429,13 @@ of each area beside its cap, then the tests and, on a row of its own, their supp
 | `store/` | 800 |
 | `module/` (including tools, 400) | 1,900 |
 | `commands/` | 700 |
-| `net/` (channel 300, pathways 600, host, link, invite) | 2,300 |
+| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,450 |
 | keys, home, config, CLI | 1,000 |
 | **Total** | **9,000** (`vendor/` not counted) |
 | Tests (PRD Q-3) | at most 1.2 × the runtime; `test/support/` counted apart |
 
 The owner set Q-3 at 1.2:1 with the harness apart (2026-11-23). The tests meet it by consolidation: a test is deleted
-only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion.
+only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones.
 
 ## 12. Testing
 

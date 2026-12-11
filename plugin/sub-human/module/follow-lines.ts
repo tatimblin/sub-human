@@ -1,9 +1,11 @@
 // What follow.ts reads, as pure functions: the log's new lines from a byte range, the tail's documents stamp, the
 // documents held for fold, and what a poll's news is for me (absorb). No `$` here; follow.ts makes the reads.
 import * as v from '../vendor/valibot.mjs';
-import type { ActivityDoc, DocKind, DocKinds, Docs, LogLine, RoomState } from '../core/entries.js';
+import type { ActivityDoc, DocKind, DocKinds, Docs, LogLine, ReadDoc, RoomState } from '../core/entries.js';
+import { DIGEST_MAX, digest } from '../core/digest.js';
+import { datamark } from '../core/text.js';
 import type { Input, Item, Me, State } from '../core/deliver.js';
-import { deliver, edits } from '../core/deliver.js';
+import { deliver, edits, held } from '../core/deliver.js';
 import { updatesSince } from '../core/fold.js';
 import { parseJson } from '../core/schema.js';
 import type { Result } from '../core/result.js';
@@ -34,7 +36,24 @@ export function docsStamp(tail: string): string | undefined { const s = parseJso
 
 export function docsOf(held: Held): Docs {
   const docs = <K extends DocKind>(kind: K): DocKinds[K][] => [...held[kind].values()].map(x => x.doc);
-  return { presence: docs('presence'), activity: docs('activity'), focus: docs('focus') };
+  return { presence: docs('presence'), activity: docs('activity'), focus: docs('focus'), read: docs('read') };
+}
+
+/**
+ * What a session starting in its room missed since my read place (R16b): one line for the person, the digest for my
+ * Claude (beside my next prompt), and the news it opens with. Null with no place yet (my first prompt sets one) or
+ * nothing from a colleague since.
+ */
+export function returned(
+  room: RoomState, lines: readonly LogLine[], mark: ReadDoc | undefined, me: { readonly name: string; readonly code: string }, now: number,
+): { line: string; text: string; feed: Input[] } | null {
+  if (!mark) return null;
+  const after = lines.filter(l => l.entry.seq > mark.seq);
+  const partial = (lines[0]?.entry.seq ?? 1) > mark.seq + 1; // this machine's copy starts later
+  const d = digest(room, after.map(l => l.entry), me.name, { code: me.code, since: mark.at, now, partial });
+  if (!d) return null;
+  const feed = updatesSince(after, me.name).items.map(entry => ({ kind: 'entry', entry }) satisfies Input);
+  return { line: d.line, text: datamark(me.code, 'what changed while you were away', d.text, { block: true, max: DIGEST_MAX }), feed };
 }
 
 /** Where follow has read to in one room; a new room starts from a fresh one. */
@@ -45,14 +64,14 @@ export interface Cursor {
   /** The tail file's text at the last read, and its documents stamp. */
   tail: string;
   stamp: string | undefined;
-  /** Null until the first read: the room as it stood then is the catch-up's, never news. */
+  /** Null until the first read: what came before my read place is the catch-up's, never news (returned). */
   state: State | null;
   held: Held;
   /** A plan version's hash → the terms of its text. */
   terms: Map<string, readonly string[]>;
 }
 export function freshCursor(): Cursor {
-  return { head: { seq: 0, hash: '' }, offset: 0, tail: '', stamp: undefined, state: null, held: { presence: new Map(), activity: new Map(), focus: new Map() }, terms: new Map() };
+  return { head: { seq: 0, hash: '' }, offset: 0, tail: '', stamp: undefined, state: null, held: { presence: new Map(), activity: new Map(), focus: new Map(), read: new Map() }, terms: new Map() };
 }
 
 /** The latest versions of the plans `me` is on whose terms aren't read yet (R15c), by hash. */
@@ -107,7 +126,7 @@ export interface Absorbed {
  */
 export function absorb(
   state: State, lines: readonly LogLine[], activity: readonly { readonly before?: ActivityDoc; readonly doc: ActivityDoc }[], me: Me, now: number,
-  messages: readonly { readonly from: string; readonly text: string }[] = [],
+  messages: readonly { readonly from: string; readonly text: string; readonly at?: number }[] = [],
 ): Absorbed {
   const edited = activity.flatMap(d => edits(d.before?.files ?? [], d.doc) ?? []);
   // a file a colleague and I both took up in one poll is one overlap, told as theirs (R15d)
@@ -118,7 +137,7 @@ export function absorb(
       const files = i.from === me.name ? i.files.filter(f => !theirs.has(f)) : i.files;
       return files.length ? [{ ...i, files }] : [];
     }),
-    ...messages.map(m => ({ kind: 'message', from: m.from, text: m.text }) satisfies Input),
+    ...messages.map(m => ({ kind: 'message', from: m.from, text: m.text, ...(m.at !== undefined && { at: m.at }) }) satisfies Input),
   ];
   let s = state;
   const items: Item[] = [];
@@ -126,9 +145,13 @@ export function absorb(
   const wakes: string[] = [];
   const wakeLines: Drawn[] = [];
   const kept: Input[] = [];
+  let woken = false;
   for (const input of inputs) {
     const d = deliver(input, me, s, now);
-    s = d.state;
+    // messages held while I was away wake once together: past the first, they cost no more of the hour's budget
+    const again = input.kind === 'message' && held(input.at, now) && d.verdict.kind === 'wake' && woken;
+    s = again ? { ...d.state, wakes: d.state.wakes.slice(0, -1) } : d.state;
+    woken ||= input.kind === 'message' && held(input.at, now) && d.verdict.kind === 'wake';
     const v = d.verdict;
     if (v.kind === 'context') items.push(v.item);
     if (v.kind === 'wake') {

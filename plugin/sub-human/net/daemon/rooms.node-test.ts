@@ -11,7 +11,9 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, roomDir } from '../../home.js';
 import { NO_LINKS, Rooms } from './rooms.js';
 import { RETAIN_MS } from '../../store/retention.js';
-import { home, joined, post } from '../../test/support/daemon.js';
+import { HELD_MS } from './held.js';
+import { SNAPSHOT_EVERY } from '../../core/fold.js';
+import { home, joined, post, until } from '../../test/support/daemon.js';
 import { must } from '../../test/support/must.js';
 
 const BOB = { code: 'vole-0001', name: 'bob', title: 'bob.vole-0001', leave: '7d9c2a1e-4b3f-4c5d-8e6f-0a1b2c3d4e5f' };
@@ -69,6 +71,21 @@ test('a retried append (same id) answers the first seq and hash and writes nothi
   assert.ok(store.ok);
   const lines = await store.value.read(0);
   assert.equal(lines.ok && lines.value[1]?.entry.id, draft.id, 'the entry keeps the caller\'s id');
+});
+
+test('a call sent again under its id lands once, after a snapshot and a restart too: a kept task or plan act (R36, R32)', async () => {
+  const h = await home();
+  const r = rooms(h);
+  await room(r, 'K', 'alice', 'bob');
+  const id = randomUUID();
+  const add = { op: 'task', code: 'K', from: 'bob', act: 'add', title: 'invoices' } as const;
+  const first = await r.handle(add, { machine: 'mb', id });
+  assert.ok(first.ok);
+  assert.deepEqual(await r.handle(add, { machine: 'mb', id }), first);
+  for (let i = 0; i < SNAPSHOT_EVERY + 5; i++) await okv(r, { op: 'append', code: 'K', draft: post('alice', `n${i}`) });
+  assert.deepEqual(await rooms(h).handle(add, { machine: 'mb', id }), first, 'known from the log\'s last lines, not only the snapshot\'s');
+  assert.equal((await kinds(h, 'K')).filter(k => k === 'task').length, 1);
+  assert.ok((await r.handle(add, { machine: 'mb', id: randomUUID() })).ok, 'another call is another task');
 });
 
 test('the host refuses its own kinds (plan acts come only through the plan op), a stranger\'s line and document, and a write its caller may not make (R35, R37)', async () => {
@@ -232,12 +249,35 @@ test('messages go to inboxes by session and room, never the log, and are taken o
   await okv(r, { op: 'message', code: 'R1', to: 'bob', from: 'alice', text: 'which port?' });
   await okv(r, { op: 'message', code: 'R2', to: 'bob', from: 'carol', text: 'paging?' });
   const nobody = await r.handle({ op: 'message', code: 'R1', to: 'carol', from: 'alice', text: 'hi' });
-  assert.ok(!nobody.ok && /carol isn't in R1/.test(nobody.error));
+  assert.ok(!nobody.ok && /carol has no session in R1 now/.test(nobody.error));
   assert.partialDeepStrictEqual(await okv(r, { op: 'inbox', session: 's-bob' }), {
     messages: [{ code: 'R1', from: 'alice', text: 'which port?' }, { code: 'R2', from: 'carol', text: 'paging?' }],
   });
   assert.deepEqual(await okv(r, { op: 'inbox', session: 's-bob' }), { messages: [] });
   await assert.rejects(fs.access(`${h}/rooms`), 'nothing was written');
+});
+
+test('a message to a member with no session is held, taken by their next session here, and one held two weeks is told to its sender (R6)', async () => {
+  const h = await home();
+  let now = 5;
+  const r = new Rooms({ home: h, now: () => now, machine: 'm', idleMs: 60_000, random: Math.random });
+  await room(r, 'H', 'alice', 'bob', 'carol');
+  await okv(r, { op: 'ping', session: 's-alice', code: 'H', name: 'alice' });
+  await okv(r, { op: 'put_doc', code: 'H', kind: 'presence', name: 'bob', doc: { name: 'bob', state: 'idle', at: 1 } }); // bob has been here
+  assert.deepEqual(await okv(r, { op: 'message', code: 'H', to: 'bob', from: 'alice', text: 'which port?' }), { held: true });
+  assert.deepEqual(await okv(r, { op: 'message', code: 'H', to: 'carol', from: 'alice', text: 'still there?' }), { held: true });
+  assert.ok(!(await fs.readFile(`${roomDir(h, await fileKey('H'))}/log.jsonl`, 'utf8')).includes('which port'), 'never in the log');
+  now += 1000;
+  await okv(r, { op: 'ping', session: 's-bob', code: 'H', name: 'bob' });
+  const got = await until('bob\'s message', async () => { const m = await okv(r, { op: 'inbox', session: 's-bob' }); return JSON.stringify(m).includes('which port') ? m : null; });
+  assert.deepEqual(got, { messages: [{ code: 'H', from: 'alice', text: 'which port?', at: 5 }] });
+  now += HELD_MS;
+  await okv(r, { op: 'ping', session: 's-alice', code: 'H', name: 'alice' }); // a sweep: carol's is two weeks old
+  const told = await until('the line for alice', async () => { const p = await okv(r, { op: 'ping', session: 's-alice', code: 'H', name: 'alice' }); return JSON.stringify(p).includes('told') ? p : null; });
+  assert.deepEqual(told, { notes: [], told: ['your Claude\'s message to carol in H wasn\'t delivered: they weren\'t back within 14 days'] });
+  await okv(r, { op: 'ping', session: 's-carol', code: 'H', name: 'carol' });
+  await r.drain();
+  assert.deepEqual(await okv(r, { op: 'inbox', session: 's-carol' }), { messages: [] });
 });
 
 test('status counts live sessions, names the Claude Code versions their pings told it once each, and says whether one ever pinged (C1)', async () => {

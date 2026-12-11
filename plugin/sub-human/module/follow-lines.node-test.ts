@@ -88,6 +88,19 @@ test('absorb: context and a drawn line for what bears on me, the feed in order, 
   assert.deepEqual(a.feed.map(f => (f.kind === 'entry' ? f.entry.kind : f.kind)), ['joined', 'finding', 'finding', 'edits']);
 });
 
+test('absorb: messages held while I was away say when they were sent, and wake once together, whoever sent them (R6, R10)', () => {
+  const lines = [lineOf(joined('alice', 1))];
+  const now = Date.UTC(2026, 11, 10, 9, 0);
+  const sent = Date.UTC(2026, 11, 8, 14, 5); // a Tuesday
+  const six = ['b1', 'b2', 'b3', 'b4', 'b5', 'b6'].map(from => ({ from, text: `from ${from}`, at: sent }));
+  const a = absorb(settled(lines), [], [], ALICE, now, six);
+  assert.equal(a.wakes.length, 6, 'each is submitted');
+  assert.match(a.wakes[0] ?? '', /^\[room otter-4821 · b1's Claude, sent Tue 14:05 UTC, to you\]/);
+  assert.equal(a.state.wakes.length, 1, 'and they cost one of the hour\'s wakes');
+  const live = absorb(a.state, [], [], ALICE, now + 1000, [{ from: 'carol', text: 'now', at: now + 1000 }]);
+  assert.match(live.wakes[0] ?? '', /^\[room otter-4821 · carol's Claude, to you\]/, 'a live one has no time, and still wakes');
+});
+
 test('toDraw: the most valuable and newest first, three between prompts, then one line for the rest, once (R41)', () => {
   const d = (line: string, value: number, at: number) => ({ line, value, at });
   assert.equal(DRAWN_MAX, 3);

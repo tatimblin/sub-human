@@ -9,7 +9,7 @@
 //   plan     {code, from, act, …}      → {seq, hash, latest} | {refused, latest}  edit (CAS on base), ask, answer,
 //                                                     send, accept, by core/plans.ts; a refused edit names the latest
 //   task     {code, from, act, …}      → {seq, hash, n}  add, claim, release, done, by core/tasks.ts
-//   put_doc  {code, kind, name, doc}   → null         a member's presence, activity or focus document
+//   put_doc  {code, kind, name, doc}   → null         a member's presence, activity, focus or read document
 //   put_blob {code, text}              → {hash}       plan text, stored by its hash
 //   join     {id, cwd, name, code?, repo?, branch?, leave} → {code, title, opened, others} | {rooms}  a bare
 //                                                     /room, on one chain: the room asked for, else the room this
@@ -62,14 +62,14 @@
 // home refuses outright (a handler's fatal error while the home's write probe fails too: net/daemon.ts) is one line,
 // and the daemon exits.
 import * as v from '../vendor/valibot.mjs';
-import type { Acceptance, ActivityDoc, Answer, AppendDraft, By, DocKind, FocusDoc, LogState, PlanScope, PresenceDoc } from './entries.js';
+import type { Acceptance, Answer, AppendDraft, By, DocKind, DocKinds, LogState, PlanScope } from './entries.js';
 import { DOC_KINDS, LIMITS } from './entries.js';
 import type { Result } from './result.js';
 import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
 /** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 7;
+export const API_VERSION = 10;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
@@ -170,13 +170,17 @@ export type LinkPhase = 'waiting' | 'connecting' | 'online' | 'offline' | 'host_
 export function hostAway(phase: LinkPhase | undefined): boolean { return phase === 'host_away' || phase === 'offline'; }
 /** What a write to a room whose host can't be reached answers. */
 export const HOST_AWAY = 'the room\'s host is away; nothing was sent';
+/** A write kept on this machine until the room's host takes it (core/outbox.ts): seq 0, which no line has. */
+export const KEPT = { seq: 0, hash: '', n: 0, latest: null } as const;
+export const kept = (a: unknown): boolean => typeof a === 'object' && a !== null && 'seq' in a && a.seq === 0;
+export const keptLine = (code: string): string => `kept for ${code}: its host is away, so it goes to the room when they're back.`;
 export interface LinkStatus { readonly phase: LinkPhase; readonly why: string | null }
 
 export type Request =
   | { readonly op: 'append'; readonly code: string; readonly draft: AppendDraft }
   | ({ readonly op: 'plan' } & Writer & PlanAct)
   | ({ readonly op: 'task' } & Writer & TaskAct)
-  | { readonly op: 'put_doc'; readonly code: string; readonly kind: DocKind; readonly name: string; readonly doc: PresenceDoc | ActivityDoc | FocusDoc }
+  | { readonly op: 'put_doc'; readonly code: string; readonly kind: DocKind; readonly name: string; readonly doc: DocKinds[DocKind] }
   | { readonly op: 'put_blob'; readonly code: string; readonly text: string }
   | {
     readonly op: 'join'; readonly id: string; readonly cwd: string; readonly name: string; readonly leave: string;
@@ -213,8 +217,9 @@ export interface Answers {
   retire: null;
   handoff: null;
   claim: { readonly pointer: Pointer | null };
-  ping: { readonly notes: readonly string[] } | null;
-  message: null;
+  ping: { readonly notes: readonly string[]; readonly told?: readonly string[] } | null;
+  /** held: `to` has no session now; the room's host keeps it for their next one (R6). */
+  message: { readonly held: true } | null;
   inbox: { readonly messages: readonly Message[] };
   status: Status;
   invite: { readonly line: string; readonly id: string; readonly expires: number };
@@ -288,7 +293,7 @@ const latest = v.nullable(v.object({ version, hash: v.string() }));
 const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   append: v.object(placed),
   plan: v.union([v.object({ ...placed, latest }), v.object({ refused: v.string(), latest })]),
-  task: v.object({ ...placed, n: version }),
+  task: v.object({ ...placed, n: count }), // 0 when kept (KEPT)
   put_doc: v.null(),
   put_blob: v.object({ hash: v.string() }),
   join: v.union([
@@ -299,8 +304,8 @@ const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   retire: v.null(),
   handoff: v.null(),
   claim: v.object({ pointer: v.nullable(v.object(pointerFields())) }),
-  ping: v.nullable(v.object({ notes: v.array(v.string()) })),
-  message: v.null(),
+  ping: v.nullable(v.object({ notes: v.array(v.string()), told: opt(v.array(v.string())) })),
+  message: v.nullable(v.object({ held: v.literal(true) })),
   inbox: v.object({ messages: v.array(v.object({ code: name, from: name, text, at: count })) }),
   status: v.object({ version: count, pid: count, sessions: count, cc: v.array(v.string()), pinged: opt(v.boolean()), unwritable: opt(v.string()) }),
   invite: v.object({ line: v.string(), id: name, expires: count }),

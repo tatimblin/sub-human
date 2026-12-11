@@ -120,11 +120,15 @@ This is the product. Everything else supports it. The POC scored itself 1/5 here
   - Everything else is pulled on demand: the Claude calls `read` (R16), and the person runs `/room news`.
   - Colleagues' content is datamarked: clearly delimited and labelled as data from a named colleague's Claude, never carrying commands. The mechanics tell the Claude to use it only if it bears on the current task and never to mention it unprompted.
   - Updates never start a turn on their own (R10).
-- **R15b (P0)** **To the person, ambiently:** one status line at the end of the dim hint under the prompt, e.g. `Room ◐ bob ○ carol · plan "paging" needs your review (+2)`. An update that bears on the person's own work (R15c) is drawn as one dim line; everything else is only counted. `/room news` shows what each member changed and found since the person last looked, drawn by the module with no model call, and clears the count.
+- **R15b (P0)** **To the person, ambiently:** one status line at the end of the dim hint under the prompt, e.g. `Room ◐ bob ○ carol · plan "paging" needs your review (+2)`. An update that bears on the person's own work (R15c) is drawn as one dim line; everything else is only counted. `/room news` shows what each member changed and found since the person last looked, drawn by the module with no model call, and clears the count. Test and build runs are counted per member, never listed. "Last looked" is the member's, not the session's: a new session, on any of their machines, opens its news where their last prompt or news left off (R16b).
 - **R15c (P0)** **Relevance:** an update bears on a member when it touches a file they have edited or opened, a plan or task they are part of, or names them. Across repos, file paths rarely match, so the interfaces a plan names count as well (an endpoint, a type, a schema). Those come first and in full. Others are summarised in one line or left to the catch-up.
 - **R15d (P0)** **Overlap heads-up**, the main push signal (Q15): when two members edit the same file, or one changes a file named in an agreed plan, both get one dim line. This is never a wake.
 - **R16 (P0)** **Catch-up:** a Claude can read a short summary of the room on demand: who is working on what, recent updates and findings, open plans and their state, open tasks and recent decisions. It is bounded in size and framed as content.
 - **R16a (P2)** Subagents in a member's session show in their activity and are attributed to that member's Claude.
+- **R16b (P0)** **Back after time away.** Each member has a read place: where the room was at their last typed prompt or `/room news`, in any session on any machine. It only moves forward, and a wake or a session's start never moves it. When a session of theirs opens the room with colleagues' updates past it:
+  - the person sees one line, e.g. `14 updates in vole-8126 since you were last here, 2 days ago · /room news`, and news opens on that span;
+  - their Claude gets a digest of it once, hidden, beside their next prompt, datamarked and held to about 400 tokens. It is ranked by why each item bears on them, not by time: what is for them (a plan waiting on their answer, a line naming them, a decision on their plan) first, then plans and decisions, findings and posts, tasks at their last state; commits and test runs are only counted.
+  - The catch-up (R16) lists members who are away too, with when they were last here and their focus, and its recent updates leave test and build runs out.
 
 ### 6.3 Asking and messages
 Talking is secondary. People have chat already; these exist so the Claudes can talk to each other, and so a person can address the room when it is easiest.
@@ -134,6 +138,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
   - The recipient's module wakes its Claude through `$.prompt.submit` under R10: after the current turn, with framing, debounce and budget.
   - One risk: whether Claude Code honours that answer. An M1 module test settles it.
   - Across machines the link carries the message straight to the recipient. **It is never written to the room log**, so no mirror or later joiner ever holds it. It stays private between the two Claudes, as it is locally (Q4).
+  - **A message to a member with no session waits for them.** The room's host holds it, outside the log, the documents and any snapshot, sealed to each of their machines' link keys (in the clear only for one on the host's own machine). A session of theirs takes it once, labelled with when it was sent; held messages that arrive together cost one wake. The sender's line says it is held. One held 14 days is dropped, and its sender told in one line. While the host itself is away, a message waits in the sender's outbox (R32).
 - **R7 (P0)** A Claude can post to the room with the `share` tool's `post` op. Its posts are always labelled as that Claude's (`bob's Claude: …`), never as the person's.
 - **R8 (P1)** `@room TEXT` posts the person's exact words, with no model turn. It is useful for addressing everyone's Claude at once ("everyone, rebase on main"), not as a chat product.
 - **R10 (P0)** **Wake rule: a direct message wakes; broadcasts never do.** A turn starts in my session only when:
@@ -283,9 +288,9 @@ These findings change the requirements as follows:
   - If the host doesn't answer within a few minutes, the joiner is told to ask again. A refused or expired line is dead.
 - **R31 (P0)** `/room kick NAME` (host only) ends that person's access immediately and permanently for this room.
 - **R32 (P0)** Reconnect is handled by a pure, clock-injected state machine with backoff, heartbeat and sleep/network-change detection. While offline:
-  - a member's latest-wins documents (activity, presence, focus) are kept locally and re-sent on reconnect (R12);
-  - a person's `@room` posts queue for a bounded time;
-  - every other write fails fast.
+  - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);
+  - their appends (posts, findings, records of work), task acts and plan answers are kept on their machine for 7 days. They go to the host in order, one at a time, under their ids, once it's back, while a session runs on that machine. A refusal for now (too many writes, no answer) tries again later; a refusal for good, or a week away, ends the write, and its author is told in one line, once;
+  - a plan edit, ask or send fails fast, since what follows it needs the version it makes; so does a message (R6).
 - **R33 (P0)** The protocol carries a version and capability list. On a version skew, both sides say which side must update.
 - **R34 (P1)** The host being away is visible to everyone ("host away") instead of showing up as silent failure. The room is hosted while the host has a session in it. When the host's last session ends, remote members see "host away" until it returns, since failover is a non-goal.
 
@@ -293,7 +298,7 @@ These findings change the requirements as follows:
 The threat is outsiders: someone who isn't in the room reading it, writing to it, or impersonating the host. Inside a room, members and their Claudes are trusted collaborators. v2 does not try to stop a member's own Claude from acting for its person. The POC did, with per-person keys only hooks could use and a prompt-origin gate, and v2 drops that machinery.
 - **R35 (P0)** **Attribution is honest and plain.** Every entry records the member and machine it came from, and whether the person or their Claude wrote it. A Claude's posts and updates are labelled as that Claude's. This is a labelling rule, not a security boundary.
 - **R36 (P0)** The log is append-only and hash-chained, with the host authoritative, so mirrors detect a fork and never silently diverge. On a fork, the mirror discards its copy and resyncs from the host's snapshot (R28). Its queued posts are re-sent under their original ids, and the host drops duplicates.
-- **R37 (P0)** Each machine authenticates to the host with its own link key (R29c). The host checks that each write comes from one of that link's members, and refuses system-only kinds from links. Replays are refused.
+- **R37 (P0)** Each machine authenticates to the host with its own link key (R29c). The host checks that each write comes from one of that link's members, and refuses system-only kinds from links. A replayed handshake is refused; a kept write sent again under its id (R32) lands once.
 - **R38 (P0)** **Security never depends on parsing Bash.** Any command guard only advises, and must not deny text that merely mentions a command.
 - **R39 (P0)** No hook answers a permission check with allow. A person keeps every permission decision.
 - **R40 (P1)** Per-link rate limits on a few write operations, instead of an 11-row quota table.

@@ -8,7 +8,7 @@
 // and no mode changes (R19); nothing here starts a turn. A turn's end or an idle poll never opens a card over a prompt
 // being typed (#38): it waits for an empty box; a prompt sent, or the pane's button, is the person's own move.
 import type { On } from 'claude-code';
-import { readAnswer } from '../core/api.js';
+import { kept, keptLine, readAnswer } from '../core/api.js';
 import { why } from '../core/text.js';
 import type { PlanAct } from '../core/api.js';
 import { err } from '../core/result.js';
@@ -116,7 +116,8 @@ export function registerReview(on: On): void {
             return;
           }
           skip.set(p.key, 'done');
-          $.ui.log(`answered ${p.name} v${p.version}`, { to: 'debug' });
+          if (kept(r.value)) $.ui.log(`your answer on ${p.name} v${p.version} is ${keptLine(room.code)}`);
+          else $.ui.log(`answered ${p.name} v${p.version}`, { to: 'debug' });
           if (act.act === 'accept' && act.answer === 'accept') notes.push(acceptedNote(p, room.code, after));
         }
       } finally {

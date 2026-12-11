@@ -15,7 +15,7 @@ import * as v from '../vendor/valibot.mjs';
 import type { Ask, Pathway, RoomRequest } from '../core/api.js';
 import { decodeRequest } from '../core/api.js';
 import type { LogLine, RoomState } from '../core/entries.js';
-import type { ByeReason, ToLink } from '../core/protocol.js';
+import type { ByeReason, Message, ToLink } from '../core/protocol.js';
 import { decodeToHost, encode, hello, negotiate } from '../core/protocol.js';
 import { parseJson } from '../core/schema.js';
 import type { Result } from '../core/result.js';
@@ -77,11 +77,13 @@ const stateSchema = v.object({
 });
 
 interface Live {
-  readonly ch: Channel; readonly link: LinkRecord; out: Promise<void>; stop?: () => void; closing?: true;
+  readonly ch: Channel; readonly link: LinkRecord; out: Promise<void>; stop?: () => void; closing?: true; releasing?: boolean;
   readonly used: Map<Rated, Window>;
 }
 /** How long a link told bye has to close before the host closes it, so the bye is read first. */
 const BYE_MS = 1000;
+/** How long a link has to say whether a session of its member took a message. */
+const RELAY_MS = 10_000;
 type Outgoing = ToLink | (() => Promise<ToLink | null>);
 /** An ask shown to the host's sessions. A joiner's carries its invite and key, and the dial now waiting on it (gen). */
 interface Waiting {
@@ -100,6 +102,8 @@ export class Host {
   private total = 0;
   private readonly socks = new Set<net.Socket>();
   private readonly live = new Set<Live>();
+  /** Messages sent to links, waiting on their answer (ack: a session there took it). */
+  private readonly answered = new Map<string, (took: boolean) => void>();
   private readonly waiting = new Map<string, Waiting>();
   /** The invites whose Let in is being written: uninvite refuses them. */
   private readonly admitting = new Set<string>();
@@ -240,10 +244,40 @@ export class Host {
   }
 
   /** A message to `to` over their live links; false when none is up. */
-  relay(code: string, to: string, from: string, text: string): boolean {
+  /** A message to `to`'s machines over their links; true once a session of theirs on one took it (R6). */
+  async relay(code: string, to: string, from: string, text: string): Promise<boolean> {
     const links = [...this.live].filter(l => l.link.code === code && l.link.name === to);
-    for (const l of links) this.send(l, { t: 'message', to, from, text });
+    return (await Promise.all(links.map(l => this.deliver(l, { t: 'message', to, from, text })))).includes(true);
+  }
+  /** The link keys of a member's machines in a room: what a message held for them is sealed to. */
+  keys(code: string, name: string): string[] { return this.s.links.filter(l => l.code === code && l.name === name && !l.kicked).map(l => l.key); }
+  /** A line for a member's person over their live links; false when none is up. */
+  tell(code: string, name: string, text: string): boolean {
+    const links = [...this.live].filter(l => l.link.code === code && l.link.name === name);
+    for (const l of links) this.send(l, { t: 'told', text });
     return links.length > 0;
+  }
+  /** Sends a message under a new id; true when the link answers that a session there took it. */
+  private deliver(l: Live, m: Omit<Message, 'id'>): Promise<boolean> {
+    const id = randomUUID();
+    return new Promise(resolve => {
+      const t = setTimeout(() => { this.answered.delete(id); resolve(false); }, RELAY_MS);
+      t.unref();
+      this.answered.set(id, took => { clearTimeout(t); this.answered.delete(id); resolve(took); });
+      this.send(l, { ...m, id });
+    });
+  }
+  /** What is held for the link's member, sealed to its key, one by one; each one taken is held no more (R6). */
+  private async handOver(l: Live): Promise<void> {
+    if (l.releasing) return;
+    l.releasing = true;
+    const { code, name, key } = l.link;
+    try {
+      for (const m of await this.o.rooms.heldFor(code, name, key)) {
+        if (!(await this.deliver(l, { t: 'message', to: name, from: m.from, text: '', at: m.at, sealed: m.sealed }))) return;
+        await this.o.rooms.unhold(code, m.id);
+      }
+    } finally { l.releasing = false; }
   }
 
   /** A connection from a pathway: capped per source, then the handshake and admission. */
@@ -424,9 +458,10 @@ export class Host {
     if (!r.ok || !r.value || l.closing) return;
     const m = r.value, { code, name, machine } = l.link, rooms = this.o.rooms;
     const refuse = (id: string, reason = `this machine writes as ${name} only`): void => { this.send(l, { t: 'refused', id, reason }); };
+    const busy = (id: string): void => { this.send(l, { t: 'refused', id, reason: 'too many writes from this machine; wait a minute', again: true }); };
     const write = async (id: string, req: Result<RoomRequest>, rate?: Rated): Promise<void> => {
       if (!req.ok) return refuse(id, req.error);
-      if (rate && !this.allow(l, rate)) return refuse(id, 'too many writes from this machine; wait a minute');
+      if (rate && !this.allow(l, rate)) return busy(id);
       const a = await rooms.handle(req.value, { machine });
       this.send(l, a.ok ? { t: 'ack', id } : { t: 'refused', id, reason: a.error });
     };
@@ -443,22 +478,27 @@ export class Host {
         const [kind, who] = m.key.split('/');
         const q = decodeRequest({ op: 'put_doc', code, kind, name, doc: m.doc });
         if (who !== name) return refuse(m.id);
-        return write(m.id, q.ok && q.value.op === 'put_doc' ? ok(q.value) : err(q.ok ? 'not a document' : q.error), 'put_doc');
+        await write(m.id, q.ok && q.value.op === 'put_doc' ? ok(q.value) : err(q.ok ? 'not a document' : q.error), 'put_doc');
+        if (kind === 'presence') void this.handOver(l); // a session of theirs, maybe: what is held for them
+        return;
       }
       case 'put_blob': return write(m.id, ok({ op: 'put_blob', code, text: m.text }), 'put_blob');
       case 'call': {
         const q = m.req;
         if (q.code !== code || q.from !== name) return refuse(m.id);
-        if (!this.allow(l, 'append')) return refuse(m.id, 'too many writes from this machine; wait a minute');
-        const a = await rooms.handle(q, { machine });
+        if (!this.allow(l, 'append')) return busy(m.id);
+        const a = await rooms.handle(q, { machine, id: m.id }); // the call's id names its entries: sent again, it lands once
         this.send(l, a.ok ? { t: 'answer', id: m.id, value: a.value } : { t: 'refused', id: m.id, reason: a.error });
         return;
       }
       case 'message': {
         const q = decodeRequest({ op: 'message', code, to: m.to, from: name, text: m.text }); // the socket's limits
-        if (q.ok && q.value.op === 'message' && this.allow(l, 'message')) await rooms.handle(q.value);
+        const a = !q.ok ? q : q.value.op !== 'message' ? err('not a message')
+          : this.allow(l, 'message') ? await rooms.handle(q.value) : err('too many messages from this machine; wait a minute');
+        if (m.id !== undefined) this.send(l, !a.ok ? { t: 'refused', id: m.id, reason: a.error } : a.value ? { t: 'answer', id: m.id, value: a.value } : { t: 'ack', id: m.id });
         return;
       }
+      case 'ack': case 'refused': this.answered.get(m.id)?.(m.t === 'ack'); return;
     }
   }
 
@@ -475,9 +515,10 @@ export class Host {
     l.stop = f.value.stop;
     const { snapshot, lines, docs } = f.value.start;
     if (snapshot) this.send(l, { t: 'snapshot', snapshot }, ...snapshot.state.plans.flatMap(p => p.versions.map(x => this.blob(l, x.hash))));
-    const all = [['presence', docs.presence], ['activity', docs.activity], ['focus', docs.focus]] as const;
+    const all = [['presence', docs.presence], ['activity', docs.activity], ['focus', docs.focus], ['read', docs.read]] as const;
     for (const [kind, list] of all) for (const d of list) this.send(l, { t: 'put_doc', id: randomUUID(), key: `${kind}/${d.name}`, doc: d });
     this.lines(l, lines);
+    void this.handOver(l);
   }
 
   /** Lines in order, each plan's text before its line. */

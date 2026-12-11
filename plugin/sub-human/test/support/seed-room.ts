@@ -9,7 +9,8 @@ import { blobFile, docFile, fileKey, logFile, roomDir, tailFile } from '../../ho
 import { MemoryStore } from './memory-store.js';
 import { tailText } from '../../store/store.js';
 import type { Answers, LinkStatus, Message, PlanAct, Request, TaskAct } from '../../core/api.js';
-import { decodeRequest, hostAway, sessionFile, socketFile } from '../../core/api.js';
+import { KEPT, decodeRequest, hostAway, sessionFile, socketFile } from '../../core/api.js';
+import { keepable } from '../../core/outbox.js';
 import { toolFixture } from './fixtures.js';
 import { kitReader } from './kit-fixtures.js';
 import { planRule, roomState } from './kit-plans.js';
@@ -91,6 +92,8 @@ export interface Room {
   readonly registered: string[];
   /** What the daemon's `link` answers for the room: null for a room hosted here. */
   link: LinkStatus | null;
+  /** Lines the daemon has for the person, which the next ping takes (a kept write that didn't land, core/outbox.ts). */
+  told: string[];
   /** What the daemon's `invite` answers: the line made, or its one-line refusal. */
   invite: Answers['invite'] | string;
   /**
@@ -255,7 +258,7 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     if (broken.daemon) return reply(503, { ok: false, error: 'the daemon is broken for this test' });
     if (!r?.ok) return reply(400, { ok: false, error: r ? r.error : 'not the daemon\'s socket' });
     const req = r.value;
-    if (req.op === 'ping') return reply(200, { ok: true, value: null });
+    if (req.op === 'ping') return reply(200, { ok: true, value: result.told.length ? { notes: [], told: result.told.splice(0) } : null });
     if (req.op === 'message') return reply(200, { ok: true, value: null }); // carried to a colleague: they're scripted
     if (req.op === 'inbox') return reply(200, { ok: true, value: { messages: inbox.splice(0) } });
     if (req.op === 'asks') return reply(200, { ok: true, value: { asks: [] } }); // nobody knocks
@@ -264,9 +267,9 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
       const answer = req.op === 'uninvite' ? null : result.invite;
       return typeof answer === 'string' ? reply(400, { ok: false, error: answer }) : reply(200, { ok: true, value: answer });
     }
+    // a room whose host is away keeps a write and answers KEPT, as the joiner's daemon does (core/outbox.ts)
+    if (hostAway(result.link?.phase) && keepable(req)) return reply(200, { ok: true, value: KEPT });
     if (req.op === 'append' && req.code === code) {
-      // a room whose host is away queues a person's post and answers seq 0, as the joiner's daemon does (core/api.ts)
-      if (hostAway(result.link?.phase) && req.draft.kind === 'post' && req.draft.by === 'person') return reply(200, { ok: true, value: { seq: 0, hash: '' } });
       const line = await store.append({ ...req.draft, at: now(), machine: 'my-laptop' });
       if (!line.ok) return reply(400, { ok: false, error: line.error });
       await tail();
@@ -352,7 +355,7 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     await until(clock, want);
   };
   const settled = (clock: MockClock): Promise<void> => until(clock, 1);
-  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, hold };
+  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, told: [], invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, hold };
   return result;
 }
 

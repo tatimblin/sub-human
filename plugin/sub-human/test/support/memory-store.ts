@@ -2,6 +2,7 @@
 // it hashes, chains and decodes exactly as fs-store does. Several stores over one MemoryRoom are several handles on
 // one room; their appends take turns, as the lock makes them on disk.
 import type { DocKind, DocKinds, Docs, LogLine, Snapshot, StoreDraft } from '../../core/entries.js';
+import { replaces } from '../../core/entries.js';
 import { SNAPSHOT_EVERY, snapshotDue } from '../../core/fold.js';
 import { parseDoc } from '../../core/schema.js';
 import type { Result } from '../../core/result.js';
@@ -58,6 +59,7 @@ export class MemoryStore implements RoomStore {
   }
 
   putDoc<K extends DocKind>(kind: K, name: string, doc: DocKinds[K]): Promise<void> {
+    if (!replaces(this.decoded(kind, this.room.docs.get(`${kind}/${name}`)), doc)) return Promise.resolve();
     this.room.docs.set(`${kind}/${name}`, JSON.stringify(doc));
     return Promise.resolve();
   }
@@ -67,7 +69,7 @@ export class MemoryStore implements RoomStore {
   docs(): Promise<Docs> {
     const all = <K extends DocKind>(kind: K): DocKinds[K][] =>
       [...this.room.docs].filter(([k]) => k.startsWith(`${kind}/`)).flatMap(([, t]) => this.decoded(kind, t) ?? []);
-    return Promise.resolve({ presence: all('presence'), activity: all('activity'), focus: all('focus') });
+    return Promise.resolve({ presence: all('presence'), activity: all('activity'), focus: all('focus'), read: all('read') });
   }
   private decoded<K extends DocKind>(kind: K, text: string | undefined): DocKinds[K] | null {
     if (text === undefined) return null;

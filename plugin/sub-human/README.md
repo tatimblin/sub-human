@@ -47,7 +47,9 @@ then on your work is shared as you do it.
 
 - `/room ROOM` joins that room by its code (`vole-8126`); `NAME` and `ROOM` may come in either order. With
   several rooms open, a bare `/room` lists them.
-- `/room news` opens what each colleague changed and found since you last looked, and clears the count.
+- `/room news` opens what each colleague changed and found since you last looked, and clears the count. "Last
+  looked" is yours, not the session's: a new session the next morning, on any of your machines, opens where you left
+  off.
 - `/room kick NAME` removes a member for good; `/room doctor` checks this machine; `/room help` lists the commands.
 - `@room TEXT` at your prompt posts your exact words to the room as yours; your Claude never sees it. Start with a
   name (`@room bob, which port does the server use?`) to address one person: a line of yours naming someone is the
@@ -96,7 +98,10 @@ in as you. The host's sshd must allow TCP forwarding (`AllowTcpForwarding yes`),
 `SUB_HUMAN_SSH_ADDR` sets the address others use to reach this machine.
 
 While the host is away (asleep, or its last session ended), the room waits and the others see `host away` on their
-status line and in `/room who`. Their own updates are kept and go out when the host is back. If sub-human itself
+status line and in `/room who`. What they and their Claudes write meanwhile (findings, posts, task changes, answers on
+plans) is kept on their machine for up to a week and goes to the room, in order, once the host is back and a session
+of theirs is running. Something the room then won't take, a task someone else claimed meanwhile, is one line in your
+next session. Writing a new plan version, or asking for agreement, waits for the host. If sub-human itself
 stops on your machine, your status line says `sub-human isn't running · /room doctor` until it's back.
 
 ## What is shared
@@ -113,11 +118,15 @@ Joining a room is the opt-in: what follows is shared while you're in one, and no
 Never shared: anything that looks like a secret (a curated pattern list, from gitleaks); secret-holding files
 (`.env*`, `*.pem`, keys, credentials); files your repo's top-level `.gitignore` ignores, and files outside the repo;
 file contents, beyond a short excerpt your Claude chose to quote. Messages between two Claudes are private to them:
-they never go into the room's history, on any machine.
+they never go into the room's history, on any machine. One to a colleague with no session open is held by the room's
+host, sealed so only their machine can read it, and reaches their Claude when they're back, marked with when it was
+sent; after two weeks it's dropped and the sender is told.
 
 **What reaches your Claude.** Only updates that bear on your work go to your Claude, beside your next prompt, marked
 as data from a named colleague and capped at about 400 tokens. The rest waits for `/room news`, or for your Claude to
-ask for the catch-up. Nothing in the room starts a turn by itself except three things: a person's line naming you, a
+ask for the catch-up. When you come back after time away, one line says how much happened since you were last here,
+and your Claude gets it once with your next prompt: what is for you first, then plans, decisions and findings, with
+commits and test runs only counted. Nothing in the room starts a turn by itself except three things: a person's line naming you, a
 colleague's Claude messaging yours directly, and an answer to your Claude's own question. Even then it waits for your
 turn to end, and a message that carries a command or URL to run is shown to you instead of handed to your Claude. A
 wake shows you only who it's from and the message:

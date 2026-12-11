@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import type { DocKind, DocKinds, Docs, LogLine, Snapshot, StoreDraft } from '../core/entries.js';
+import { replaces } from '../core/entries.js';
 import { SNAPSHOT_EVERY, snapshotDue } from '../core/fold.js';
 import { parseDoc, parseSnapshot } from '../core/schema.js';
 import type { Result } from '../core/result.js';
@@ -98,8 +99,9 @@ export class FsStore implements RoomStore {
     return lines.ok ? ok({ snapshot, lines: lines.value }) : lines;
   }
 
-  /** Latest wins, then a new documents stamp in the tail (under the lock, beside the appends that keep it). */
+  /** Latest wins (a read place only forward), then a new documents stamp in the tail (under the lock, beside the appends that keep it). */
   async putDoc<K extends DocKind>(kind: K, name: string, doc: DocKinds[K]): Promise<void> {
+    if (!replaces(await this.getDoc(kind, name), doc)) return;
     await writeAtomic(docFile(this.dir, kind, await fileKey(name)), JSON.stringify(doc));
     const r = await withLock(lockFile(this.dir), async () => {
       const fh = await fs.open(logFile(this.dir), 'a+', 0o600);
@@ -128,8 +130,8 @@ export class FsStore implements RoomStore {
       const texts = await Promise.all(names.filter(n => n.endsWith('.json')).map(n => readText(`${docDir(this.dir, kind)}/${n}`)));
       return texts.flatMap(t => decoded(kind, t) ?? []);
     };
-    const [presence, activity, focus] = await Promise.all([all('presence'), all('activity'), all('focus')]);
-    return { presence, activity, focus };
+    const [presence, activity, focus, read] = await Promise.all([all('presence'), all('activity'), all('focus'), all('read')]);
+    return { presence, activity, focus, read };
   }
 
   async putBlob(text: string): Promise<string> {

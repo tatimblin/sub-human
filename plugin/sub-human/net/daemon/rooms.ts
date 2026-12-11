@@ -24,14 +24,20 @@ import { nextSnapshot } from '../../store/store.js';
 import { RETAIN_MS, dropOld, unused } from '../../store/retention.js';
 import { fatal, probe, writeAtomic } from '../../store/atomic.js';
 import { fileKey, roomDir } from '../../home.js';
+import { seal } from '../seal.js';
+import { HELD_MS, Held } from './held.js';
 import { isHere, isMember } from '../../core/entries.js';
 
 /** Rooms hosted on another machine: their writes and messages go over that room's link (net/link.ts). */
 export interface Links {
   hosts(code: string): boolean;
   forward(code: string, req: RoomRequest): Promise<Result<Answers[Op]>>;
-  /** For a room hosted here: a message to a member on another machine, over their link; false when none is up. */
-  relay(code: string, to: string, from: string, text: string): boolean;
+  /** For a room hosted here: a message to a member on another machine, over their links; true once a session took it. */
+  relay(code: string, to: string, from: string, text: string): Promise<boolean>;
+  /** For a room hosted here: the link keys of a member's machines, what a message held for them is sealed to. */
+  keys(code: string, name: string): string[];
+  /** For a room hosted here: a line for a member's person, over their links; false when none is up. */
+  tell(code: string, name: string, line: string): boolean;
   /** Such a room's state as this machine's copy holds it, or null when there is none. */
   state(code: string): Promise<RoomState | null>;
   /** R3: closes the room's link for good and deletes its file (the copy is the caller's to delete). */
@@ -43,7 +49,9 @@ export interface Links {
 export const NO_LINKS: Links = {
   hosts: () => false,
   forward: () => Promise.resolve(err(HOST_AWAY)),
-  relay: () => false,
+  relay: () => Promise.resolve(false),
+  keys: () => [],
+  tell: () => false,
   state: () => Promise.resolve(null),
   forget: () => Promise.resolve(),
 };
@@ -66,10 +74,12 @@ const OPEN = '#open';
 const PROBE_MS = 5000;
 
 interface Placed { readonly seq: number; readonly hash: string }
-interface Room { readonly store: FsStore; snap: Snapshot; readonly ids: Map<string, Placed>; readonly followers: Set<Follower> }
+interface Room { readonly store: FsStore; snap: Snapshot; readonly ids: Map<string, Placed>; readonly followers: Set<Follower>; readonly held: Held }
 /** A session's rooms (code → its name there) and when it was last heard from. */
 interface Session { at: number; cc?: string; readonly rooms: Map<string, string> }
 interface Writer { readonly code: string; readonly from: string }
+/** The link a write came over: its machine, and for a call the id its entries are named from (`id:0`, `id:1`, …). */
+interface Via { readonly machine: string; readonly id?: string }
 
 export interface RoomsOptions {
   readonly home: string;
@@ -96,8 +106,9 @@ export class Rooms {
   private readonly pointers: Pointers;
   /** When each session last pinged: what liveness reads (core/api.ts LIVE_MS). Kept a day. */
   private readonly pinged = new Map<string, number>();
-  /** Debug lines for the next ping to take (core/api.ts ping). */
+  /** Debug lines, and lines for the person, for the next ping to take (core/api.ts ping). */
   private notes: string[] = [];
+  private told: string[] = [];
   /** The last write probe of the home: when (real time, so a test's clock never holds it), and the code it failed with. */
   private probed: { readonly at: number; readonly why: string | null } | null = null;
 
@@ -117,18 +128,20 @@ export class Rooms {
 
   /** A debug line for the next ping to take. */
   note(line: string): void { this.notes.push(line); }
+  /** A line for the person, for the next ping from a session to take and say. */
+  tell(line: string): void { this.told.push(line); }
 
   /**
    * `link` names the machine of a link a write came over; with none, it came from this machine. Only a request that
    * succeeds keeps the daemon up.
    */
-  async handle(req: RoomRequest, link?: { readonly machine: string }): Promise<Result<Answers[Op]>> {
+  async handle(req: RoomRequest, link?: Via): Promise<Result<Answers[Op]>> {
     const r = await this.act(req, link);
     if (r.ok) this.lastSeen = this.o.now();
     return r;
   }
 
-  private act(req: RoomRequest, link?: { readonly machine: string }): Promise<Result<Answers[Op]>> {
+  private act(req: RoomRequest, link?: Via): Promise<Result<Answers[Op]>> {
     const { links } = this;
     const now = this.o.now();
     const machine = link?.machine ?? this.o.machine;
@@ -148,9 +161,9 @@ export class Rooms {
         });
       }
       case 'plan':
-        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.plan(room, req));
+        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.plan(room, req, link?.id));
       case 'task':
-        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.task(room, req));
+        return links.hosts(req.code) ? links.forward(req.code, req) : this.queue(req.code, room => this.task(room, req, link?.id));
       case 'put_doc':
         if (links.hosts(req.code)) return links.forward(req.code, req);
         return this.queue(req.code, async room => {
@@ -177,10 +190,7 @@ export class Rooms {
       case 'handoff': return this.pointers.handoff(req.id, req.cwd);
       case 'claim': return this.pointers.claim(req.id, req.cwd);
       case 'ping': return this.ping(req, now);
-      case 'message':
-        if (this.receive(req.code, req.to, req.from, req.text) || links.relay(req.code, req.to, req.from, req.text)) return Promise.resolve(ok(null));
-        if (links.hosts(req.code)) return links.forward(req.code, req);
-        return refuse(`${req.to} isn't in ${req.code} on this machine; nothing was sent`);
+      case 'message': return this.message(req, now);
       case 'inbox': {
         const messages: Message[] = [];
         for (const code of this.sessions.get(req.session)?.rooms.keys() ?? []) {
@@ -207,11 +217,14 @@ export class Rooms {
     const s = this.sessions.get(req.session) ?? { at: now, rooms: new Map<string, string>() };
     s.at = now;
     if (req.cc !== undefined) s.cc = req.cc;
-    if (req.code !== undefined && req.name !== undefined) s.rooms.set(req.code, req.name);
+    if (req.code !== undefined && req.name !== undefined) {
+      s.rooms.set(req.code, req.name);
+      if (!this.links.hosts(req.code)) void this.release(req.code, req.name);
+    }
     this.sessions.set(req.session, s);
     for (const [id, x] of this.sessions) if (now - x.at > this.o.idleMs) this.sessions.delete(id);
-    const notes = this.notes.splice(0);
-    return ok(notes.length ? { notes } : null);
+    const notes = this.notes.splice(0), told = this.told.splice(0);
+    return ok(notes.length || told.length ? { notes, ...(told.length && { told }) } : null);
   }
 
   private async status(session: string | undefined): Promise<Result<Answers['status']>> {
@@ -259,13 +272,61 @@ export class Rooms {
   }
 
   /** A private message into the inbox of each session here that is `to` in the room; false when there is none. */
-  receive(code: string, to: string, from: string, text: string): boolean {
+  receive(code: string, to: string, from: string, text: string, at: number = this.o.now()): boolean {
     const ids = [...this.live()].filter(([, s]) => s.rooms.get(code) === to).map(([id]) => id);
     for (const id of ids) {
       const key = `${id}\n${code}`;
-      this.inboxes.set(key, [...(this.inboxes.get(key) ?? []), { code, from, text, at: this.o.now() }].slice(-INBOX_MAX));
+      this.inboxes.set(key, [...(this.inboxes.get(key) ?? []), { code, from, text, at }].slice(-INBOX_MAX));
     }
     return ids.length > 0;
+  }
+
+  /** To a session of `to` here, over their link, or through the room's host; else, in a room hosted here, held (R6). */
+  private async message(req: Extract<RoomRequest, { op: 'message' }>, now: number): Promise<Result<Answers[Op]>> {
+    const { code, to, from, text } = req;
+    if (this.receive(code, to, from, text, now)) return ok(null);
+    if (this.links.hosts(code)) return this.links.forward(code, req);
+    if (await this.links.relay(code, to, from, text)) return ok(null);
+    if (!this.rooms.has(code) && !(await fs.stat(roomDir(this.o.home, await fileKey(code))).then(() => true, () => false))) {
+      return err(`${to} has no session in ${code} now; nothing was sent`);
+    }
+    return this.queue(code, async room => {
+      if (!isMember(room.snap.state, to)) return err(`${to} is not in ${code}; nothing was sent`);
+      await this.expire(room, code);
+      // sealed to each machine of theirs that comes over a link; in the clear only for one here, as the log is
+      const keys = this.links.keys(code, to);
+      const here = !keys.length || (await room.store.getDoc('presence', `${to}@${this.o.machine}`)) !== null;
+      const sealed = Object.fromEntries(keys.map(k => [k, seal(text, Buffer.from(k, 'base64url'))]));
+      await room.held.add({ id: randomUUID(), to, from, at: now, ...(here && { text }), ...(keys.length > 0 && { sealed }) });
+      return ok({ held: true as const });
+    });
+  }
+  /** The messages held for `name` that a session here can read, into its inbox. */
+  private release(code: string, name: string): Promise<Result<null>> {
+    return this.queue(code, async room => {
+      await this.expire(room, code);
+      const took = (await room.held.all()).filter(m => m.to === name && m.text !== undefined && this.receive(code, name, m.from, m.text, m.at));
+      await room.held.remove(took.map(m => m.id));
+      return ok(null);
+    });
+  }
+  /** For the host's link to `name`'s machine: what is held for them, sealed to its key, oldest first. */
+  async heldFor(code: string, name: string, key: string): Promise<{ id: string; from: string; at: number; sealed: string }[]> {
+    const r = await this.queue(code, async room => {
+      await this.expire(room, code);
+      return ok((await room.held.all()).flatMap(m => (m.to === name && m.sealed?.[key] !== undefined ? [{ id: m.id, from: m.from, at: m.at, sealed: m.sealed[key] }] : [])));
+    });
+    return r.ok ? r.value : [];
+  }
+  /** A held message one of its member's sessions took. */
+  async unhold(code: string, id: string): Promise<void> { await this.queue(code, async room => { await room.held.remove([id]); return ok(null); }); }
+  /** Messages held too long go, each told to its sender: here, over their link, or noted. */
+  private async expire(room: Room, code: string): Promise<void> {
+    for (const m of await room.held.expire(this.o.now())) {
+      const line = `your Claude's message to ${m.to} in ${code} wasn't delivered: they weren't back within ${HELD_MS / DAY_MS} days`;
+      if ([...this.live()].some(([, s]) => s.rooms.get(code) === m.from)) this.tell(line);
+      else if (!this.links.tell(code, m.from, line)) this.note(`sub-human: ${line} (${m.from} wasn't here to be told)`);
+    }
   }
 
   /** The rooms a session here is in; its name in one; whether any live session is in `code`. */
@@ -347,30 +408,35 @@ export class Rooms {
   /** Settles once every write started so far has finished. */
   drain(): Promise<void> { return this.chains.drain(); }
 
-  private async plan(room: Room, req: Writer & PlanAct): Promise<Result<Answers['plan']>> {
+  private async plan(room: Room, req: Writer & PlanAct, id?: string): Promise<Result<Answers['plan']>> {
     const s = asRoom(room.snap.state);
+    const again = id === undefined ? undefined : room.ids.get(`${id}:0`);
+    if (again) return ok({ ...again, latest: latestVersion(s, req.name) }); // a call sent again: it landed the first time
     const applied = applyPlan(s, req, req.act === 'edit' ? await sha256(req.text) : '', req.act === 'answer' ? await texts(room, [req.name]) : () => '');
     if (!applied.ok) return applied;
     if ('refused' in applied.value) return ok({ refused: applied.value.refused, latest: latestVersion(s, req.name) });
     // the base is checked before the text is stored, so a refused edit leaves no file behind
     if (req.act === 'edit') await room.store.putBlob(req.text);
-    const r = await this.commit(room, applied.value.drafts);
+    const r = await this.commit(room, applied.value.drafts, id);
     const after = asRoom(room.snap.state);
     return r.ok ? ok({ seq: after.seq, hash: after.hash, latest: latestVersion(after, req.name) }) : r;
   }
 
-  private async task(room: Room, req: Writer & TaskAct): Promise<Result<Answers['task']>> {
-    const applied = applyTask(asRoom(room.snap.state), req);
+  private async task(room: Room, req: Writer & TaskAct, id?: string): Promise<Result<Answers['task']>> {
+    const s = asRoom(room.snap.state);
+    const again = id === undefined ? undefined : room.ids.get(`${id}:0`);
+    if (again) return ok({ ...again, n: 'n' in req ? req.n : s.tasks.findLast(t => t.title === req.title)?.n ?? 0 });
+    const applied = applyTask(s, req);
     if (!applied.ok) return applied;
-    const r = await this.commit(room, applied.value.drafts);
+    const r = await this.commit(room, applied.value.drafts, id);
     return r.ok ? ok({ seq: room.snap.state.seq, hash: room.snap.state.hash, n: applied.value.n }) : r;
   }
 
   /** A rule's entries, stamped by the host and placed in order; the last one placed, or null for none. */
-  private async commit(room: Room, drafts: readonly Draft[]): Promise<Result<Placed | null>> {
+  private async commit(room: Room, drafts: readonly Draft[], id?: string): Promise<Result<Placed | null>> {
     let last: Placed | null = null;
-    for (const d of drafts) {
-      const r = await this.place(room, { ...d, id: randomUUID(), at: this.o.now(), machine: this.o.machine });
+    for (const [i, d] of drafts.entries()) {
+      const r = await this.place(room, { ...d, id: id === undefined ? randomUUID() : `${id}:${i}`, at: this.o.now(), machine: this.o.machine });
       if (!r.ok) return r;
       last = r.value;
     }
@@ -409,9 +475,12 @@ export class Rooms {
     if (!store.ok) return store;
     const c = await store.value.catchup();
     if (!c.ok) return err(`room ${code}'s log can't be read (${c.error}); nothing was written`);
+    // the ids of the last IDS_MAX lines, not just those since the snapshot: a write kept a week is still known
+    const head = c.value.lines.at(-1)?.entry.seq ?? c.value.snapshot?.state.seq ?? 0;
+    const tail = await store.value.read(Math.max(0, head - IDS_MAX));
     const ids = new Map<string, Placed>();
-    for (const l of c.value.lines) remember(ids, l.entry.id, { seq: l.entry.seq, hash: l.hash });
-    const room = { store: store.value, snap: nextSnapshot(c.value.snapshot, c.value.lines), ids, followers: new Set<Follower>() };
+    for (const l of tail.ok ? tail.value : c.value.lines) remember(ids, l.entry.id, { seq: l.entry.seq, hash: l.hash });
+    const room = { store: store.value, snap: nextSnapshot(c.value.snapshot, c.value.lines), ids, followers: new Set<Follower>(), held: new Held(roomDir(this.o.home, await fileKey(code))) };
     this.rooms.set(code, room);
     return ok(room);
   }
