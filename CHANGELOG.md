@@ -2,6 +2,27 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.7: who is behind a room plan
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **A room plan says who is behind each version (#37).** The review card, the full-plan pane, the catch-up and Claude's
+  plan view say who wrote the version and who asked for the changes that led to it, not just who shared it last. The
+  card tells you your own part, or that none of it is yours. The pane lists each part's owner and who was asked to
+  agree. All of it comes from the room's record, never from the plan's heading.
+- **Owners are asked first.** "Who should agree" puts the people the plan gives a part at the top, each with their part
+  under their name. If you leave an owner out, your Claude is told (and, on a next version, so are you), and once the
+  plan is agreed that owner's Claude learns their part is an open task for them to claim. Claude hears it whether the
+  plan was shared from plan mode or with the room's plan tool.
+
+### Fixed
+- **An answer on a card for an old version isn't lost.** A card can't be closed once it's up, so when a newer version of
+  the plan comes out while yours is open, the answer you give isn't sent: one line says so, gives back any note you
+  typed, and the newer version's card comes up next.
+- **sub-human's notices name it once.** Claude Code already puts the plugin's name before each line sub-human shows, so
+  lines such as "sub-human: and 2 more: /room news" no longer read "sub-human: sub-human: …".
+
 ## 1.0.6: smaller re-pins
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests, `npm run probe` and `claude plugin validate --strict`.

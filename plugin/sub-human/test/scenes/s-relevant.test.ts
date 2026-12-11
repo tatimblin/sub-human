@@ -74,7 +74,7 @@ test('past the cap, what bears on me most survives: an overlap and lines about m
   expect(room.logs.slice(0, 2)).toEqual([ // drawn as the context is kept: the overlap first, then what is about me
     `bob is editing ${EDITED}, which you edited recently.`, `bob's Claude: can you look at the header?`,
   ])
-  expect(room.logs.at(-1)).toMatch(/^sub-human: and \d+ more: \/room news$/)
+  expect(room.logs.at(-1)).toMatch(/^and \d+ more: \/room news$/)
   expect(room.logs.length).toBeLessThanOrEqual(6) // R41
   await $.session.end(END)
 })

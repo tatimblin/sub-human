@@ -208,5 +208,9 @@ export interface RoomState extends Omit<LogState, 'members'> { readonly members:
 export function isMember(s: { readonly members: readonly MemberRecord[] }, name: string): boolean {
   return s.members.some(m => m.name === name && !m.kicked);
 }
+/** The names of the room's members, removed ones left out. */
+export function memberNames(s: { readonly members: readonly MemberRecord[] }): string[] {
+  return s.members.filter(m => !m.kicked).map(m => m.name);
+}
 /** Whether the member is in the room now, on some machine (a removed member never is: fold gives them none). */
 export function isHere(m: Member): boolean { return m.machines.length > 0; }

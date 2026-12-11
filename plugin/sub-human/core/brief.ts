@@ -2,8 +2,9 @@
 // sections come in order of use (who is doing what, plans, tasks, then recent updates, newest first), so a cut drops
 // the oldest updates first. The text is content about the room; framing it as data is the caller's job.
 import type { Member, Plan, PlanVersion, RoomState, SentPlan, Task, Update } from './entries.js';
-import { oneLine } from './text.js';
+import { list, oneLine } from './text.js';
 import { isHere } from './entries.js';
+import { credit, creditLine } from './plans.js';
 
 export const BRIEF_MAX = 4000;
 const LINE_MAX = 240;
@@ -42,7 +43,7 @@ function memberLine(m: Member): string {
 
 function planLine(p: Plan): string {
   const v = p.versions.at(-1);
-  return v ? `${p.name} version ${v.version} by ${v.from}${p.scope === 'personal' ? ' (personal)' : ''}: ${standing(v)}` : p.name;
+  return v ? `${p.name} version ${v.version} by ${creditLine(credit(p, v.version))}${p.scope === 'personal' ? ' (personal)' : ''}: ${standing(v)}` : p.name;
 }
 
 function standing(v: PlanVersion): string {
@@ -74,10 +75,6 @@ function updateLine(u: Update): string {
     case 'post': return `${author}${u.to ? ` (to ${u.to})` : ''}: ${u.text}`;
     case 'activity': return `${author}: ${u.text}${u.ok === undefined ? '' : u.ok ? ' (passed)' : ' (failed)'}`;
   }
-}
-
-function list(xs: readonly string[], max = 8): string {
-  return xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
 }
 
 /** Whole lines up to the bound, then `… N more lines` if that fits too; never longer than `max`. */

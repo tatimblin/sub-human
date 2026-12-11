@@ -80,12 +80,12 @@ export function registerBand(on: On): void {
       const typed = `/room join ${it.line}`;
       const copy = async (press: UiPressArgument): Promise<void> => {
         const r = await $.ui.copy({ text: typed, surface: press.surface }).catch(() => ({ isCopied: false as const, reason: 'refused' }));
-        if (!r.isCopied) fail(`sub-human: nothing was copied (${r.reason}); select the line above the prompt instead.`);
+        if (!r.isCopied) fail(`nothing was copied (${r.reason}); select the line above the prompt instead.`);
       };
       const cancel = async (): Promise<void> => {
         const q = request({ op: 'uninvite', code: it.code, from: room.name, id: it.id }, home);
         const r = await $.http.fetch(q.url, q).then(x => readAnswer('uninvite', x), (x: unknown) => err(why(x)));
-        if (!r.ok) fail(`sub-human: the invite for ${it.name} was not cancelled: ${r.error}`);
+        if (!r.ok) fail(`the invite for ${it.name} was not cancelled: ${r.error}`);
         made = null;
         $.ui.invalidate('ui.render');
       };

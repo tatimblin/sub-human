@@ -59,7 +59,7 @@ export function registerCommand(on: On): void {
   on('session.start', { isInteractive: true }, async ($, e, next) => {
     const out = await next(e);
     await $.command.register({ name: 'room', description: 'Join the room open on this machine, or open one. /room help lists the rest.', argumentHint: '[NAME | who | tasks | leave | invite | help | doctor]', immediate: true })
-      .catch((x: unknown) => { $.ui.log(`sub-human: /room waits for a turn to end here (${why(x)})`, { to: 'debug' }); });
+      .catch((x: unknown) => { $.ui.log(`/room waits for a turn to end here (${why(x)})`, { to: 'debug' }); });
     return out;
   });
   on('command.run', { command: COMMAND }, async ($, e, next) => {

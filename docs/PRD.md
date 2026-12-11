@@ -175,6 +175,8 @@ There are two ways to use them, and either works alone:
 - **R20 (P0)** A shared plan can mark parts with an owner, e.g. a `@jess` line, or an owner on a step. Owned parts become tasks (R23) linked to the plan version, so the list and the plan never disagree.
 - **R21 (P0)** Asking for agreement names the people and one exact version. Each person answers in their own session, on a Claude Code-drawn card (`$.ui.ask`, the native question card; Q8):
   - The card shows a short summary of what changed since the last version they saw.
+  - The card, the pane and the catch-up say who is behind the version, from the room's record and never from the plan's own heading: who wrote it (everyone who shared a version up to it), who asked for the changes that led to it, who owns each part, and who was asked to agree. The card tells the reviewer their own part, or that none is theirs.
+  - When the person picks who should agree, the members the plan gives a part come first, each with their part under their name. An owner nobody asked is named to the author, and is told once the version is agreed that their part is an open task to claim.
   - The answers are **Agree**, **Ask for changes** (the note typed through Other), and **Read the full plan**.
   - **Read the full plan** opens a **scrollable module pane** (`$.ui.open`) with the whole text and the diff, because a card can't scroll. It opens from that choice, not unasked, since an unasked pane only places on terminals at least 144 columns wide.
 

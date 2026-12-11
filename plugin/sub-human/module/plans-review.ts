@@ -16,8 +16,8 @@ import { blobFile } from '../home.js';
 import { request } from './bridge.js';
 import type { Card } from './plans-cards.js';
 import { BACK, noteCard, readPick, reviewCard } from './plans-cards.js';
-import { nextPending, paneLines } from './plans-pending.js';
-import { acceptedNote, myAgreed, partsNote } from './plans-notes.js';
+import { nextPending, paneLines, superseded } from './plans-pending.js';
+import { acceptedNote, myAgreed, partsNote, supersededLine } from './plans-notes.js';
 import { session } from './session.js';
 
 /** The plan pane's id; one at a time. */
@@ -82,20 +82,24 @@ export function registerReview(on: On): void {
           const after = await read(p.hash);
           const before = p.before ? await read(p.before.hash) : null;
           if (after === null) { skip.set(p.key, 'later'); continue; } // not on this machine yet: the next idle moment
-          const card = reviewCard(p, before, after);
+          const card = reviewCard(p, before, after, room.name);
           let pick = readPick(await ask(card), card);
           if (pick.kind === 'note') {
             const c = noteCard(p);
             pick = readPick(await ask(c), c);
           }
           if (pick.kind === 'back') continue;
+          // a card can't be closed from here: one answered after a newer version came out isn't sent, and that one is next
+          const now = session.state;
+          const newer = now && (pick.kind === 'answer' || pick.kind === 'read') ? superseded(now, p) : null;
+          if (newer !== null) { $.ui.log(supersededLine(p, newer, pick.kind === 'answer' ? pick.note : undefined)); continue; }
           if (pick.kind === 'later' || pick.kind === 'note') { later(p.key); continue; }
           if (pick.kind === 'read') {
             pane = paneLines(p, before, after);
             const opened = await $.ui.open({ id: PLAN_PANE, title: `${p.name} v${p.version}`, focus: true, closeOnEscape: true })
               .catch((x: unknown) => ({ isPlaced: false as const, reason: why(x) }));
             if (opened.isPlaced) { reading = p.key; return; } // held while it is open; its button asks again
-            if (!paneSaid) $.ui.log(`sub-human: the full plan isn't shown here (${opened.reason}); ask Claude to read plan ${p.name} to you.`);
+            if (!paneSaid) $.ui.log(`the full plan isn't shown here (${opened.reason}); ask Claude to read plan ${p.name} to you.`);
             paneSaid = true; // one line a session
             later(p.key);
             continue;
@@ -107,12 +111,12 @@ export function registerReview(on: On): void {
           const q = request({ op: 'plan', code: room.code, from: room.name, ...act }, room.home);
           const r = await $.http.fetch(q.url, q).then(x => readAnswer('plan', x), (x: unknown) => err(why(x)));
           if (!r.ok) {
-            $.ui.log(`sub-human couldn't record your answer on ${p.name} v${p.version}: ${r.error}`);
+            $.ui.log(`couldn't record your answer on ${p.name} v${p.version}: ${r.error}`);
             skip.set(p.key, 'later');
             return;
           }
           skip.set(p.key, 'done');
-          $.ui.log(`sub-human: answered ${p.name} v${p.version}`, { to: 'debug' });
+          $.ui.log(`answered ${p.name} v${p.version}`, { to: 'debug' });
           if (act.act === 'accept' && act.answer === 'accept') notes.push(acceptedNote(p, room.code, after));
         }
       } finally {

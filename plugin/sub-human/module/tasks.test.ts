@@ -173,7 +173,7 @@ test('completing a tagged task someone else owns writes nothing and says so in o
   await $.tool.call(DONE.input)
   await $.tool.call(DONE.input)
   expect(room.store.room.lines).toHaveLength(before)
-  expect(room.logs).toEqual([`sub-human couldn't update task #${n} in ${room.code}: Task #${n} was not marked done: bob has it.`])
+  expect(room.logs).toEqual([`couldn't update task #${n} in ${room.code}: Task #${n} was not marked done: bob has it.`])
   await $.session.end(END)
 })
 
@@ -200,9 +200,9 @@ test('SUB_HUMAN_CC_OFF turns off the task bridge, Claude\'s messages and wakes, 
   expect(native).toEqual([`bob.${room.code}`, `bob.${room.code}`])
   expect(room.submitted).toEqual([])
   expect(room.logs.filter(l => l.includes('SUB_HUMAN_CC_OFF'))).toEqual([
-    `sub-human isn't updating ${room.code}'s tasks from your task list here (SUB_HUMAN_CC_OFF); /room tasks shows them.`,
-    'sub-human isn\'t carrying Claude\'s messages to colleagues here (SUB_HUMAN_CC_OFF); Claude Code sends them itself.',
-    'sub-human won\'t wake Claude for the room here (SUB_HUMAN_CC_OFF); the lines above are for you to pass on.',
+    `not updating ${room.code}'s tasks from your task list here (SUB_HUMAN_CC_OFF); /room tasks shows them.`,
+    'not carrying Claude\'s messages to colleagues here (SUB_HUMAN_CC_OFF); Claude Code sends them itself.',
+    'not waking Claude for the room here (SUB_HUMAN_CC_OFF); the lines above are for you to pass on.',
   ])
   await $.session.end(END)
 })

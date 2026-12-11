@@ -99,7 +99,7 @@ export function joined(s: Session, p: Pointer | null, l: LinkStatus | null): str
   if (code === null || (!p && l?.phase !== 'stopped')) return null;
   s.joining = null;
   // let in under another name, theirs being in the room from another machine: the link's status says so
-  if (p) return p.code !== code ? null : l?.phase !== 'stopped' && l?.why ? `sub-human: ${l.why}.` : `You're in ${p.code} as ${p.name}.`;
+  if (p) return p.code !== code ? null : l?.phase !== 'stopped' && l?.why ? `${l.why}.` : `You're in ${p.code} as ${p.name}.`;
   return `You did not join ${code}: ${l?.why ?? 'the host did not let you in'}.`;
 }
 

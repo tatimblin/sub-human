@@ -12,6 +12,7 @@ import { brief } from '../core/brief.js';
 import type { Input } from '../core/deliver.js';
 import type { AppendDraft, RoomState } from '../core/entries.js';
 import { LIMITS, isMember } from '../core/entries.js';
+import { credit, creditLine } from '../core/plans.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
 import { secretIn } from '../core/secrets.js';
@@ -120,7 +121,7 @@ export function readCall(input: unknown, room: InRoom, state: RoomState | null, 
       const plan = state.plans.find(p => p.name === name);
       const at = version === undefined ? plan?.versions.at(-1) : plan?.versions.find(x => x.version === version);
       if (!plan || !at) return err(`Room ${room.code} has no plan ${oneLine(name, 64)}${version === undefined ? '' : ` version ${version}`}.`);
-      const what = `plan ${markLabel(plan.name, 64)} version ${at.version} by ${markLabel(at.from, 64)}`;
+      const what = `plan ${markLabel(plan.name, 64)} version ${at.version} by ${markLabel(creditLine(credit(plan, at.version)), 200)}`;
       // the answers' notes on this version, word for word (R22)
       const notes = at.answers.flatMap(a => (a.note === undefined ? []
         : [datamark(room.code, `${a.name} ${a.answer === 'agree' ? 'agreed' : 'asked for changes'}, with a note`, a.note, { block: true, max: LIMITS.text })]));

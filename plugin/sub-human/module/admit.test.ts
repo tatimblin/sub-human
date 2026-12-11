@@ -69,7 +69,7 @@ test('a line dialled twice is one line; one that let someone in offers their rem
   await $.session.start(START)
   await $.command.run(INVITE)
   await w.clock.advance(3000)
-  expect(w.logged).toEqual([INVITED, 'sub-human: someone else also used the invite for bob; nobody got in with it'])
+  expect(w.logged).toEqual([INVITED, 'someone else also used the invite for bob; nobody got in with it'])
   expect(w.sent.filter(s => s.op === 'admit').map(s => [s.id, s.answer])).toEqual([['a2', 'kick']])
 })
 
@@ -80,7 +80,7 @@ test('an answer the module can\'t read is one line, not repeated on the next pol
   await w.clock.advance(3000)
   await w.clock.advance(3000)
   expect(w.logged.length).toBe(2)
-  expect(w.logged[1]).toMatch(/^sub-human: no joiner can be let in: /)
+  expect(w.logged[1]).toMatch(/^no joiner can be let in: /)
 })
 
 test('a session in no room that has not invited asks nothing', async ($, on) => {

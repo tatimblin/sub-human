@@ -104,7 +104,7 @@
     },
     "log: (text: string, options?: UiLogOptions) => void;"
    ],
-   "note": "The room's line (R15b) at the end of the dim hint under the prompt (PromptHint's tail), not $.ui.status, which Claude Code draws as '⚠ sub-human: …' (docs/internals/v2-status-line.md); no line where no terminal draws the hint. $.ui.log for one-line notices and debug lines."
+   "note": "The room's line (R15b) at the end of the dim hint under the prompt (PromptHint's tail), not $.ui.status, which Claude Code draws as '⚠ sub-human: …' (docs/internals/v2-status-line.md); no line where no terminal draws the hint. $.ui.log for one-line notices and debug lines, drawn after the plugin's name (on 2.1.330 and 2.1.341 alike), so a line never starts with 'sub-human' itself; a dropped prompt's reason and a command hook's answer get no name and keep theirs."
   },
   {
    "id": "ask-card",

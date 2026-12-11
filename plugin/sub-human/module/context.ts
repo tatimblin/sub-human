@@ -19,7 +19,7 @@ export function registerContext(on: On): void {
     if (!room) return next(e);
     const blocks = [...(session.told ? [] : [mechanics(room.name, room.code)]), ...(session.queue.length ? [context(session.queue, room.code)] : [])];
     if (!blocks.length) return next(e);
-    if (session.queue.length) $.ui.log(`sub-human: ${session.queue.length} room update(s) went to Claude`, { to: 'debug' });
+    if (session.queue.length) $.ui.log(`${session.queue.length} room update(s) went to Claude`, { to: 'debug' });
     session.told = true;
     session.queue = [];
     return next({ ...e, context: [...(e.context ?? []), ...blocks] });

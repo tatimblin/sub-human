@@ -35,7 +35,7 @@ export const POLL_MS = 1000;
 /** `$.fs.read` answers at most 4 MiB. */
 const READ_MAX = 4 * 1024 * 1024;
 /** The debug line each finished poll leaves: what a test waits on. */
-export const POLLED = 'sub-human: polled';
+export const POLLED = 'polled';
 
 export function registerFollow(on: On): void {
   let timer: { cancel(): void } | null = null;
@@ -74,11 +74,11 @@ export function registerFollow(on: On): void {
       const out: LogLine[] = [];
       while (c.head.seq < to) {
         const text = await $.fs.read(logFile(room.dir), { offset: c.offset, length: READ_MAX }).catch(() => null);
-        if (text === null) return err(`sub-human can't read room ${room.code}'s log; its updates wait until it can.`);
+        if (text === null) return err(`can't read room ${room.code}'s log; its updates wait until it can.`);
         const r = await linesAfter(text, c.head);
         if (!r.ok) {
           stopped = true; // a fork: this session follows the room no more
-          return err(`sub-human stopped following room ${room.code}: its log no longer matches what this session read (${r.error.replace(/^fork: /, '')}).`);
+          return err(`stopped following room ${room.code}: its log no longer matches what this session read (${r.error.replace(/^fork: /, '')}).`);
         }
         if (r.value.bytes === 0) break; // the tail is ahead of a line still being written
         out.push(...r.value.lines);
@@ -189,7 +189,7 @@ export function registerFollow(on: On): void {
         const r = await $.http.fetch(q.url, q).then(x => readAnswer('ping', x), (x: unknown) => err(why(x)));
         if (r.ok) pinged = { id, at: now };
         for (const n of r.ok ? r.value?.notes ?? [] : []) $.ui.log(n, { to: 'debug' }); // the daemon's (a room swept)
-        if (!r.ok && p) say(`sub-human didn't answer, so ${p.code} may show you away: ${r.error}. /room doctor says why.`, 'ping');
+        if (!r.ok && p) say(`not answering here, so ${p.code} may show you away: ${r.error}. /room doctor says why.`, 'ping');
       }
       const code = p?.code ?? session.joining;
       const q = code === null ? null : request({ op: 'link', code }, home);
@@ -205,7 +205,7 @@ export function registerFollow(on: On): void {
         registered = true;
         const failed = await Promise.all(TOOLS.map(t => $.tool.register(t).then(() => null, (x: unknown) => why(x))));
         const no = failed.find(f => f !== null);
-        if (no) say(`sub-human's tools aren't available in this session: ${no}`); // C3: one line, no fallback
+        if (no) say(`its tools aren't available in this session: ${no}`); // C3: one line, no fallback
       }
     };
     // the mechanics as a note Claude reads with its next request, a typed prompt's or a wake's, and the person never
@@ -217,7 +217,7 @@ export function registerFollow(on: On): void {
       if (r.deny === undefined) return;
       session.told = false;
       unnoted = true;
-      $.ui.log(`sub-human: the room's mechanics wait for the next prompt: ${r.deny}`, { to: 'debug' });
+      $.ui.log(`the room's mechanics wait for the next prompt: ${r.deny}`, { to: 'debug' });
     };
     const poll = async (): Promise<void> => {
       if (busy) return;
@@ -227,7 +227,7 @@ export function registerFollow(on: On): void {
         if (session.room && !session.told && !unnoted) await note(session.room);
         if (session.room && !stopped) { await step(session.room); await inbox(session.room); }
       } catch (x) {
-        say(`sub-human can't follow the room: ${why(x)}`);
+        say(`can't follow the room: ${why(x)}`);
       } finally {
         busy = false;
         $.ui.log(POLLED, { to: 'debug' });

@@ -5,7 +5,7 @@ import { NO_DOCS } from './entries.js';
 import { fold } from './fold.js';
 import type { Result } from './result.js';
 import { decodeEntry } from './schema.js';
-import { accept, answer, applyPlan, ask, decide, edit, latestVersion, parts, send } from './plans.js';
+import { accept, answer, applyPlan, ask, credit, creditLine, decide, edit, latestVersion, parts, send, unasked } from './plans.js';
 
 /**
  * A room whose rules' entries are stamped, decoded and folded, so every test also checks that each entry a rule writes
@@ -262,4 +262,38 @@ test('applyPlan, the host\'s one way to apply a plan act: a stranger is refused,
   const agreed = applyPlan(r.state(), { act: 'answer', code: 'c1', from: 'bob', name: 'p', version: 1, answer: 'agree' }, '', none);
   assert.ok(agreed.ok && 'drafts' in agreed.value);
   assert.deepEqual(agreed.value.drafts.map(d => d.kind), ['plan_answer', 'decision']);
+});
+
+test('credit: a version is by everyone who stored a version up to it and everyone whose changes led to it, from the record alone (R21, #37)', () => {
+  const r = room(['ada', 'eli', 'dev', 'ivy', 'fay', 'cal', 'gus']);
+  const round = (base: number, from: string, text: string, changes: readonly string[], agree: readonly string[] = []) => {
+    r.append(r.put(from, 'larder', base, text));
+    r.append(ask(r.state(), { name: 'larder', version: base + 1, people: [...changes, ...agree], from, by: 'person' }));
+    for (const who of changes) r.append(answer(r.state(), { name: 'larder', version: base + 1, from: who, answer: 'changes', note: `${who}'s note` }, r.texts));
+    for (const who of agree) r.append(answer(r.state(), { name: 'larder', version: base + 1, from: who, answer: 'agree' }, r.texts));
+  };
+  // the live run's story: ada stores every version, the content comes from the others' changes; v3 its heading mislabels
+  round(0, 'ada', '# larder (v1)', ['eli']);
+  round(1, 'ada', '# larder (v2)', ['eli', 'dev']);
+  round(2, 'ada', '# larder (v2), with paging', ['ivy', 'eli'], ['cal']); // a repeat asker is named once, in first-asked order
+  round(3, 'dev', '# larder (v3)', ['fay']); // dev stores v4 himself: a writer now, not an asker
+  r.append(r.put('ada', 'larder', 4, '# larder (v4)'));
+  r.append(ask(r.state(), { name: 'larder', version: 5, people: ['cal', 'gus'], from: 'ada', by: 'person' }));
+  const plan = r.state().plans[0] ?? assert.fail('a plan');
+  assert.deepEqual(credit(plan, 1), { wrote: ['ada'], changes: [], asked: ['eli'] });
+  assert.deepEqual(credit(plan, 3), { wrote: ['ada'], changes: ['eli', 'dev'], asked: ['ivy', 'eli', 'cal'] }); // v3's own asks don't count for it
+  assert.deepEqual(credit(plan, 5), { wrote: ['ada', 'dev'], changes: ['eli', 'ivy', 'fay'], asked: ['cal', 'gus'] });
+  assert.equal(creditLine(credit(plan, 1)), 'ada');
+  assert.equal(creditLine(credit(plan, 5)), 'ada, dev, with changes asked by eli, ivy, fay');
+  assert.equal(creditLine(credit(plan, 5), 2), 'ada, dev, with changes asked by eli, ivy and 1 more');
+  // a member kicked since is still named: credit is history
+  r.append([{ kind: 'kick', from: 'ada', by: 'system', name: 'eli' }]);
+  assert.deepEqual(credit(r.state().plans[0] ?? assert.fail('a plan'), 5).changes, ['eli', 'ivy', 'fay']);
+});
+
+test('unasked: the owners of parts nobody asked to agree, never the version\'s own writer (R20, #37)', () => {
+  const owned = parts('# Plan\n- @ann the store\n- @bob the handler\n- @cy docs\n- @bob tests', ['ann', 'bob', 'cy']);
+  assert.deepEqual(unasked(owned, ['cy'], 'ann'), ['bob']);
+  assert.deepEqual(unasked(owned, [], 'dee'), ['ann', 'bob', 'cy']);
+  assert.deepEqual(unasked(owned, ['bob', 'cy'], 'ann'), []);
 });
