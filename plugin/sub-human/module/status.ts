@@ -7,7 +7,8 @@ import type { On } from 'claude-code';
 import type { Input } from '../core/deliver.js';
 import type { Member, RoomState } from '../core/entries.js';
 import { oneLine, why } from '../core/text.js';
-import { COMMAND, session, unread } from './session.js';
+import { COMMAND, looked, session, unread } from './session.js';
+import { request } from './bridge.js';
 import { isHere } from '../core/entries.js';
 import { pending } from './plans-pending.js';
 
@@ -84,6 +85,7 @@ export function needsMe(room: RoomState, me: string, held: number): string[] {
 export function newsLines(unseen: readonly Input[], room: RoomState, code: string): string[] {
   const by = new Map<string, string[]>();
   const add = (who: string, line: string): void => { by.set(who, [...(by.get(who) ?? []), oneLine(line, LINE_MAX)]); };
+  const runs = new Map<string, { n: number; failed: number }>(); // counted, one line each: never a screen of them
   for (const u of unseen) {
     if (u.kind === 'edits') { add(u.from, `edited ${u.files.join(', ')}`); continue; }
     if (u.kind === 'message') { add(u.from, `their Claude, held for you: ${u.text}`); continue; }
@@ -93,7 +95,12 @@ export function newsLines(unseen: readonly Input[], room: RoomState, code: strin
       case 'joined': add(e.from, 'joined'); break;
       case 'left': if (!room.members.some(m => m.name === e.from && m.presence && m.presence.state !== 'away')) add(e.from, 'left'); break;
       case 'finding': case 'post': add(e.from, `${claude}${e.kind === 'post' && e.to ? `(to ${e.to}) ` : ''}${e.text}`); break;
-      case 'activity': add(e.from, `${e.text}${e.ok === undefined ? '' : e.ok ? ' (passed)' : ' (failed)'}`); break;
+      case 'activity': {
+        const r = runs.get(e.from) ?? { n: 0, failed: 0 };
+        if (e.event === 'test' || e.event === 'build') runs.set(e.from, { n: r.n + 1, failed: r.failed + (e.ok === false ? 1 : 0) });
+        else add(e.from, `${e.text}${e.ok === undefined ? '' : e.ok ? ' (passed)' : ' (failed)'}`);
+        break;
+      }
       case 'plan': add(e.from, `stored plan ${e.name} version ${e.version}`); break;
       case 'decision': add(e.from, `plan ${e.name} version ${e.version} was decided`); break;
       case 'plan_sent': add(e.from, `sent plan ${e.name} version ${e.version} to ${e.to ?? 'the room'}`); break;
@@ -101,6 +108,7 @@ export function newsLines(unseen: readonly Input[], room: RoomState, code: strin
       case 'plan_ask': case 'plan_answer': case 'plan_accept': case 'invite': case 'admit': case 'kick': break; // a card, a wake or the host's
     }
   }
+  for (const [who, r] of runs) add(who, `${r.n} test run${r.n === 1 ? '' : 's'}, ${r.failed ? `${r.failed} failed` : 'all passed'}`);
   if (!by.size) return [`Nothing new in ${code} since you last looked.`];
   return [`News in ${code} since you last looked:`, ...[...by].flatMap(([who, lines]) => ['', oneLine(who, 64), ...lines.map(l => `  ${l}`)])];
 }
@@ -115,6 +123,8 @@ export function registerStatus(on: On): void {
       .catch((x: unknown) => ({ isPlaced: false as const, reason: why(x) }));
     if (!opened.isPlaced) { $.ui.log(`news isn't shown here (${opened.reason}); /room who says what each member is doing.`); return {}; }
     session.read.news = session.fed;
+    const mark = looked(session, await $.clock.now());
+    if (mark) { const q = request(mark, room.home); await $.http.fetch(q.url, q).catch(() => null); }
     session.held = 0;
     session.shown = statusLine(session.state, room, 0, unreached(session));
     $.ui.invalidate('ui.render');

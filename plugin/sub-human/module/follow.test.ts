@@ -3,6 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import { docFile, fileKey, roomDir } from '../home.js'
 import { EDIT, EDITED, END, HOME, SESSION, START, expandReply, seedRoom, slash } from '../test/support/seed-room.js'
 import { PING_MS } from '../core/api.js'
+import { DOC_KINDS } from '../core/entries.js'
 import { POLL_MS } from './follow.js'
 
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
@@ -52,7 +53,7 @@ test('new lines alone list no documents: only a new documents stamp does', async
   expect(lists()).toBe(before)
   await room.as('bob').presence('idle')
   await room.poll(clock)
-  expect(lists()).toBe(before + 3)
+  expect(lists()).toBe(before + DOC_KINDS.length) // one listing per document kind
   await $.session.end(END)
 })
 

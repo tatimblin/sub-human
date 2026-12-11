@@ -62,6 +62,21 @@ test('the catch-up: who is doing what, plans, open tasks, then updates newest fi
   ].join('\n'));
 });
 
+test('members away are listed with when they were last here and what they were on; one who left is not (R16b)', () => {
+  const away: RoomState = {
+    ...room,
+    members: [
+      ...room.members,
+      { name: 'dee', machine: 'm3', machines: [], since: 4, kicked: false, presence: { name: 'dee', state: 'away', at: Date.UTC(2026, 11, 8, 14, 5) }, focus: { name: 'dee', text: 'PDF rendering', at: 3 } },
+    ],
+  };
+  const lines = brief(away, { code: 'vole-8126' }).split('\n');
+  const at = lines.indexOf('Members away:');
+  assert.ok(at > lines.indexOf('Members here:') && at < lines.indexOf('Plans:'));
+  assert.deepEqual(lines.slice(at, at + 2), ['Members away:', '- dee (away since 2026-12-08 14:05 UTC): PDF rendering']);
+  assert.ok(!lines.some(l => l.startsWith('- cy')), 'cy left: not away, gone');
+});
+
 test('an empty room says so in plain words', () => {
   assert.equal(brief(asRoom(EMPTY), { code: 'vole-8126' }),
     'Room vole-8126, at update 0.\nMembers here: nobody.\nPlans: none.\nOpen tasks: none.\nRecent updates, newest first: none.');

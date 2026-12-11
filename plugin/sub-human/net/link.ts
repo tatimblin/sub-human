@@ -338,7 +338,8 @@ class Link {
       case 'put_doc': {
         const [kind, who] = m.key.split('/');
         const k = DOC_KINDS.find(d => d === kind);
-        const doc = k && who !== undefined && who !== this.file.name ? decodeDoc(k, m.doc) : null;
+        // my own documents are mine to send, except my read place, which another machine of mine may have moved on
+        const doc = k && who !== undefined && (who !== this.file.name || k === 'read') ? decodeDoc(k, m.doc) : null;
         if (k && doc?.ok) await this.mirror.hostDoc(k, who ?? '', doc.value);
         return;
       }

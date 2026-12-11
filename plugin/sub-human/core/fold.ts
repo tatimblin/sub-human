@@ -120,7 +120,9 @@ function join(s: LogState, e: Joined): LogState {
   return { ...s, members: editMember(s.members, e.from, () => ({ ...rest, ...where, since: e.at, machine: e.machine })) };
 }
 
+/** Test and build runs aren't kept: a busy day's runs would push the findings out (R16); the digest counts them. */
 function remember(s: LogState, e: Update): LogState {
+  if (e.kind === 'activity' && (e.event === 'test' || e.event === 'build')) return s;
   return { ...s, recent: [...s.recent, e].slice(-BRIEF_RECENT) };
 }
 

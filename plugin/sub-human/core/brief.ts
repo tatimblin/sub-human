@@ -1,6 +1,6 @@
 // brief: RoomState → the catch-up text (R16), for `read brief`. Deterministic and bounded: each line is clipped, and
-// sections come in order of use (who is doing what, plans, tasks, then recent updates, newest first), so a cut drops
-// the oldest updates first. The text is content about the room; framing it as data is the caller's job.
+// sections come in order of use (who is doing what, here or away, plans, tasks, then recent updates, newest first), so
+// a cut drops the oldest updates first. The text is content about the room; framing it as data is the caller's job.
 import type { Member, Plan, PlanVersion, RoomState, SentPlan, Task, Update } from './entries.js';
 import { list, oneLine } from './text.js';
 import { isHere } from './entries.js';
@@ -13,6 +13,7 @@ export interface BriefOptions { readonly code: string; readonly maxChars?: numbe
 
 export function brief(state: RoomState, { code, maxChars = BRIEF_MAX }: BriefOptions): string {
   const here = state.members.filter(isHere);
+  const away = state.members.filter(m => !isHere(m) && !m.kicked && m.machine !== undefined);
   const plans = state.plans.map(planLine);
   const sent = state.sent.map(sentLine);
   const tasks = state.tasks.filter(t => t.status !== 'done').map(taskLine);
@@ -20,6 +21,7 @@ export function brief(state: RoomState, { code, maxChars = BRIEF_MAX }: BriefOpt
   const lines = [
     `Room ${code}, at update ${state.seq}.`,
     ...section('Members here', here.map(memberLine), 'nobody'),
+    ...(away.length ? section('Members away', away.map(memberLine), '') : []),
     ...section('Plans', [...plans, ...sent], 'none'),
     ...section('Open tasks', tasks, 'none'),
     ...section('Recent updates, newest first', recent, 'none'),
@@ -32,7 +34,9 @@ function section(title: string, lines: readonly string[], empty: string): string
 }
 
 function memberLine(m: Member): string {
-  const state = m.presence ? ` (${m.presence.state}${m.presence.waiting ? ', waiting on a permission prompt' : ''})` : '';
+  const p = m.presence;
+  const state = !p ? '' : !isHere(m) ? ` (away since ${new Date(p.at).toISOString().slice(0, 16).replace('T', ' ')} UTC)`
+    : ` (${p.state}${p.waiting ? ', waiting on a permission prompt' : ''})`;
   const repo = m.focus?.repo ?? m.repo;
   const branch = m.focus?.branch ?? m.branch;
   const where = repo ? ` in ${repo}${branch ? ` on ${branch}` : ''}` : '';
@@ -78,7 +82,7 @@ function updateLine(u: Update): string {
 }
 
 /** Whole lines up to the bound, then `… N more lines` if that fits too; never longer than `max`. */
-function fit(lines: readonly string[], max: number): string {
+export function fit(lines: readonly string[], max: number): string {
   const all = lines.join('\n');
   if (all.length <= max) return all;
   // keep[n]: the length of the first n lines with a newline after each, so each try costs one sum, not a join

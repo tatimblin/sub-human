@@ -364,7 +364,8 @@ export function terms(text: string): readonly string[] {
 }
 
 /** Whether a name a person or Claude addressed (`to`, `@name`, a leading `name,`) is mine. */
-function names(text: string, to: string | undefined, me: string): boolean {
+/** Whether a line names me: addressed to me, starting `me,` or `me:`, or with `@me` in it. */
+export function names(text: string, to: string | undefined, me: string): boolean {
   if (to === me) return true;
   const n = me.toLowerCase();
   const t = text.toLowerCase();

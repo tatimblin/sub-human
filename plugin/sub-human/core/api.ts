@@ -9,7 +9,7 @@
 //   plan     {code, from, act, …}      → {seq, hash, latest} | {refused, latest}  edit (CAS on base), ask, answer,
 //                                                     send, accept, by core/plans.ts; a refused edit names the latest
 //   task     {code, from, act, …}      → {seq, hash, n}  add, claim, release, done, by core/tasks.ts
-//   put_doc  {code, kind, name, doc}   → null         a member's presence, activity or focus document
+//   put_doc  {code, kind, name, doc}   → null         a member's presence, activity, focus or read document
 //   put_blob {code, text}              → {hash}       plan text, stored by its hash
 //   join     {id, cwd, name, code?, repo?, branch?, leave} → {code, title, opened, others} | {rooms}  a bare
 //                                                     /room, on one chain: the room asked for, else the room this
@@ -62,14 +62,14 @@
 // home refuses outright (a handler's fatal error while the home's write probe fails too: net/daemon.ts) is one line,
 // and the daemon exits.
 import * as v from '../vendor/valibot.mjs';
-import type { Acceptance, ActivityDoc, Answer, AppendDraft, By, DocKind, FocusDoc, LogState, PlanScope, PresenceDoc } from './entries.js';
+import type { Acceptance, Answer, AppendDraft, By, DocKind, DocKinds, LogState, PlanScope } from './entries.js';
 import { DOC_KINDS, LIMITS } from './entries.js';
 import type { Result } from './result.js';
 import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
 /** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 7;
+export const API_VERSION = 8;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
@@ -176,7 +176,7 @@ export type Request =
   | { readonly op: 'append'; readonly code: string; readonly draft: AppendDraft }
   | ({ readonly op: 'plan' } & Writer & PlanAct)
   | ({ readonly op: 'task' } & Writer & TaskAct)
-  | { readonly op: 'put_doc'; readonly code: string; readonly kind: DocKind; readonly name: string; readonly doc: PresenceDoc | ActivityDoc | FocusDoc }
+  | { readonly op: 'put_doc'; readonly code: string; readonly kind: DocKind; readonly name: string; readonly doc: DocKinds[DocKind] }
   | { readonly op: 'put_blob'; readonly code: string; readonly text: string }
   | {
     readonly op: 'join'; readonly id: string; readonly cwd: string; readonly name: string; readonly leave: string;

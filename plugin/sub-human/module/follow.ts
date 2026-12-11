@@ -24,7 +24,7 @@ import { err, ok } from '../core/result.js';
 import { blobFile, docDir, fileKey, homeDir, logFile, roomDir, tailFile } from '../home.js';
 import { parseTail } from '../store/store.js';
 import type { Absorbed } from './follow-lines.js';
-import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, unreadPlans } from './follow-lines.js';
+import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, returned, unreadPlans } from './follow-lines.js';
 import { request } from './bridge.js';
 import type { InRoom } from './session.js';
 import { feed, forget, fresh, joined, off, once, session } from './session.js';
@@ -101,7 +101,7 @@ export function registerFollow(on: On): void {
       const docs = c.state === null || docsStamp(text) !== c.stamp;
       c.stamp = docsStamp(text);
       const activity = docs ? await readDocs(room, 'activity') : [];
-      if (docs) { await readDocs(room, 'presence'); await readDocs(room, 'focus'); }
+      if (docs) { await readDocs(room, 'presence'); await readDocs(room, 'focus'); await readDocs(room, 'read'); }
       session.mine = activity.find(d => d.doc.name === room.name)?.doc ?? session.mine;
       const first = c.state === null;
       const folded = { ...(c.state ?? { wakes: [], draws: [], bursts: {} }), room: fold(c.state && takeSnapshot(c.state.room), lines.value, docsOf(c.held)) };
@@ -109,6 +109,10 @@ export function registerFollow(on: On): void {
       if (first) { // the waits this session's asks left open, after a restart or resume (R21a)
         const tag = await askerTag(await $.session.id());
         session.waiting = waitsFrom(folded.room, lines.value.map(l => l.entry), room.name, tag);
+        const mark = [...c.held.read.values()].find(x => x.doc.name === room.name)?.doc;
+        session.mark = mark?.seq ?? 0;
+        const back = returned(folded.room, lines.value, mark, room, await $.clock.now()); // what I missed while away (R16b)
+        if (back) { session.back = back.text; feed(session, back.feed); $.ui.log(back.line); }
       } else {
         for (const h of unreadPlans(folded.room, room.name, c.terms)) c.terms.set(h, terms((await $.fs.read(blobFile(room.dir, h)).catch(() => null)) ?? ''));
         const now = await $.clock.now();

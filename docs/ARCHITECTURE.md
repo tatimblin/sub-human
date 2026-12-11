@@ -131,6 +131,7 @@ plugin/sub-human/
     clock.ts         the one injected clock; chains.ts calls run one at a time per key
     activity.ts      tool result → activity document or event; secrets.ts (+ data/secret-patterns.ts) the filter
     brief.ts         RoomState → catch-up text (R16), size-bounded
+    digest.ts        RoomState + the entries after a read place → what a member missed while away (R16b), ranked
     mechanics.ts     the injected mechanics text (R42)
     text.ts          one clean line, why() and the datamark; hash.ts SHA-256 through crypto.subtle
     link-engine.ts   reconnect state machine (clock injected)
@@ -206,6 +207,7 @@ plugin/sub-human/
 - `presence/NAME@MACHINE.json`: working, idle or away on one machine, plus a best-effort permission wait. A member is here on each machine whose presence isn't away, and their machines are those; "here" and "away" never come from the log. A room is open while any member is here;
 - `activity/NAME.json`: files edited since joining, coalesced;
 - `focus/NAME.json`: one-line focus, repo, branch.
+- `read/NAME.json`: the member's read place (R16b), the seq as of their last typed prompt or news. The one document that isn't latest-wins: a store keeps the higher seq, so a reconnect's older copy loses, and it is the one document of a member's own that the host sends back down, to their other machines.
 
 **Plan text** lives in `plans/<hash>.md`, content-addressed.
 

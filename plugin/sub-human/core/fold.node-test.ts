@@ -46,11 +46,11 @@ test('documents join their member, latest wins, and never make one; a member is 
       { name: 'ann', state: 'idle', machine: 'm1', at: 1 }, { name: 'ann', state: 'away', machine: 'm2', at: 2 }, { name: 'ann', state: 'working', machine: 'm2', at: 3 },
       { name: 'bob', state: 'away', machine: 'm1', at: 2 }, { name: 'zed', state: 'idle', at: 1 },
     ],
-    activity: [{ name: 'ann', files: ['a.ts'], at: 2 }], focus: [{ name: 'ann', text: 'paging', at: 2 }],
+    activity: [{ name: 'ann', files: ['a.ts'], at: 2 }], focus: [{ name: 'ann', text: 'paging', at: 2 }], read: [],
   });
   assert.deepEqual(s.members.map(m => [m.name, m.machine, m.machines, m.presence?.state]), [['ann', 'm1', ['m1', 'm2'], 'working'], ['bob', 'm1', [], 'away']]);
   assert.deepEqual([s.members[0]?.activity?.files, s.members[0]?.focus?.text], [['a.ts'], 'paging']);
-  const one = state([{ kind: 'joined', from: 'ann' }], { presence: [{ name: 'ann', state: 'away', machine: 'm2', at: 5 }, { name: 'ann', state: 'idle', machine: 'm1', at: 1 }], activity: [], focus: [] });
+  const one = state([{ kind: 'joined', from: 'ann' }], { presence: [{ name: 'ann', state: 'away', machine: 'm2', at: 5 }, { name: 'ann', state: 'idle', machine: 'm1', at: 1 }], activity: [], focus: [], read: [] });
   assert.deepEqual(one.members.map(m => [m.machines, m.presence?.state]), [[['m1'], 'idle']], 'a later away elsewhere leaves the member here');
 });
 
@@ -148,6 +148,15 @@ test('tasks: each entry is the whole task, latest wins', () => {
   assert.deepEqual(s.tasks, [task(1, { status: 'done', owner: 'bob', note: 'shipped' }), task(2, { blockedBy: [1] })]);
 });
 
+test('test and build runs are not kept as recent updates: a busy day of them never pushes a finding out (R16)', () => {
+  const s = state([
+    { kind: 'finding', from: 'ann', by: 'claude', text: 'cents, never floats' },
+    ...Array.from({ length: BRIEF_RECENT * 2 }, (_, i): Body => ({ kind: 'activity', from: 'bob', event: i % 2 ? 'build' : 'test', text: 'npm test', ok: true })),
+    { kind: 'activity', from: 'bob', event: 'commit', text: 'add invoices' },
+  ]);
+  assert.deepEqual(s.recent.map(u => u.text), ['cents, never floats', 'add invoices']);
+});
+
 test('recent updates keep the last BRIEF_RECENT; admission records change nothing', () => {
   const s = state([
     ...Array.from({ length: BRIEF_RECENT + 5 }, (_, i): Body => ({ kind: 'finding', from: 'ann', by: 'claude', text: `f${i}` })),
@@ -225,7 +234,7 @@ function randomLog(r: () => number, n: number): Body[] {
 }
 
 test('a snapshot plus the rest of the log folds to the same state as the whole log (R28)', () => {
-  const docs: Docs = { presence: [{ name: 'ann', state: 'working', at: 1 }], activity: [], focus: [{ name: 'bob', text: 'ui', at: 1 }] };
+  const docs: Docs = { presence: [{ name: 'ann', state: 'working', at: 1 }], activity: [], focus: [{ name: 'bob', text: 'ui', at: 1 }], read: [] };
   for (let seed = 1; seed <= 40; seed++) {
     const r = rng(seed);
     const lines = log(randomLog(r, 20 + Math.floor(r() * 120)));

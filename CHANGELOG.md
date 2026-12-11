@@ -2,6 +2,25 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.9: back after time away
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **Coming back after time away, you're told what happened, and so is your Claude.** One line says how many updates
+  came in since you were last here, and how long ago that was. Your Claude gets them once, with your next prompt,
+  ranked by what bears on you: a plan waiting on your answer or a line naming you first, then plans and decisions,
+  findings and posts, tasks as they stand now; commits and test runs are only counted. "Last here" is where you last
+  typed a prompt or opened `/room news`, in any session on any of your machines, so a wake or a session left open
+  overnight doesn't count as you looking.
+- **`/room news` opens where you left off,** not where this session started.
+
+### Changed
+- **The catch-up lists members who are away,** with when they were last here and what they were on, and its recent
+  updates no longer fill up with test runs.
+- **`/room news` counts test and build runs** per person instead of listing each one.
+- sub-human on each machine restarts once after the update, so the link change in 1.0.8 takes effect.
+
 ## 1.0.8: a message to someone away is never told as sent
 
 Tested on Claude Code 2.1.330: the node and script tests.

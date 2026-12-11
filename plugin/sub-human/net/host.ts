@@ -477,7 +477,7 @@ export class Host {
     l.stop = f.value.stop;
     const { snapshot, lines, docs } = f.value.start;
     if (snapshot) this.send(l, { t: 'snapshot', snapshot }, ...snapshot.state.plans.flatMap(p => p.versions.map(x => this.blob(l, x.hash))));
-    const all = [['presence', docs.presence], ['activity', docs.activity], ['focus', docs.focus]] as const;
+    const all = [['presence', docs.presence], ['activity', docs.activity], ['focus', docs.focus], ['read', docs.read]] as const;
     for (const [kind, list] of all) for (const d of list) this.send(l, { t: 'put_doc', id: randomUUID(), key: `${kind}/${d.name}`, doc: d });
     this.lines(l, lines);
   }

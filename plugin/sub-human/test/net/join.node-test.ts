@@ -110,6 +110,22 @@ test('a message to a member with no session comes back undelivered across machin
   assert.ok(!none.ok && /dave has no session in/.test(none.error));
 });
 
+test('my read place reaches my other machines through the host, and an older copy never moves it back (R16b)', async t => {
+  const h = await twoHomes(t);
+  await joinBob(h);
+  await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'joined', id: crypto.randomUUID(), from: 'bob', by: 'system' } });
+  // another machine of bob's looked further on; its place reached the host (the host's socket stands in for its link)
+  await h.host.ok({ op: 'put_doc', code: CODE, kind: 'read', name: 'bob', doc: { name: 'bob', seq: 9, at: 2 } });
+  const c = await copy(h);
+  await until('bob\'s own place, here too', async () => ((await c.getDoc('read', 'bob'))?.seq === 9 ? true : null));
+  // a stale copy, as a reconnect re-sends; the post after it is acked, so the host has had both, in order
+  await h.joiner.ok({ op: 'put_doc', code: CODE, kind: 'read', name: 'bob', doc: { name: 'bob', seq: 4, at: 3 } });
+  await h.joiner.ok({ op: 'append', code: CODE, draft: post('bob', 'after') });
+  const hs = await openFsStore({ home: h.host.home, code: CODE });
+  assert.ok(hs.ok);
+  assert.deepEqual([(await hs.value.getDoc('read', 'bob'))?.seq, (await c.getDoc('read', 'bob'))?.seq], [9, 9]);
+});
+
 test('a late joiner syncs from the snapshot and the lines after it, not the whole log (R28)', async t => {
   const h = await twoHomes(t);
   // a long room, written before the daemon opens it, with a snapshot every 50 lines
