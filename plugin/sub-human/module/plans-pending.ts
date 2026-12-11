@@ -2,8 +2,9 @@
 // the plan pane's lines. plans-review.ts asks the cards (plans-cards.ts) and shows the pane. The one module-side use of
 // the vendored diff, so `claude plugin validate` type-checks that import.
 import type { RoomState } from '../core/entries.js';
+import { memberNames } from '../core/entries.js';
 import type { Credit } from '../core/plans.js';
-import { credit, creditLine, parts, unasked } from '../core/plans.js';
+import { byOwner, credit, creditLine, latestVersion, parts, unasked } from '../core/plans.js';
 import { oneLine } from '../core/text.js';
 import { createPatch } from '../vendor/diff/index.js';
 
@@ -28,7 +29,7 @@ export interface Pending {
 /** Every plan waiting on my answer, reviews first, in the room's order. */
 export function pending(s: RoomState, me: string): Pending[] {
   const out: Pending[] = [];
-  const members = s.members.filter(m => !m.kicked).map(m => m.name);
+  const members = memberNames(s);
   for (const p of s.plans) {
     const v = p.versions.at(-1);
     if (!v || v.decision || v.from === me || !v.asked.includes(me) || v.answers.some(a => a.name === me)) continue;
@@ -70,8 +71,9 @@ export function partsOf(p: Pending, text: string, me: string): { readonly lines:
   const owned = parts(text, p.members);
   if (!owned.length) return null;
   const left = p.kind === 'review' ? unasked(owned, p.credit.asked, p.from) : [];
-  const lines = [...new Set(owned.map(x => x.owner))].map(o => `${o} (${owned.filter(x => x.owner === o).map(x => x.title).join('; ')})${left.includes(o) ? ', not asked to agree' : ''}`);
-  return { lines, mine: owned.filter(x => x.owner === me).map(x => x.title) };
+  const owners = byOwner(owned);
+  const lines = [...owners].map(([o, titles]) => `${o} (${titles.join('; ')})${left.includes(o) ? ', not asked to agree' : ''}`);
+  return { lines, mine: owners.get(me) ?? [] };
 }
 
 /** The pane's lines: which version and who is behind it, the diff since the version I last saw, then the whole text. */
@@ -88,6 +90,6 @@ export function paneLines(p: Pending, before: string | null, after: string): str
 
 /** The plan's newer version, out since the card for this one was drawn: an answer on this one isn't sent. Null if none. */
 export function superseded(s: RoomState, p: Pending): number | null {
-  const at = p.kind === 'review' ? s.plans.find(x => x.name === p.name)?.versions.at(-1)?.version ?? 0 : 0;
+  const at = p.kind === 'review' ? latestVersion(s, p.name)?.version ?? 0 : 0;
   return at > p.version ? at : null;
 }

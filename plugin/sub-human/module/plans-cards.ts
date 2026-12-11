@@ -5,13 +5,13 @@ import type { Member, Plan, RoomState } from '../core/entries.js';
 import { LIMITS, isHere } from '../core/entries.js';
 import { oneLine } from '../core/text.js';
 import type { Pending } from './plans-pending.js';
-import { creditLine, parts } from '../core/plans.js';
+import { byOwner, creditLine, parts } from '../core/plans.js';
 import { partsOf, summary } from './plans-pending.js';
 
 // the cards' labels: at approval, on sending, and on a review
 const [KEEP, ROOM, TO_ROOM, NOBODY, EVERYONE] = ['No', 'Get agreement', 'Send to the room', 'Nobody yet', 'Everyone in the room'];
 /** The approval card's question; plans.ts finds the card by it to put each option's line under it. */
-export const SHARE_QUESTION = 'Share this plan?';
+const SHARE_QUESTION = 'Share this plan?';
 export const SEND = 'Send it';
 export const DONT = "Don't send";
 const [AGREE, CHANGES, READ, ACCEPT, DISMISS] = ['Agree', 'Ask for changes', 'Read the full plan', 'Accept', 'Dismiss'];
@@ -64,16 +64,12 @@ export function approval(s: RoomState, me: string, text: string, file: string, s
   const revision = plan && at && onPlan(plan, me) ? { name, base: at.version, people: [...new Set([at.from, ...at.asked])].filter(p => p !== me && memberNamed(s, p)) } : undefined;
   if (revision && stored.has(name)) return { kind: 'revision', revision };
   const options = [...(revision ? [revise(name)] : []), KEEP, ROOM, TO_ROOM];
-  const lines = Object.fromEntries(options.flatMap(o => { const d = described(o); return d ? [[o, d]] : []; }));
+  const lines = Object.fromEntries(options.flatMap(o => { const d = DESCRIBED[o]; return d ? [[o, d]] : []; }));
   return { kind: 'ask', name, card: { question: SHARE_QUESTION, options, lines }, ...(revision && { revision }) };
 }
 
 /** The line under an approval option: what picking it does; none for a new version, which says it all. */
-export function described(label: string): string | undefined {
-  if (label === KEEP) return 'keep it local';
-  if (label === ROOM) return 'share for input and approval';
-  return label === TO_ROOM ? 'share without waiting on approval' : undefined;
-}
+const DESCRIBED: Readonly<Record<string, string>> = { [KEEP]: 'keep it local', [ROOM]: 'share for input and approval', [TO_ROOM]: 'share without waiting on approval' };
 
 const revise = (name: string): string => `New version of ${oneLine(name, 40)}`;
 
@@ -133,16 +129,16 @@ export function freeName(s: RoomState, name: string, me: string, scope: Plan['sc
  */
 export function reviewersCard(s: RoomState, me: string, name: string, version: number, text: string): Card | null {
   const all = others(s, me);
-  const owned = parts(text, all.map(m => m.name));
-  const owners = [...new Set(owned.map(p => p.owner))];
+  const owned = byOwner(parts(text, all.map(m => m.name)));
+  const owners = [...owned.keys()];
   const rank = (m: Member) => (owners.includes(m.name) ? 0 : isHere(m) ? 1 : 2);
   const names = [...all].sort((a, b) => rank(a) - rank(b)).map(m => m.name);
   if (!names.length) return null;
   const shown = names.slice(0, 3);
   const more = owners.filter(o => !shown.includes(o));
-  const lines = Object.fromEntries(owners.filter(o => shown.includes(o)).map(o => [o, oneLine(`has a part: ${owned.filter(p => p.owner === o).map(p => p.title).join('; ')}`, 100)]));
+  const lines = Object.fromEntries(shown.flatMap(o => { const titles = owned.get(o); return titles ? [[o, oneLine(`has a part: ${titles.join('; ')}`, 100)]] : []; }));
   const also = more.length ? ` ${more.join(', ')} also ${more.length > 1 ? 'have parts' : 'has a part'}: type ${more.length > 1 ? 'them' : 'it'} under Other.` : '';
-  return { question: `Who should agree on ${name} v${version}? Pick them, or type names under Other.${also}`, options: [...shown, NOBODY], multiSelect: true, ...(owners.length ? { lines } : {}) };
+  return { question: `Who should agree on ${name} v${version}? Pick them, or type names under Other.${also}`, options: [...shown, NOBODY], multiSelect: true, lines };
 }
 
 /** The members a reviewers answer names, comma-joined labels or typed names. */

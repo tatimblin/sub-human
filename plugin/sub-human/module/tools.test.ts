@@ -84,6 +84,6 @@ test('a tool the session can\'t register is one line, never a fallback (C3)', as
   await $.session.start(START)
   await room.settled(clock)
   await room.poll(clock)
-  expect(room.logs.filter(l => l.startsWith("sub-human's tools aren't available in this session"))).toHaveLength(1)
+  expect(room.logs.filter(l => l.startsWith("its tools aren't available in this session"))).toHaveLength(1)
   await $.session.end(END)
 })

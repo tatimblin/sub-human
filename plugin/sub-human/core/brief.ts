@@ -2,7 +2,7 @@
 // sections come in order of use (who is doing what, plans, tasks, then recent updates, newest first), so a cut drops
 // the oldest updates first. The text is content about the room; framing it as data is the caller's job.
 import type { Member, Plan, PlanVersion, RoomState, SentPlan, Task, Update } from './entries.js';
-import { oneLine } from './text.js';
+import { list, oneLine } from './text.js';
 import { isHere } from './entries.js';
 import { credit, creditLine } from './plans.js';
 
@@ -75,10 +75,6 @@ function updateLine(u: Update): string {
     case 'post': return `${author}${u.to ? ` (to ${u.to})` : ''}: ${u.text}`;
     case 'activity': return `${author}: ${u.text}${u.ok === undefined ? '' : u.ok ? ' (passed)' : ' (failed)'}`;
   }
-}
-
-function list(xs: readonly string[], max = 8): string {
-  return xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
 }
 
 /** Whole lines up to the bound, then `… N more lines` if that fits too; never longer than `max`. */

@@ -13,7 +13,7 @@ import { markLabel, why } from '../core/text.js';
 import type { PlanAct } from '../core/api.js';
 import { askerTag } from '../core/deliver.js';
 import { sha256 } from '../core/hash.js';
-import { latestVersion, parts, sentFiles, unasked } from '../core/plans.js';
+import { latestVersion, sentFiles, unaskedIn } from '../core/plans.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
 import { secretIn } from '../core/secrets.js';
@@ -22,7 +22,7 @@ import { request } from './bridge.js';
 import type { Card } from './plans-cards.js';
 import type { Revision } from './plans-cards.js';
 import { DONT, SEND, approval, choice, freeName, recipients, recipientsCard, reviewers, reviewersCard, sendCard } from './plans-cards.js';
-import { staleNote, unaskedLine } from './plans-notes.js';
+import { staleNote, unaskedClause, unaskedNote } from './plans-notes.js';
 import { planSession, registerReview } from './plans-review.js';
 import type { InRoom } from './session.js';
 import { session } from './session.js';
@@ -96,9 +96,9 @@ export function registerPlans(on: On): void {
     const told = (line: string) => ({ ...r, context: [...(r.context ?? []), `sub-human: ${line}`] });
     // a room plan with people asked to agree waits for their answer (R21a); the approval result itself is untouched
     // and an owner of a part nobody asked is named, since their part only becomes an open task (#37)
-    const left = (people: readonly string[]) => unasked(parts(text, s.members.filter(m => !m.kicked).map(m => m.name)), people, room.name);
+    const left = (people: readonly string[]) => unaskedIn(s, text, people, room.name);
     const shared = (as: string, at: number, people: readonly string[], asked: boolean) => told(`this approved plan is room plan "${markLabel(as, 64)}" v${at} in ${room.code}.${asked
-      ? ` Plan "${markLabel(as, 64)}" v${at} is out for agreement with ${people.map(p => markLabel(p, 64)).join(', ')}. Don't start building it until it's decided; you'll be told.${unaskedLine(left(people), as, at)}` : ''}`);
+      ? ` Plan "${markLabel(as, 64)}" v${at} is out for agreement with ${people.map(p => markLabel(p, 64)).join(', ')}. Don't start building it until it's decided; you'll be told.${unaskedNote(left(people), as, at)}` : ''}`);
     // a next version of a room plan, asked of the same people again; `drawn` when no card asked for it
     const revise = async (rev: Revision, drawn: boolean) => {
       const at = await plan({ act: 'edit', name: rev.name, base: rev.base, text });
@@ -107,7 +107,7 @@ export function registerPlans(on: On): void {
       const asked = await askFor(rev.name, at.value, rev.people);
       const again = asked ? `; asked ${rev.people.join(', ')} again` : '';
       if (drawn) {
-        $.ui.log(`shared as "${rev.name}" v${at.value}${again}${asked ? unaskedLine(left(rev.people)) : ''}`);
+        $.ui.log(`shared as "${rev.name}" v${at.value}${again}${asked ? unaskedClause(left(rev.people)) : ''}`);
         session.drawn++; // within the lines a prompt's turn may draw (R41)
       }
       return shared(rev.name, at.value, rev.people, asked);
@@ -185,10 +185,9 @@ export function registerPlans(on: On): void {
       case 'ask': { // the plan-mode path's note too: an owner nobody asked only gets an open task (#37)
         const s = session.state;
         const at = a.value.latest?.version === req.version ? a.value.latest : s?.plans.find(p => p.name === req.name)?.versions.find(x => x.version === req.version);
-        const hash = at?.hash;
-        const asked = hash ? (await $.fs.read(blobFile(room.dir, hash)).catch(() => null)) ?? '' : '';
-        const left = s ? unasked(parts(asked, s.members.filter(m => !m.kicked).map(m => m.name)), req.people, room.name) : [];
-        return { result: `Asked ${req.people.join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.${unaskedLine(left, req.name, req.version)}` };
+        const asked = at ? (await $.fs.read(blobFile(room.dir, at.hash)).catch(() => null)) ?? '' : '';
+        const left = s ? unaskedIn(s, asked, req.people, room.name) : [];
+        return { result: `Asked ${req.people.join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.${unaskedNote(left, req.name, req.version)}` };
       }
       case 'send': return { result: `Sent plan ${req.name} v${n} to ${req.to ?? 'the room'}.` };
     }

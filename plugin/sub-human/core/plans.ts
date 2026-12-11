@@ -6,7 +6,8 @@
 import type { Author, PlanAct } from './api.js';
 import type { Acceptance, Answer, Draft, Plan, PlanAnswerRecord, PlanScope, PlanVersion, RoomState, Task } from './entries.js';
 import { err, ok, type Result } from './result.js';
-import { LIMITS, isMember } from './entries.js';
+import { LIMITS, isMember, memberNames } from './entries.js';
+import { list } from './text.js';
 import { entry, nextN, unclaimed } from './tasks.js';
 import { terms } from './deliver.js';
 import { refusedPath } from './secrets.js';
@@ -197,19 +198,31 @@ export interface Credit { readonly wrote: readonly string[]; readonly changes: r
 export function credit(plan: Plan, version: number): Credit {
   const upTo = plan.versions.filter(v => v.version <= version);
   const wrote = [...new Set(upTo.map(v => v.from))];
-  const changes = [...new Set(upTo.filter(v => v.version < version).flatMap(v => [...v.answers.filter(a => a.answer === 'changes').map(a => a.name), ...(v.decision?.changes ?? [])]))];
+  const askedChanges = (v: PlanVersion) => [...v.answers.filter(a => a.answer === 'changes').map(a => a.name), ...(v.decision?.changes ?? [])];
+  const changes = [...new Set(upTo.filter(v => v.version < version).flatMap(askedChanges))];
   return { wrote, changes: changes.filter(n => !wrote.includes(n)), asked: upTo.at(-1)?.asked ?? [] };
 }
 
 /** `ada, with changes asked by eli, dev`: who wrote a version, for a line that already says "by". */
 export function creditLine(c: Credit, max = 4): string {
-  const names = (xs: readonly string[]) => (xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', '));
-  return `${names(c.wrote)}${c.changes.length ? `, with changes asked by ${names(c.changes)}` : ''}`;
+  return `${list(c.wrote, max)}${c.changes.length ? `, with changes asked by ${list(c.changes, max)}` : ''}`;
 }
 
 /** The owners of a version's parts that nobody asked to agree on it: when it is agreed, their parts are open tasks (R20). */
 export function unasked(owned: readonly Part[], asked: readonly string[], writer: string): string[] {
-  return [...new Set(owned.map(p => p.owner))].filter(n => n !== writer && !asked.includes(n));
+  return [...byOwner(owned).keys()].filter(n => n !== writer && !asked.includes(n));
+}
+
+/** The same, read off a version's text: whose parts in it nobody asked about. */
+export function unaskedIn(s: RoomState, text: string, asked: readonly string[], writer: string): string[] {
+  return unasked(parts(text, memberNames(s)), asked, writer);
+}
+
+/** Each owner's part titles, owners in the plan's order. */
+export function byOwner(owned: readonly Part[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const p of owned) out.set(p.owner, [...(out.get(p.owner) ?? []), p.title]);
+  return out;
 }
 
 function clean(s: string): string {
@@ -234,7 +247,7 @@ function decision(s: RoomState, plan: Plan, v: PlanVersion, answers: readonly Pi
  * agreement they had no say in.
  */
 function partTasks(s: RoomState, plan: Plan, v: PlanVersion, text: string, from: string): Draft[] {
-  const members = s.members.filter(m => !m.kicked).map(m => m.name);
+  const members = memberNames(s);
   const agreed = new Set([v.from, ...v.asked].filter(p => isMember(s, p)));
   const link = { name: plan.name, version: v.version };
   const mine = s.tasks.filter(t => t.plan?.name === plan.name);

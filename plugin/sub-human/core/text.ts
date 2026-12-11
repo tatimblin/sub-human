@@ -13,6 +13,11 @@ export const ZERO_WIDTH: RegExp = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
 /** Why something failed, from whatever was thrown, as one short line. */
 export function why(x: unknown): string { return oneLine(String(x), 200); }
 
+/** `a, b, c and 2 more`: at most `max` names, then how many more. */
+export function list(xs: readonly string[], max: number = 8): string {
+  return xs.length > max ? `${xs.slice(0, max).join(', ')} and ${xs.length - max} more` : xs.join(', ');
+}
+
 export function oneLine(text: string, max: number): string {
   const one = defuse(clean(text).replace(/\s+/g, ' ').trim());
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;

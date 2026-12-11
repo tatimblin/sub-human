@@ -55,7 +55,7 @@ test('who should agree: owners of parts first, each with its part under it; owne
   const member = (name: string, here: boolean) => ({ name, machines: here ? ['m'] : [], since: 0, kicked: false });
   const s: RoomState = { seq: 0, hash: '', members: ['ann', 'bob', 'cy', 'dee', 'eve', 'fay'].map(n => member(n, n === 'bob' || n === 'cy')), plans: [], sent: [], tasks: [], recent: [] };
   const plain = reviewersCard(s, 'ann', 'p', 1, '# P\n- the store');
-  assert.deepEqual(plain, { question: 'Who should agree on p v1? Pick them, or type names under Other.', options: ['bob', 'cy', 'dee', 'Nobody yet'], multiSelect: true });
+  assert.deepEqual(plain, { question: 'Who should agree on p v1? Pick them, or type names under Other.', options: ['bob', 'cy', 'dee', 'Nobody yet'], multiSelect: true, lines: {} });
   const owned = reviewersCard(s, 'ann', 'p', 1, '# P\n- @eve the store\n- @ann my part\n- owner: dee the docs\n- @eve tests');
   assert.deepEqual(owned, {
     question: 'Who should agree on p v1? Pick them, or type names under Other.', options: ['dee', 'eve', 'bob', 'Nobody yet'], multiSelect: true,

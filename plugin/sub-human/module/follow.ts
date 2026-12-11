@@ -205,7 +205,7 @@ export function registerFollow(on: On): void {
         registered = true;
         const failed = await Promise.all(TOOLS.map(t => $.tool.register(t).then(() => null, (x: unknown) => why(x))));
         const no = failed.find(f => f !== null);
-        if (no) say(`sub-human's tools aren't available in this session: ${no}`); // C3: one line, no fallback
+        if (no) say(`its tools aren't available in this session: ${no}`); // C3: one line, no fallback
       }
     };
     // the mechanics as a note Claude reads with its next request, a typed prompt's or a wake's, and the person never
