@@ -1,4 +1,4 @@
-// Scene: back after hours away (R16b). My last prompt set my read place; while I was gone a colleague asked me to
+// Scene: back after time away (R16b). My last prompt set my read place; while I was gone a colleague asked me to
 // agree to a plan, another shared a finding, and a busy day of commits went by. My next session says so in one line;
 // my Claude gets what bears on me first, the finding next, the commits only counted, once, beside my next prompt;
 // news opens on the same span. A session with nothing new since says nothing.
@@ -8,13 +8,13 @@ import { NEWS_PANE } from '../../module/status.js'
 import { END, START, seedRoom, slash } from '../support/seed-room.js'
 
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' } }) as const
-const GONE = 2 * 3600_000
+const GONE = 5 * 60_000 // the span is the digest's to word (core/digest.node-test.ts); here, short, as each second ticks
 /** The kit's clock resolves at most 10000 waits an advance, and a few parts tick each second: so in steps. */
-const STEP = 15 * 60_000
+const STEP = 5 * 60_000
 const AWAY = 'what changed while you were away'
 const PANE = { title: 'news', isFocused: true, bodyColumns: 80, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } as const
 
-test('back after hours away: one line, my Claude gets what bears on me first, once; news holds the same span (R16b, R15b)', async ($, on) => {
+test('back after time away: one line, my Claude gets what bears on me first, once; news holds the same span (R16b, R15b)', async ($, on) => {
   const clock = mock.clock(on)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   const room = await seedRoom(on, { me: 'alice', others: ['bob', 'carol'], now: clock.now })
@@ -32,7 +32,7 @@ test('back after hours away: one line, my Claude gets what bears on me first, on
   await $.session.start(START)
   await room.poll(clock) // settled counts any session's first poll: a restart's needs one of its own
   const said = room.logs.filter(l => l.includes('since you were last here'))
-  expect(said).toEqual([`14 updates in ${room.code} since you were last here, 2 hours ago · /room news`])
+  expect(said).toEqual([`14 updates in ${room.code} since you were last here, 5 minutes ago · /room news`])
 
   const r = await $.prompt.submit(typed('morning'))
   const back = (r.context ?? []).find(c => c.includes(AWAY)) ?? ''
