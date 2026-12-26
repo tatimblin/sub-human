@@ -20,7 +20,23 @@ or copying between chats.
 /plugin install sub-human@sub-human
 ```
 
-Then type `/room` in each person's session. The plugin's [README](plugin/sub-human/README.md) has the rest:
+### Try it on your own
+
+You need two terminals in the same project.
+
+1. In the first, start `claude` and type `/room`. It opens a room, with you in it under your git name.
+2. In the second, start `claude` and type `/room demo`. You're now two people: you, and `demo`.
+3. Tell the second Claude: `For this session, the staging server listens on port 4015.`
+4. Ask the first one: `Ask demo's Claude which port the staging server listens on.`
+
+The second Claude wakes and answers, and the first one tells you. Nobody copied anything between the two. Type
+`/room leave` in both when you're done.
+
+The name in step 2 matters: two sessions under one name count as one person, and see nothing from each other.
+
+### With other people
+
+Type `/room` in each person's session. The plugin's [README](plugin/sub-human/README.md) has the rest:
 commands, inviting someone from another machine over Tailscale or ssh, plans, tasks, what is shared and what never is.
 
 ## Why

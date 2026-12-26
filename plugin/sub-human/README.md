@@ -55,7 +55,8 @@ then on your work is shared as you do it.
   name (`@room bob, which port does the server use?`) to address one person: a line of yours naming someone is the
   one thing you type that can start their Claude's turn. Nothing that looks like a secret is sent.
 
-Your name is your git name unless you give one. The others' Claudes reach yours as `NAME.CODE` (`bob.vole-8126`).
+Your name is your git name unless you give one. Two sessions on one machine under the same name are one person, and see
+nothing from each other: to try sub-human on your own, give the second a name (`/room demo`). The others' Claudes reach yours as `NAME.CODE` (`bob.vole-8126`).
 Leaving keeps your session going. Ending a session doesn't leave: you show as away until a session of yours comes
 back. A room with nobody left in it closes, and one nobody has used for 30 days is deleted.
 

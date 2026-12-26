@@ -2,6 +2,18 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.14: try it on your own, in two terminals
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **The README starts with a try one person can do in two terminals,** where one Claude asks the other a question.
+
+### Fixed
+- **A second session under your own name now says why it sees nobody.** Two sessions under one name are one person, so
+  `/room` in a second terminal looked like an empty room. When nobody else is here, it says so, and how to join under
+  another name.
+
 ## 1.0.11: messages wait for a colleague who is away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

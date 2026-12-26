@@ -50,6 +50,22 @@ test('a second session as a name already here joins with no second joined, and t
   assert.deepEqual(await fake.kinds(code), ['joined', 'joined']);
 });
 
+test('one person in two terminals, with nobody else here, is told why they see nobody, and a second name fixes it (R5)', async () => {
+  const fake = fakeHome();
+  await runCommand('', testCtx(fake));
+  const code = await fake.code();
+  const second = testCtx(fake, { session: 'session-2' });
+  assert.deepEqual(await runCommand('', second), {
+    kind: 'say',
+    text: `You're in ${code} as alice. Another session on this machine joined as alice too, so the two are one person and see nothing from each other. To try sub-human on your own, type /room leave here, then /room NAME with another name.`,
+  });
+  // what it says to do, and what the README's two-terminal try does
+  await runCommand('leave', second);
+  assert.equal((await runCommand('demo', second)).text, `You're in ${code} as demo, with alice.`);
+  // with someone else here, a second session is ordinary: no advice
+  assert.equal((await runCommand('', testCtx(fake, { session: 'session-3' }))).text, `You're in ${code} as alice, with demo.`);
+});
+
 test('a quiet session\'s title is never reissued, pinged or never (probe B): liveness only decides presence', async () => {
   const fake = fakeHome();
   await runCommand('', testCtx(fake));

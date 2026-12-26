@@ -37,10 +37,17 @@ export const bare: Verb = async (args, ctx) => {
   const r = await ctx.daemon.join({ id: ctx.session, cwd: ctx.cwd, name, leave: ctx.uuid(), ...(code !== undefined && { code }), ...where });
   if (!r.ok) return refused(`Nobody joined: ${r.error}`);
   if ('rooms' in r.value) return say(`Rooms open here: ${r.value.rooms.join(', ')}. Type /room ROOM to join one.`);
-  const { code: room, opened, others } = r.value;
+  const { code: room, title, opened, others } = r.value;
   if (opened) return say(`${OPENED}${room} as ${name}. Others on this machine type /room to join; /room invite NAME brings someone from another machine.`);
+  if (!others.length && SECOND.test(title)) return say(`You're in ${room} as ${name}. ${sameName(name)}`);
   return say(`You're in ${room} as ${name}${others.length ? `, with ${others.join(', ')}` : ''}.`);
 };
+
+/** The title of a second session under one name, `NAME-2.CODE` (core/api.ts titleFor): a name never ends in -digits. */
+const SECOND = /-\d+\.[a-z]+-\d{4}$/;
+/** For someone alone in two terminals, who would see nobody: two sessions under one name are one member (R5). */
+const sameName = (name: string): string =>
+  `Another session on this machine joined as ${name} too, so the two are one person and see nothing from each other. To try sub-human on your own, type /room leave here, then /room NAME with another name.`;
 
 export async function defaultName(ctx: Ctx): Promise<string | null> {
   if (ctx.config.name !== undefined) return nameFrom(ctx.config.name);
