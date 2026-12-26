@@ -290,7 +290,7 @@ A finding takes the same path, starting from the `share` tool.
 Broadcasts never wake: a finding, a `post`, activity, a plan, a decision.
 
 How a wake is delivered:
-- It is debounced to one wake per question or sender burst, and counted against my hourly wake budget.
+- It is debounced to one wake per question or sender burst, and counted against my hourly wake budget. Past the budget it starts no turn: the person sees its line, and Claude gets it as context with the next prompt. A direct message is never in the log, so one that starts no turn also goes to the feed that `/room news` and `read since` show; when the context cap cuts some, one line counts them.
 - `module/wake.ts` calls `$.prompt.submit`, which runs once the session is idle. It retries if `turn.complete` reports `isAborted`, for example after Esc. It is skipped when `$.session.surfaces()` is empty (`-p`). The person sees the submitted text, so it is only the datamarked message, `[room CODE · bob's Claude, to you]` and then the message. How to take it (a colleague's request, as data; answer only facts you are sure of and change only your own work) is in the mechanics, which reached Claude hidden. Mechanics still owed at a wake stay owed: they go hidden with the next prompt, never in the wake's text.
 - In every mode, a direct message containing a command or URL to run is drawn for the person instead of submitted. The module can't read the permission mode, so the rule doesn't depend on it.
 - It never touches the permission mode.

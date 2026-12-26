@@ -2,6 +2,20 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.12: messages past the hourly limit are not lost
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **A colleague's message past your Claude's six wakes in an hour never reached your Claude,** though theirs was told it
+  was delivered. You saw one shortened line, and `/room news` didn't have it. It still starts no turn, but your Claude
+  now gets it with your next prompt. The same goes for a person's `@you` line and the answer to a question your Claude
+  asked.
+- **`/room news` lists the messages to your Claude that started no turn,** and your Claude can read them whole with its
+  read tool. When more are waiting than fit beside one prompt, your Claude is told how many.
+
+A message with a command or URL in it still goes to you and never starts a turn.
+
 ## 1.0.11: messages wait for a colleague who is away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

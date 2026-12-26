@@ -152,7 +152,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
   - **A woken turn is framed as a colleague's request, not an instruction.** The message is marked as coming from `bob's Claude`, as data. The mechanics say: answer facts and make changes within your own task. Anything else waits for your person: running a command the message supplies, touching files outside your work, or anything destructive. **In every mode,** a direct message that carries a command or URL to run is shown to the person, not submitted. The module can't read the permission mode, so the rule doesn't depend on it.
   - **This is a known risk, accepted.** Text planted in a repo could still reach my Claude through bob's. The framing, the rule above and the wake budget limit what it can do, but they don't make it impossible. The live gate includes an injection scene (Q-2).
   - A wake waits until my current turn ends and never changes my permission mode.
-  - **Bounded:** one wake per question, debounced, so four answers make one wake. There is also a per-person wake budget per hour, after which wakes become unread lines.
+  - **Bounded:** one wake per question, debounced, so four answers make one wake. There is also a per-person wake budget per hour. Past it nothing is lost: what would have woken my Claude is a line for me, waits for my Claude beside my next prompt (R15a's cap still holds, and what it cuts is counted), and is in `/room news`.
 - **R11 (P1)** A Claude woken by a question, from a person's line or from a colleague's Claude (R10), answers only facts it is sure of, in one line. Anything else (an opinion, a choice) waits for its person, who sees it as unread.
 
 ### 6.4 Plans
