@@ -1,6 +1,24 @@
 # Changelog
 
-Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
+Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `claude plugin update sub-human@sub-human` in a terminal, or turn on auto-update for the marketplace in `/plugin`.
+
+## 1.0.13: a version mismatch is found before Let in
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **When a joiner's sub-human can't talk to the host's, both people are told who must update, and no Let in card is
+  shown.** Before, the host let them in, the joiner was cut off, and the host was told nothing. The invite isn't used
+  up: once that side has updated, the same line works until it expires.
+- **The update command is the one Claude Code documents:** `claude plugin update sub-human@sub-human` in a terminal,
+  then restart Claude Code.
+- **A member cut off by a mismatch gets back in after the update.** Their machine had stopped for good, so it took a
+  new invite. The host is told when a member's machine falls behind, too.
+
+### Changed
+- A joiner on 1.0.12 or older doesn't say its version, so its card is still shown, and says their sub-human is older
+  than yours. Versions that talked to each other before still do.
+- sub-human on each machine restarts once after the update.
 
 ## 1.0.11: messages wait for a colleague who is away
 

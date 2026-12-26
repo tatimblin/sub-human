@@ -291,7 +291,7 @@ These findings change the requirements as follows:
   - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);
   - their appends (posts, findings, records of work), task acts and plan answers are kept on their machine for 7 days. They go to the host in order, one at a time, under their ids, once it's back, while a session runs on that machine. A refusal for now (too many writes, no answer) tries again later; a refusal for good, or a week away, ends the write, and its author is told in one line, once;
   - a plan edit, ask or send fails fast, since what follows it needs the version it makes; so does a message (R6).
-- **R33 (P0)** The protocol carries a version and capability list. On a version skew, both sides say which side must update.
+- **R33 (P0)** The protocol carries a version and capability list. On a version skew, both sides say which side must update, and how. A joiner says its version as it knocks, so a skew is found before the host's card, and the invite still works once that side has updated. A joiner from 1.0.12 or older can't say it: its card tells the host that it is older.
 - **R34 (P1)** The host being away is visible to everyone ("host away") instead of showing up as silent failure. The room is hosted while the host has a session in it. When the host's last session ends, remote members see "host away" until it returns, since failover is a non-goal.
 
 ### 6.7 Trust and safety

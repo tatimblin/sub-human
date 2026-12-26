@@ -21,7 +21,8 @@ export function card(a: Ask): { readonly question: string; readonly options: rea
   const who = a.name === a.expected ? a.name : `${a.name} (the invite was for ${a.expected})`;
   const already = a.as !== undefined ? ` ${a.name} joins as ${a.as} (${a.name} is already in the room from ${a.holder ?? 'another machine'}).`
     : a.member ? ` ${a.name} is already a member there.` : '';
-  return { question: `Let ${who} on ${a.machine || 'another machine'} into ${a.code}?${already} Check ${a.check} matches theirs.`, options: ['Let in', 'Refuse'] };
+  const older = a.older ? ' Their sub-human is older than yours: if they can\'t connect, ask them to update it.' : '';
+  return { question: `Let ${who} on ${a.machine || 'another machine'} into ${a.code}?${already}${older} Check ${a.check} matches theirs.`, options: ['Let in', 'Refuse'] };
 }
 
 export function registerAdmit(on: On): void {
