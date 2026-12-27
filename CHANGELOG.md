@@ -2,6 +2,34 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.0: invites go through iroh, with no Tailscale, ssh or account
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`, the
+**Invite through** row in a real `/config`, and two machines: a Mac mini on a home network hosting, a MacBook on a
+phone hotspot joining, through a host restart.
+
+### Added
+- **iroh, a way to connect that needs nothing on either machine but the plugin.** The line names the host's iroh id,
+  which stays the same across restarts, so the room reconnects by itself after either machine restarts or changes
+  network. Same single-use line, check string and **Let in** card as every invite.
+- **Invite through**, a setting in `/config`: iroh (the default), public, tailnet or ssh. `SUB_HUMAN_INVITE` on a
+  machine comes before it, and `/room invite --iroh`, `--public`, `--tailnet` or `--ssh` before both, for one invite.
+- The first iroh invite or join on a machine fetches iroh (about 6 MB) from npm, once, checked against hashes pinned
+  in the plugin. `/room doctor` says whether it's here.
+
+### Changed
+- **Invites go through iroh by default**, from **Invite someone** and from `/room invite`, instead of a public
+  Tailscale Funnel link. Pick public in **Invite through** to keep the old default.
+- When iroh can't make an invite, or a join can't reach the host by iroh, the line names what to try next: an invite
+  made with `--public`, `--tailnet` or `--ssh`.
+
+### Know before you use it
+- An iroh connection's first packets can go through n0's public relays, run by iroh's makers, who describe them as for
+  development and hobby use, with rate limits and no uptime promise. Many connections then go direct. A relay can't
+  read the room but sees both machines' IP addresses and when they talk, and n0's discovery service publishes the
+  host's addresses under its iroh id; `SECURITY.md` has the details.
+- iroh ignores `HTTPS_PROXY`: on a network that allows only a proxy, use `--public`, `--tailnet` or `--ssh`.
+
 ## 1.0.31: an invite nobody answered still works
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

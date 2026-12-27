@@ -1,6 +1,7 @@
 // What the daemon gets from net/: the host's side (net/host.ts) for rooms hosted here, the links (net/link.ts) for
 // rooms hosted elsewhere, and the ops of core/api.ts that drive them (invite, uninvite, asks, admit, kick, join, link). The home's
-// machine key (keys.ts) is both the host key a line pins and this machine's link key.
+// machine key (keys.ts) is both the host key a line pins and this machine's link key, and its iroh endpoint's key comes
+// from it. That endpoint is opened once, at its first use, and serves the host and dials for the links alike.
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { readConfig } from '../../config.js';
@@ -10,6 +11,7 @@ import { HOST_AWAY } from '../../core/api.js';
 import type { Result } from '../../core/result.js';
 import { err, ok } from '../../core/result.js';
 import { machineKey } from '../../keys.js';
+import type { KeyPair } from '../channel.js';
 import type { Expose, HostOptions } from '../host.js';
 import { Host } from '../host.js';
 import type { Clock, Dial } from '../link.js';
@@ -17,6 +19,7 @@ import { LinkSet } from '../link.js';
 import type { Timings } from '../../core/link-engine.js';
 import { dialSsh } from '../pathways/ssh.js';
 import { dialWs, expose } from '../pathways/tailscale.js';
+import type { Endpoint } from '../pathways/iroh.js';
 import type { Links, Rooms } from './rooms.js';
 
 const NET_OPS: ReadonlySet<string> = new Set<NetOp>(['invite', 'uninvite', 'asks', 'admit', 'kick', 'dial', 'link']);
@@ -40,6 +43,8 @@ export interface NetOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly dial?: Dial;
   readonly expose?: Expose;
+  /** This machine's iroh endpoint, opened with the host's accept (net/pathways/iroh.ts open, in tests a stand-in). */
+  readonly iroh?: (key: KeyPair, accept: (stream: Duplex, source: string) => void) => Promise<Result<Endpoint>>;
   readonly awake?: () => () => void;
   readonly clock?: Clock;
   readonly timings?: Timings;
@@ -48,6 +53,12 @@ export interface NetOptions {
 }
 
 /** Holds off sleep while links are live (R28): caffeinate on macOS, systemd-inhibit on Linux; nothing elsewhere. */
+/** How long a command waits on iroh's first start, inside its call's 10 s (commands/daemon.ts). */
+const IROH_WAIT_MS = 8_000;
+const IROH_LATE = 'sub-human is fetching iroh (about 6 MB, once); try again in a minute';
+/** How long one iroh dial looks for the host, inside a join's call; a link's engine dials again on its own backoff. */
+const IROH_DIAL_MS = 8_000;
+
 export function stayAwake(): () => void {
   const argv = process.platform === 'darwin' ? ['caffeinate', '-i', '-w', String(process.pid)]
     : process.platform === 'linux' ? ['systemd-inhibit', '--what=sleep', '--who=sub-human', '--why=someone is in a room', 'sleep', 'infinity'] : null;
@@ -61,8 +72,35 @@ export function stayAwake(): () => void {
 export function makeNet(rooms: Rooms, o: NetOptions): Net {
   const env = o.env ?? process.env;
   const config = readConfig(env, os.homedir());
-  const dial: Dial = o.dial ?? ((via, code) => (via.kind === 'ssh' ? dialSsh(via, env) : dialWs(via.origin, code, env)));
   let host: Host | null = null, set: LinkSet | null = null;
+  // iroh's first use fetches its binary: a command waits for it only as long as its call may take, then is told to wait
+  let iroh: Promise<Result<Endpoint>> | null = null;
+  const endpoint = (key: KeyPair): Promise<Result<Endpoint>> => {
+    const accept = (stream: Duplex, source: string): void => { if (host) host.accept(stream, source); else stream.destroy(); };
+    const opening = iroh ??= (o.iroh ?? (async (k, a) => (await import('../pathways/iroh.js')).open(o.home, k, a)))(key, accept)
+      .then(r => { if (!r.ok) iroh = null; return r; });
+    let t: NodeJS.Timeout | undefined;
+    const late = new Promise<Result<Endpoint>>(res => { t = setTimeout(() => { res(err(IROH_LATE)); }, IROH_WAIT_MS); });
+    return Promise.race([opening, late]).finally(() => { clearTimeout(t); });
+  };
+  let machine: KeyPair | null = null;
+  const dial: Dial = o.dial ?? (async (via, code) => {
+    if (via.kind === 'ssh') return dialSsh(via, env);
+    if (via.kind === 'https') return dialWs(via.origin, code, env);
+    const e = machine ? await endpoint(machine) : err('sub-human is still starting');
+    if (!e.ok) throw new Error(e.error);
+    let t: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, rej) => { t = setTimeout(() => { rej(new Error(`iroh found no way to the host within ${IROH_DIAL_MS / 1000} s`)); }, IROH_DIAL_MS); });
+    return Promise.race([e.value.dial(via.id), late]).finally(() => { clearTimeout(t); });
+  });
+  const publish: Expose = (mode, port) => {
+    if (mode !== 'iroh') return expose(mode, port, env);
+    return (machine ? endpoint(machine) : Promise.resolve(err('sub-human is still starting'))).then(e => {
+      if (!e.ok) return e.error === IROH_LATE ? e : err(`${e.error}; no invite was made. Type /room invite --public, --tailnet or --ssh to invite another way`);
+      e.value.serve(true);
+      return ok({ origin: e.value.id, off: () => { e.value.serve(false); return Promise.resolve(); } });
+    });
+  };
   // R30: a session that dialled takes its place once the host lets it in and the room has synced
   const joining = new Map<string, Joining & { readonly name: string }>();
   const phase = (code: string, p: string): void => {
@@ -97,15 +135,21 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
       const k = await machineKey(o.home);
       if (!k.ok) throw new Error(k.error);
       const key = k.value;
+      machine = key;
       host = new Host({
         home: o.home, rooms, key, machine: o.machine, now: o.now, port: o.port ?? config.port,
-        sshAddr: o.sshAddr ?? config.sshAddr ?? os.hostname(), expose: o.expose ?? ((mode, port) => expose(mode, port, env)),
+        sshAddr: o.sshAddr ?? config.sshAddr ?? os.hostname(), expose: o.expose ?? publish,
         awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}), ...(o.admitMs !== undefined && { admitMs: o.admitMs }),
       });
       set = new LinkSet({ home: o.home, rooms, key, machine: o.machine, dial, phase, ...(o.clock ? { clock: o.clock } : {}), ...(o.timings ? { timings: o.timings } : {}) });
       await Promise.all([host.start(), set.start()]);
     },
-    async stop() { set?.stop(); await host?.stop(); },
+    async stop() {
+      set?.stop();
+      await host?.stop();
+      const e = await iroh;
+      if (e?.ok) await e.value.close().catch(() => undefined);
+    },
     accept(stream, source) { if (host) host.accept(stream, source); else stream.destroy(); },
     async handle(req) {
       if (!host || !set) return err('sub-human is still starting; nothing was done');
