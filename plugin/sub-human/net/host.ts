@@ -15,8 +15,8 @@ import * as v from '../vendor/valibot.mjs';
 import type { Ask, Pathway, RoomRequest } from '../core/api.js';
 import { decodeRequest } from '../core/api.js';
 import type { LogLine, RoomState } from '../core/entries.js';
-import type { ByeReason, Message, ToLink } from '../core/protocol.js';
-import { decodeToHost, encode, hello, negotiate } from '../core/protocol.js';
+import type { ByeReason, Hello, Message, ToLink } from '../core/protocol.js';
+import { decodeToHost, encode, hello, negotiate, skewLine } from '../core/protocol.js';
 import { parseJson } from '../core/schema.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
@@ -67,6 +67,9 @@ const payload = v.object({
   mac: v.exactOptional(short),
   // what the joiner can take: 'named', a name other than its own, which the host's hello gives
   caps: v.exactOptional(v.array(short)),
+  // the protocol it speaks, as its hello will say, so a skew is found before the card (R33); none from 1.0.12 or older
+  version: v.exactOptional(v.number()),
+  min: v.exactOptional(v.number()),
 });
 type Payload = v.InferOutput<typeof payload>;
 const stateSchema = v.object({
@@ -110,6 +113,8 @@ export class Host {
   /** The names being written into an admit, `code/name` → the machine: no other dial is given them meanwhile. */
   private readonly claimed = new Map<string, string>();
   private readonly forwards = new Map<string, Forward>();
+  /** The skews this host's person was told of, so a machine that keeps dialling is one line. */
+  private readonly skews = new Set<string>();
   private release: (() => void) | null = null;
 
   constructor(o: HostOptions) { this.o = o; }
@@ -369,10 +374,14 @@ export class Host {
       mine.shown.clear();
       return this.decide(mine, ++mine.gen, p);
     }
+    if (verdict.kind === 'open' && p.version !== undefined) { // the line stays open, for once whoever is behind updated
+      const no = this.skew(rec.code, p.name, { ...hello(p.name, p.machine), version: p.version, min: p.min ?? p.version }, 'wasn\'t let in');
+      if (no !== null) return `${no}. The same invite works after that, until it expires`;
+    }
     const member = st.ok && isMember(st.value, p.name);
     const named = this.named(rec.code, st.ok ? st.value : null, p, key);
     if (named && verdict.kind === 'open' && !p.caps?.includes('named')) return this.older(p);
-    const ask = { id: randomUUID(), code: rec.code, name: p.name, expected: rec.name, machine: p.machine, check, member, ...named };
+    const ask = { id: randomUUID(), code: rec.code, name: p.name, expected: rec.name, machine: p.machine, check, member, ...named, ...(p.version === undefined && { older: true as const }) };
     if (verdict.kind === 'again') {
       // a leaked line: the dial waiting on it is refused too; a member it already let in can be kicked from the card
       mine?.answer?.(false);
@@ -410,6 +419,15 @@ export class Host {
     let k = 2;
     while (holders(suffixed(p.name, k)).length || st?.members.some(m => m.name === suffixed(p.name, k))) k++;
     return { as: suffixed(p.name, k), holder };
+  }
+  /** Null when a peer's hello and this host's agree on a version; else the line for the peer, and one for the host's person, once (R33). */
+  private skew(code: string, name: string, theirs: Hello, what: string): string | null {
+    const a = negotiate(hello('', this.o.machine), theirs);
+    if (a.ok) return null;
+    const key = `${code}/${name}/${theirs.version}`;
+    if (!this.skews.has(key)) this.o.rooms.tell(`${name} ${what} (${code}). ${skewLine(a.update, name)}.`);
+    this.skews.add(key);
+    return skewLine(a.update === 'me' ? 'them' : 'me', 'the host');
   }
   /** A joiner too old to be told another name is refused, and told why. */
   private older(p: Payload): string {
@@ -466,7 +484,7 @@ export class Host {
       this.send(l, a.ok ? { t: 'ack', id } : { t: 'refused', id, reason: a.error });
     };
     switch (m.t) {
-      case 'hello': if (!negotiate(hello('', this.o.machine), m).ok) this.bye(l, 'skew'); return;
+      case 'hello': if (this.skew(code, name, m, 'can\'t connect') !== null) this.bye(l, 'skew'); return;
       case 'ping': this.send(l, { t: 'pong', n: m.n }); if (!rooms.present(code)) this.bye(l, 'host_away'); return;
       case 'pong': return;
       case 'subscribe': if (this.allow(l, 'subscribe')) return this.subscribe(l, m.after_seq, m.hash); this.bye(l, 'closed'); return;

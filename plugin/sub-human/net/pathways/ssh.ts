@@ -2,7 +2,7 @@
 // same loopback listener Funnel reaches. It runs the person's own `ssh`, so their config, agent and known_hosts apply;
 // BatchMode, since the daemon has no terminal to ask a password on. Needs AllowTcpForwarding on the host's sshd.
 import { spawn } from 'node:child_process';
-import { Duplex, PassThrough } from 'node:stream';
+import { Duplex, PassThrough, Writable } from 'node:stream';
 import type { Address } from '../invite.js';
 
 type Ssh = Extract<Address, { kind: 'ssh' }>;
@@ -25,7 +25,13 @@ export function dialSsh(via: Ssh, env: Readonly<Record<string, string | undefine
     const why = said.trim().split('\n').at(-1) ?? '';
     if (code) out.destroy(new Error(`ssh to ${via.host} failed: ${why || `exit ${code}`}`)); else out.end();
   });
-  const stream = Duplex.from({ readable: out, writable: child.stdin });
+  // the same for the way in: an ssh that fails closes its stdin before it has exited and said why
+  child.stdin.on('error', () => undefined);
+  const into = new Writable({
+    write(b: Buffer, _, done) { child.stdin.write(b, () => { done(); }); },
+    final(done) { child.stdin.end(() => { done(); }); },
+  });
+  const stream = Duplex.from({ readable: out, writable: into });
   stream.on('close', () => { child.kill(); });
   return new Promise((resolve, reject) => {
     child.once('spawn', () => { resolve(stream); });

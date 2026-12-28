@@ -1,4 +1,4 @@
-// command: `/room …` typed at my prompt, answered here as one plain line with no model turn. The verbs need Node,
+// command: `/room …` typed at my prompt, answered here as plain lines with no model turn. The verbs need Node,
 // which the module hasn't, so the hook runs the command hook beneath it itself (hooks/node.sh expand, the same verbs
 // hooks.json's UserPromptExpansion would run) and draws its answer with `$.ui.log`. It answers `{}`: Claude Code then
 // adds no row at all, so the typed line (an invite's secret) is never echoed and nothing reaches the model, and no
@@ -90,7 +90,8 @@ export function registerCommand(on: On): void {
     const why = run.stderr.trim().split('\n').at(-1)?.replace(PREFIX, '').slice(0, 200);
     const answer = answerOf(run.stdout);
     session.opened = (answer && openedCode(answer)) ?? session.opened; // the invite row says the room is new (band.ts)
-    $.ui.log(answer ?? `/room didn't answer${why ? `: ${why}` : ''}.`);
+    // a line of its own each: Claude Code draws a newline inside a `$.ui.log` as U+FFFD (contract status-line)
+    for (const line of (answer ?? `/room didn't answer${why ? `: ${why}` : ''}.`).split('\n')) $.ui.log(line);
     return {};
   });
 }
