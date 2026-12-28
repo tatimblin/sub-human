@@ -29,10 +29,11 @@ happens. Nobody writes a status update, and nobody copies between chats.
 /plugin install sub-human@sub-human
 ```
 
-sub-human needs Node 22.18+ or 24.3+ on the machine (it runs TypeScript directly, with no build step) and Claude
-Code's hooks modules, which are on by default. It was tested on Claude Code 2.1.330. Then each person types `/room`
-in their own session: the first opens a room, and the others on that machine join it, whatever repo each is in. From
-then on your work is shared as you do it.
+sub-human needs Claude Code 2.1.330 or newer (`claude --version` says which you have; `claude update` updates it),
+with its hooks modules, which are on by default, and Node 22.18+ or 24.3+ on the machine (it runs TypeScript directly,
+with no build step). Restart `claude` after an update. Then each person types `/room` in their own session: the first
+opens a room, and the others on that machine join it, whatever repo each is in. From then on your work is shared as
+you do it.
 
 ## Commands
 
@@ -194,8 +195,9 @@ and everyone who joins trusts the host, which applies every write. More in `SECU
 
 ## When the hooks module is off, and doctor
 
-Where hooks modules are off (a managed machine's policy, or an older Claude Code), nothing would be shared: `/room`
-and `/room join` join no room, they and `news` and `doctor` say so in one line, and the others never see you here.
+Where hooks modules are off (a managed machine's policy, or a Claude Code older than 2.1.330), nothing would be
+shared: `/room` and `/room join` join no room, they and `news` and `doctor` say so in one line, and the others never
+see you here.
 
 `/room doctor` checks this machine, one line each, `ok` or `fix` with what to do: Node, sub-human's home folder, the
 hooks module in your sessions, the Claude Code version sub-human was checked on (and any other version your sessions

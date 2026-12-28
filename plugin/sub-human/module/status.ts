@@ -5,6 +5,7 @@
 // terminal draws the hint, there is no line: `$.ui.status` is drawn as a warning (docs/internals/v2-status-line.md).
 import type { On } from 'claude-code';
 import type { Input } from '../core/deliver.js';
+import { runs as carriesCommand } from '../core/deliver.js';
 import type { Member, RoomState } from '../core/entries.js';
 import { oneLine, why } from '../core/text.js';
 import { COMMAND, looked, session, unread } from './session.js';
@@ -80,15 +81,21 @@ export function needsMe(room: RoomState, me: string, held: number): string[] {
 
 /**
  * The news pane's lines: what each colleague changed and found since I last looked, by member in the order they
- * first acted. A `left` is shown only when no machine of the member's is still present (a leave on one machine).
+ * first acted; `max` is how much of a message from a colleague's Claude is shown (one held for the person, with a
+ * command or URL in it, is always one line's worth). A `left` is shown only when no machine of the member's is still
+ * present (a leave on one machine).
  */
-export function newsLines(unseen: readonly Input[], room: RoomState, code: string): string[] {
+export function newsLines(unseen: readonly Input[], room: RoomState, code: string, max: number = LINE_MAX): string[] {
   const by = new Map<string, string[]>();
-  const add = (who: string, line: string): void => { by.set(who, [...(by.get(who) ?? []), oneLine(line, LINE_MAX)]); };
+  const add = (who: string, line: string, most = LINE_MAX): void => { by.set(who, [...(by.get(who) ?? []), oneLine(line, most)]); };
   const runs = new Map<string, { n: number; failed: number }>(); // counted, one line each: never a screen of them
   for (const u of unseen) {
     if (u.kind === 'edits') { add(u.from, `edited ${u.files.join(', ')}`); continue; }
-    if (u.kind === 'message') { add(u.from, `their Claude, held for you: ${u.text}`); continue; }
+    if (u.kind === 'message') {
+      const holds = carriesCommand(u.text);
+      add(u.from, `their Claude, ${holds ? 'held for you' : 'to your Claude'}: ${u.text}`, holds ? LINE_MAX : max);
+      continue;
+    }
     const e = u.entry;
     const claude = e.by === 'claude' ? 'their Claude: ' : '';
     switch (e.kind) {

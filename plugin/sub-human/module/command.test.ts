@@ -43,6 +43,18 @@ test('a join line and its PIN go to the command hook alone: never drawn, echoed 
   await $.session.end(END)
 })
 
+test('an answer of several lines (doctor, who, tasks, help) is drawn a line at a time, never with a newline inside (R4)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  const before = room.logs.length
+  room.answer = expandReply('ok    node 24.11.1\nok    home /h\nfix   Tailscale is Stopped')
+  expect(await $.command.run(slash('doctor'))).toEqual({})
+  expect(room.logs.slice(before)).toEqual(['ok    node 24.11.1', 'ok    home /h', 'fix   Tailscale is Stopped'])
+  await $.session.end(END)
+})
+
 test('/room is declared immediate: typed mid-turn it runs at once, never queued behind the turn', async ($, on) => {
   const clock = mock.clock(on)
   const declared: unknown[] = []

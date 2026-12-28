@@ -69,11 +69,13 @@ import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
 /** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 10;
+export const API_VERSION = 11;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
 
+/** What a request says when no daemon runs in the home, as before the first /room there; one that runs and is silent says otherwise. */
+export const NOT_RUNNING = 'sub-human isn\'t running; nothing was done';
 export function socketFile(home: string): string { return `${home}/daemon.sock`; }
 /** The longest socket path every platform binds, in bytes (macOS's sun_path holds 104 with its NUL). */
 export const SOCKET_MAX = 103;
@@ -164,6 +166,8 @@ export interface Ask {
   /** The name the joiner is let in as when `name` is in the room from another machine (`holder`). */
   readonly as?: string;
   readonly holder?: string;
+  /** The joiner's sub-human is too old to say its version at the knock (R33): only a try tells whether it can talk. */
+  readonly older?: true;
 }
 export type LinkPhase = 'waiting' | 'connecting' | 'online' | 'offline' | 'host_away' | 'stopped';
 /** Whether a link in `phase` can't reach the room's host now (R34). */
@@ -312,7 +316,7 @@ const answers: { readonly [O in Op]: v.GenericSchema<unknown, Answers[O]> } = {
   uninvite: v.null(),
   asks: v.object({ asks: v.array(v.object({
     id: name, code: name, kind: v.picklist(['admit', 'again', 'leaked']), name, expected: name, machine: v.string(), check: v.string(), member: v.boolean(),
-    as: v.exactOptional(name), holder: v.exactOptional(v.string()),
+    as: v.exactOptional(name), holder: v.exactOptional(v.string()), older: v.exactOptional(v.literal(true)),
   })) }),
   admit: v.null(),
   kick: v.null(),

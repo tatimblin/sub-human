@@ -104,7 +104,7 @@
     },
     "log: (text: string, options?: UiLogOptions) => void;"
    ],
-   "note": "The room's line (R15b) at the end of the dim hint under the prompt (PromptHint's tail), not $.ui.status, which Claude Code draws as '⚠ sub-human: …' (docs/internals/v2-status-line.md); no line where no terminal draws the hint. $.ui.log for one-line notices and debug lines, drawn after the plugin's name (on 2.1.330 and 2.1.341 alike), so a line never starts with 'sub-human' itself; a dropped prompt's reason and a command hook's answer get no name and keep theirs."
+   "note": "The room's line (R15b) at the end of the dim hint under the prompt (PromptHint's tail), not $.ui.status, which Claude Code draws as '⚠ sub-human: …' (docs/internals/v2-status-line.md); no line where no terminal draws the hint. $.ui.log for one-line notices and debug lines, drawn after the plugin's name (on 2.1.330 and 2.1.341 alike), a newline in one drawn as U+FFFD (so an answer of several lines is logged line by line), so a line never starts with 'sub-human' itself; a dropped prompt's reason and a command hook's answer get no name and keep theirs."
   },
   {
    "id": "ask-card",
@@ -290,7 +290,7 @@
     "register: (tool: ToolSpec) => Promise<",
     "'tool.run': ToolCallInput;"
    ],
-   "note": "Claude's tools (share, read, plan, task) are the module's; there is no MCP server."
+   "note": "Claude's tools (share, read, plan, task) are the module's; there is no MCP server. 2.1.323 has no tool.run, and a module that registers an unknown event doesn't load, so commands/bare.ts CC_NEEDED names the oldest version for the person. Not plugin.json `engines`: Claude Code would then install the newest tag that names no range (1.0.1) in its place."
   },
   {
    "id": "node-children",

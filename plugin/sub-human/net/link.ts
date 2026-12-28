@@ -19,9 +19,9 @@ import { fold } from '../core/fold.js';
 import type { Ended, Keepable, Kept } from '../core/outbox.js';
 import { KEEP_MS, endedLine, keepable, retryIn } from '../core/outbox.js';
 import type { LinkEffect, LinkEvent, LinkState, Timer, Timings } from '../core/link-engine.js';
-import { initial, step } from '../core/link-engine.js';
+import { SKEWED, initial, step } from '../core/link-engine.js';
 import type { ToHost } from '../core/protocol.js';
-import { decodeToLink, encode, hello, negotiate, skewLine } from '../core/protocol.js';
+import { MIN_VERSION, VERSION, decodeToLink, encode, hello, negotiate, skewLine } from '../core/protocol.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
 import { decodeDoc, parseJson } from '../core/schema.js';
@@ -122,7 +122,7 @@ export class LinkSet {
     if (hosted) return err(`this machine already hosts room ${code}; nothing was sent`);
     let ch: Channel, stream: Duplex | null = null;
     try {
-      const pay = { code, name, machine: this.o.machine, mac: mac(inv.value, this.o.key.pub).toString('base64url'), caps: ['named'] };
+      const pay = { code, name, machine: this.o.machine, mac: mac(inv.value, this.o.key.pub).toString('base64url'), caps: ['named'], version: VERSION, min: MIN_VERSION };
       stream = await this.o.dial(via, code);
       ch = await connect(stream, { s: this.o.key, rs: hostKey, payload: Buffer.from(JSON.stringify(pay)) });
     } catch (e) {
@@ -212,7 +212,8 @@ class Link {
   }
 
   start(): void {
-    if (this.file.stopped !== undefined) { this.status = { phase: 'stopped', why: this.file.stopped }; return; }
+    // a skew ended with the update that restarted this daemon, or is found again by dialling; the rest are for good
+    if (this.file.stopped !== undefined && this.file.stopped !== SKEWED) { this.status = { phase: 'stopped', why: this.file.stopped }; return; }
     this.run({ type: 'start' });
     const tick = (): void => { this.run({ type: 'tick' }); this.ticking = this.clock.after(this.state.timings.tickMs, tick); };
     this.ticking = this.clock.after(this.state.timings.tickMs, tick);

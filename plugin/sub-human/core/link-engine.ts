@@ -5,7 +5,7 @@
  *
  * One connection at a time, each an id: dial -> connected (channel up, hellos agreed) -> subscribe -> synced -> online,
  * where flush re-sends the member's documents and starts its kept writes (core/outbox.ts). A failure goes offline and retries after a
- * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good. A ping
+ * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good (a skew until a restart). A ping
  * every pingMs; no pong within pongMs is a dead, half-open connection. tick every tickMs: a gap or a backwards jump is
  * sleep or a clock change, and like a network change it checks now: a ping when online, else a dial now, dropping a
  * dial or a sync under way, which may never finish. A dial not synced within dialMs is dropped too.
@@ -54,10 +54,12 @@ export type LinkEffect =
   | { type: 'status'; phase: Phase; why: string | null }
   | { type: 'finish'; why: string };
 
+/** Why a link stopped on a version skew: until a side updates, so a restart dials again (net/link.ts). */
+export const SKEWED = 'the host and this machine run different sub-human versions';
 const BYE: Readonly<Record<ByeReason, string>> = {
   kicked: 'the host removed you from this room',
   refused: 'the host did not let this machine in',
-  skew: 'the host and this machine run different sub-human versions',
+  skew: SKEWED,
   host_away: 'host away',
   closed: 'the host closed the connection',
 };

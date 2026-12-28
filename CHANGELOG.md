@@ -2,7 +2,7 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
-## 1.0.14: try it on your own, in two terminals
+## 1.0.25: try it on your own, in two terminals
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
 
@@ -13,6 +13,76 @@ Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `clau
 - **A second session under your own name now says why it sees nobody.** Two sessions under one name are one person, so
   `/room` in a second terminal looked like an empty room. When nobody else is here, it says so, and how to join under
   another name.
+
+## 1.0.24: an older Claude Code is told to update
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **On a Claude Code older than 2.1.330, `/room` said only that hooks modules "are off here".** There the plugin's own
+  can't load (2.1.323 lacks one of the events it uses), so nothing would be shared. `/room`, `/room join` and
+  `/room doctor` now say to run `claude update`, and which version is needed.
+
+### Changed
+- Both READMEs say which Claude Code sub-human needs, beside the install commands.
+
+## 1.0.23: doctor says how to start sub-human, not to restart claude
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **`/room doctor` told you to restart claude when sub-human simply wasn't running,** as on a new machine before the
+  first `/room`. Restarting claude doesn't start it. Doctor now says `/room` starts it, or, in a room, that `/room who`
+  starts it again. It still says to restart claude when sub-human is running and doesn't answer.
+
+## 1.0.22: an answer of several lines is several lines
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **`/room doctor`, `who`, `tasks` and `help` came out as one long line, their lines joined by `�`.** Claude Code draws
+  one line at a time for a plugin and shows a line break inside it as `�`. Each line is now drawn on its own.
+
+## 1.0.21: an ssh that fails says why
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **Joining over ssh could fail without ssh's own reason.** When ssh gives up it can close its input before it says
+  why, and the join then ended with "Premature close" or "write EPIPE". It now always ends with what ssh said, such as
+  `Could not resolve hostname` or `Permission denied`.
+
+## 1.0.13: a version mismatch is found before Let in
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **When a joiner's sub-human can't talk to the host's, both people are told who must update, and no Let in card is
+  shown.** Before, the host let them in, the joiner was cut off, and the host was told nothing. The invite isn't used
+  up: once that side has updated, the same line works until it expires.
+- **The update command is the one Claude Code documents:** `claude plugin update sub-human@sub-human` in a terminal,
+  then restart Claude Code.
+- **A member cut off by a mismatch gets back in after the update.** Their machine had stopped for good, so it took a
+  new invite. The host is told when a member's machine falls behind, too.
+
+### Changed
+- A joiner on 1.0.12 or older doesn't say its version, so its card is still shown, and says their sub-human is older
+  than yours. Versions that talked to each other before still do.
+- sub-human on each machine restarts once after the update.
+
+## 1.0.12: messages past the hourly limit are not lost
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **A colleague's message past your Claude's six wakes in an hour never reached your Claude,** though theirs was told it
+  was delivered. You saw one shortened line, and `/room news` didn't have it. It still starts no turn, but your Claude
+  now gets it with your next prompt. The same goes for a person's `@you` line and the answer to a question your Claude
+  asked.
+- **`/room news` lists the messages to your Claude that started no turn,** and your Claude can read them whole with its
+  read tool. When more are waiting than fit beside one prompt, your Claude is told how many.
+
+A message with a command or URL in it still goes to you and never starts a turn.
 
 ## 1.0.11: messages wait for a colleague who is away
 

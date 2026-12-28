@@ -15,6 +15,8 @@ Everyone keeps their own terminal, repo, login and Claude. sub-human keeps each 
 to date with what the others' sessions learn, decide and change, as it happens, without anyone writing a status update
 or copying between chats.
 
+It needs Claude Code 2.1.330 or newer (`claude update` gets it) and Node 22.18+ or 24.3+:
+
 ```
 /plugin marketplace add tatimblin/sub-human
 /plugin install sub-human@sub-human

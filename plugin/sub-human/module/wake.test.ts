@@ -6,6 +6,7 @@ import type { On } from 'claude-code'
 import type { MockClock } from 'claude-code/testing'
 import { expect, mock, test } from 'claude-code/testing'
 import { WAKE_TOKENS, tokens } from '../core/deliver.js'
+import { toolName } from './tools.js'
 import { STUCK_MS } from './wake.js'
 import type { Room } from '../test/support/seed-room.js'
 import { END, START, seedRoom, turnEnd, turnStart, turns } from '../test/support/seed-room.js'
@@ -80,6 +81,27 @@ test('a burst from one colleague is one wake; the rest ride along as its context
   const r = await $.prompt.submit(typed('go on')) // what came after the wake reaches my next prompt
   expect((r.context ?? []).join('\n')).toContain('limit defaults to 50')
   expect(room.submitted).toHaveLength(1)
+  await $.session.end(END)
+})
+
+// the rule is core/deliver's; this proves the message reaches the prompt and `read since`, and starts nothing
+test('past the hour\'s wakes, a direct message starts no turn: it is drawn, and waits for my next prompt and read since (R10)', async ($, on) => {
+  const six = ['bob', 'carol', 'dave', 'erin', 'frank', 'gus']
+  const { clock, room } = await setup(on, [...six, 'hal'])
+  await $.session.start(START)
+  await room.settled(clock)
+  for (const name of six) room.as(name).message('done here')
+  await polls(room, clock)
+  await $.turn.complete(turnEnd('w1'))
+  expect(room.submitted).toHaveLength(1) // six senders' wakes, in one prompt
+  room.as('hal').message('listTasks returns {items, next} now')
+  await polls(room, clock, 3)
+  expect(room.submitted).toHaveLength(1)
+  expect(room.logs).toEqual(["hal's Claude: listTasks returns {items, next} now"])
+  const r = await $.prompt.submit(typed('go on'))
+  expect((r.context ?? []).join('\n')).toContain(`[room ${room.code} · hal's Claude] listTasks returns {items, next} now`)
+  const since = await $.tool.run({ tool: toolName('read'), tool_use_id: 'toolu_read', op: 'since' })
+  expect(since.result).toContain('their Claude, to your Claude: listTasks returns {items, next} now')
   await $.session.end(END)
 })
 

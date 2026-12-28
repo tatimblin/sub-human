@@ -1,6 +1,7 @@
 // `/room doctor`: one line per check, each `ok` or `fix` (with what to do).
-import { SOCKET_MAX, socketFile } from '../core/api.js';
+import { NOT_RUNNING, SOCKET_MAX, socketFile } from '../core/api.js';
 import { parseContract } from '../core/cc/contract.js';
+import { CC_NEEDED } from './bare.js';
 import type { Ctx, Verb } from './types.js';
 import { say } from './types.js';
 
@@ -39,10 +40,16 @@ async function writable(ctx: Ctx): Promise<Line[]> {
 
 async function moduleOn(ctx: Ctx): Promise<Line> {
   const s = await ctx.daemon.status();
+  // the first command that writes starts the daemon (commands/daemon.ts); a restart of claude alone doesn't
+  if (!s.ok && s.error === NOT_RUNNING) {
+    return await ctx.sessions.get(ctx.session)
+      ? ['fix', 'sub-human isn\'t running, and this session is in a room; /room who starts it again']
+      : ['ok', 'sub-human isn\'t running yet; /room starts it'];
+  }
   if (!s.ok) return ['fix', `sub-human did not answer (${s.error}); restart claude`];
   return s.value.sessions > 0
     ? ['ok', `hooks module on in ${s.value.sessions} session${s.value.sessions === 1 ? '' : 's'} here`]
-    : ['fix', 'no session\'s hooks module has reached sub-human; check that plugin hooks modules are allowed, then restart claude'];
+    : ['fix', `no session's hooks module has reached sub-human; it needs Claude Code ${CC_NEEDED} or newer (run claude update) and plugin hooks modules allowed, then restart claude`];
 }
 
 /** The version the plugin was checked on, against the versions this machine's sessions told the daemon they run. */
