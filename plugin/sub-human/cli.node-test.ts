@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homeLost, hook, parse, terminal, USAGE } from './cli.js';
+import { MODULES_OFF } from './commands/bare.js';
 import { HELP } from './commands/help.js';
 import { call } from './net/daemon/client.js';
 import { fakeHome } from './test/support/fake-daemon.js';
@@ -80,7 +81,7 @@ test('node.sh, through the real daemon: no join before the module pings (C1); th
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-')); // short: a socket path holds at most 103 bytes
   homes.push(home);
   const off = run('expand', expansion(''), home);
-  assert.equal(Reflect.get(JSON.parse(off.out), 'reason'), "sub-human: Nobody joined: sharing needs Claude Code's hooks modules, which are off here.");
+  assert.equal(Reflect.get(JSON.parse(off.out), 'reason'), `sub-human: ${MODULES_OFF}`);
   assert.ok(!fs.existsSync(path.join(home, 'rooms')), 'no room, so no presence');
   assert.ok((await call(home, { op: 'ping', session: SID })).ok); // the module's first ping, in no room
   const joined = run('expand', expansion(''), home);

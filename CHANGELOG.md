@@ -2,6 +2,18 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.24: an older Claude Code is told to update
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **On a Claude Code older than 2.1.330, `/room` said only that hooks modules "are off here".** There the plugin's own
+  can't load (2.1.323 lacks one of the events it uses), so nothing would be shared. `/room`, `/room join` and
+  `/room doctor` now say to run `claude update`, and which version is needed.
+
+### Changed
+- Both READMEs say which Claude Code sub-human needs, beside the install commands.
+
 ## 1.0.11: messages wait for a colleague who is away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

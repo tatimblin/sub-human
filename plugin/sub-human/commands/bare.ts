@@ -6,8 +6,13 @@ import { OPENED, nameFrom } from '../core/join.js';
 import type { Ctx, Verb } from './types.js';
 import { refused, say } from './types.js';
 
-/** Where the hooks module isn't running, nothing would be shared (C1): the command joins nobody and says so. */
-export const MODULES_OFF = "Nobody joined: sharing needs Claude Code's hooks modules, which are off here.";
+/** The oldest Claude Code the hooks module is known to load on; the READMEs name it too (contract tool-register). */
+export const CC_NEEDED = '2.1.330';
+/**
+ * Where the hooks module isn't running, nothing would be shared (C1): the command joins nobody and says so. It can't
+ * tell an older Claude Code from a policy, so it names both.
+ */
+export const MODULES_OFF = `Nobody joined: sharing needs Claude Code's hooks modules, which aren't running here. They need Claude Code ${CC_NEEDED} or newer (run claude update, then restart claude), and a managed machine's policy can turn them off.`;
 
 export const bare: Verb = async (args, ctx) => {
   const code = args.find(a => CODE.test(a));

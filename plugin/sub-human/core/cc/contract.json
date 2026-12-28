@@ -290,7 +290,7 @@
     "register: (tool: ToolSpec) => Promise<",
     "'tool.run': ToolCallInput;"
    ],
-   "note": "Claude's tools (share, read, plan, task) are the module's; there is no MCP server."
+   "note": "Claude's tools (share, read, plan, task) are the module's; there is no MCP server. 2.1.323 has no tool.run, and a module that registers an unknown event doesn't load, so commands/bare.ts CC_NEEDED names the oldest version for the person. Not plugin.json `engines`: Claude Code would then install the newest tag that names no range (1.0.1) in its place."
   },
   {
    "id": "node-children",

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { sessionFile } from '../core/api.js';
 import { runCommand } from './index.js';
+import { CC_NEEDED, MODULES_OFF } from './bare.js';
 import { nodeRuns } from './doctor.js';
 import type { Ctx } from './types.js';
 import { PROBED, fakeHome } from '../test/support/fake-daemon.js';
@@ -165,7 +166,7 @@ test('join: the line is dialled for this session as the git name, answered at on
   const fake = fakeHome();
   const line = `ssh://devbox/otter-4821?port=7420#${'0'.repeat(77)}`;
   fake.modules = false;
-  assert.deepEqual(await runCommand(`join ${line}`, testCtx(fake)), { kind: 'refused', text: "Nobody joined: sharing needs Claude Code's hooks modules, which are off here." });
+  assert.deepEqual(await runCommand(`join ${line}`, testCtx(fake)), { kind: 'refused', text: MODULES_OFF });
   fake.modules = true;
   assert.deepEqual(await runCommand(`join ${line}`, testCtx(fake)), { kind: 'say', text: 'Tell the host: 1f2e-3d4c. Waiting to be let into otter-4821…' });
   assert.deepEqual(fake.calls.filter(c => c.startsWith('dial')), ['dial alice session-1'], 'one dial, and nothing before modules were on');
@@ -217,4 +218,17 @@ test('nodeRuns: 22.18+, 24.3+, 25 on; never 23', () => {
   for (const [v, want] of [['22.18.0', true], ['22.17.9', false], ['23.11.0', false], ['24.2.0', false], ['v24.3.0', true], ['25.0.0', true], ['20.1.0', false]] as const) {
     assert.equal(nodeRuns(v), want, v);
   }
+});
+
+test('where the module can\'t load, /room, /room join and doctor say which Claude Code is needed and how to update; the READMEs name the same one (C1)', async () => {
+  const fake = fakeHome();
+  fake.modules = false;
+  fake.sessions = 0;
+  const ctx = testCtx(fake, { run: {} });
+  const said = [(await runCommand('alice', ctx)).text, (await runCommand('join ssh://devbox/otter-4821?port=7420#0 alice', ctx)).text, (await runCommand('doctor', ctx)).text.split('\n')[2]];
+  for (const text of said) assert.match(must(text, 'the line'), new RegExp(`Claude Code ${CC_NEEDED.replaceAll('.', '\\.')} or newer \\(run claude update`));
+  const read = (rel: string): Promise<string> => fs.readFile(new URL(rel, import.meta.url), 'utf8');
+  for (const rel of ['../README.md', '../../../README.md']) assert.ok((await read(rel)).includes(`needs Claude Code ${CC_NEEDED} or newer`), rel);
+  const [need, probed] = [CC_NEEDED, PROBED].map(v => Number(v.split('.')[2]));
+  assert.ok(must(need, 'needed') <= must(probed, 'probed'), 'never newer than the one it was checked on');
 });
