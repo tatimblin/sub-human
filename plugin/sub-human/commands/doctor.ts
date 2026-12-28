@@ -1,6 +1,6 @@
 // `/room doctor`: one line per check, each `ok` or `fix` (with what to do).
 import type { Pathway } from '../core/api.js';
-import { NOT_RUNNING, SOCKET_MAX, socketFile } from '../core/api.js';
+import { NOT_RUNNING, SOCKET_MAX, flagsBut, socketFile } from '../core/api.js';
 import { parseContract } from '../core/cc/contract.js';
 import { CC_NEEDED } from './bare.js';
 import type { Ctx, Verb } from './types.js';
@@ -113,7 +113,7 @@ async function tailscale(ctx: Ctx): Promise<Line> {
 /** An iroh invite or join, the default, needs iroh's binary, which the first one fetches into the home (R29d). */
 async function iroh(ctx: Ctx): Promise<Line> {
   const { VERSION, fetched, platform } = await import('../net/pathways/iroh.js');
-  if (platform() === null) return ['fix', 'iroh has no build for this machine; invite with /room invite --public, --tailnet or --ssh'];
+  if (platform() === null) return ['fix', `iroh has no build for this machine; invite with /room invite ${flagsBut('iroh')}`];
   if (await fetched(ctx.config.home)) return ['ok', `iroh ${VERSION} is here, so an invite or join works without Tailscale or ssh`];
   return ['ok', 'iroh isn\'t here yet; the first invite or join fetches it (about 6 MB) from npm'];
 }

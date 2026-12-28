@@ -9,6 +9,8 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import type { Duplex } from 'node:stream';
 import * as v from '../vendor/valibot.mjs';
+import type { Address } from '../core/address.js';
+import { addressSchema } from '../core/address.js';
 import type { Answers, LinkStatus, Op, RoomRequest } from '../core/api.js';
 import { HOST_AWAY as AWAY, KEPT, decodeAppendDraft, readAnswer } from '../core/api.js';
 import type { RoomState } from '../core/entries.js';
@@ -33,8 +35,8 @@ import { open } from './seal.js';
 import type { Channel, KeyPair } from './channel.js';
 import { NoiseError, connect } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
-import type { Address } from './invite.js';
 import { mac, parse } from './invite.js';
+import { NotYet, strategyFor } from './pathways/strategies.js';
 
 /** A kept write as the host takes it: an append, a message, or a call, each under the write's id. */
 function sent(k: Kept): ToHost {
@@ -42,8 +44,6 @@ function sent(k: Kept): ToHost {
   return q.op === 'append' ? { t: 'append', entry: q.draft } : q.op === 'message' ? { t: 'message', id: k.id, to: q.to, from: q.from, text: q.text } : { t: 'call', id: k.id, req: q };
 }
 
-/** A pathway that isn't ready on this machine yet, though it will be: its message says what to do, not the host. */
-export class NotYet extends Error {}
 /** A pathway's one job: a byte stream to the host the line names. */
 export type Dial = (via: Address, code: string) => Promise<Duplex>;
 /** The link's part of the clock. */
@@ -57,11 +57,7 @@ type Reply = Result<unknown> & { readonly again?: true };
 
 const linkRecord = v.object({
   code: v.string(), name: v.string(), hostKey: v.string(), stopped: v.exactOptional(v.string()),
-  via: v.variant('kind', [
-    v.object({ kind: v.literal('https'), origin: v.string() }),
-    v.object({ kind: v.literal('ssh'), host: v.string(), user: v.nullable(v.string()), sshPort: v.nullable(v.number()), port: v.number() }),
-    v.object({ kind: v.literal('iroh'), id: v.string() }),
-  ]),
+  via: addressSchema,
 });
 type LinkFile = v.InferOutput<typeof linkRecord>;
 
@@ -133,9 +129,7 @@ export class LinkSet {
       const why = stream?.errored ?? e;
       if (why instanceof NoiseError) return err('whoever answered is not the host the line names; nothing was sent. Ask the host for a new invite');
       if (why instanceof NotYet) return err(why.message);
-      // an iroh line that finds no way through: the other pathways are the host's to choose
-      const other = via.kind === 'iroh' ? '. Ask the host for an invite made with --public, --tailnet or --ssh' : '';
-      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${other}`);
+      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${strategyFor(via.kind).otherwise ?? ''}`);
     }
     this.joining.set(code, { phase: 'waiting', why: null });
     let over = false;

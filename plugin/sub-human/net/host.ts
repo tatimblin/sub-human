@@ -13,7 +13,7 @@ import fs from 'node:fs/promises';
 import type { Duplex } from 'node:stream';
 import * as v from '../vendor/valibot.mjs';
 import type { Ask, Pathway, RoomRequest } from '../core/api.js';
-import { decodeRequest } from '../core/api.js';
+import { PATHWAYS, decodeRequest } from '../core/api.js';
 import type { LogLine, RoomState } from '../core/entries.js';
 import type { ByeReason, Hello, Message, ToLink } from '../core/protocol.js';
 import { decodeToHost, encode, hello, negotiate, skewLine } from '../core/protocol.js';
@@ -24,19 +24,20 @@ import { writeAtomic } from '../store/atomic.js';
 import type { Channel, KeyPair } from './channel.js';
 import { HANDSHAKE_MS, accept } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
-import type { Address, InviteRecord } from './invite.js';
+import type { InviteRecord } from './invite.js';
 import { mint, verify } from './invite.js';
 import { nameFrom } from '../core/join.js';
 import { LIMITS, isMember } from '../core/entries.js';
 import type { Rated, Window } from '../core/host-rules.js';
-import { ADMIT_MS, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, sshAddress } from '../core/host-rules.js';
+import { ADMIT_MS, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet } from '../core/host-rules.js';
 import { parseProxy } from './proxy-v2.js';
+import { INVITES, isPublished } from './pathways/strategies.js';
 import { acceptWs } from './pathways/tailscale.js';
 
 /** A machine let into a room: its link key, the member it writes as, the invite it came in on. */
 interface LinkRecord { key: string; code: string; name: string; machine: string; invite: string; kicked: boolean }
 /** The listener's port and the forwards publishing it are kept, so a restart serves the lines and links out there. */
-type Published = Exclude<Pathway, 'ssh'>;
+export type Published = Exclude<Pathway, 'ssh'>;
 interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; forwards: Published[] }
 /**
  * A forward that publishes this host: Funnel's or Serve's https origin for the listener (net/pathways/tailscale.ts),
@@ -82,7 +83,7 @@ const stateSchema = v.object({
   invites: v.array(v.object({ id: v.string(), code: v.string(), name: v.string(), macKey: v.string(), expiresAt: v.number(), state: v.picklist(['open', 'pending', 'used', 'dead']) })),
   links: v.array(v.object({ key: v.string(), code: v.string(), name: v.string(), machine: v.string(), invite: v.string(), kicked: v.boolean() })),
   port: v.number(),
-  forwards: v.array(v.picklist(['public', 'tailnet', 'iroh'])),
+  forwards: v.array(v.picklist(PATHWAYS.filter(isPublished))),
 });
 
 interface Live {
@@ -147,11 +148,12 @@ export class Host {
     if (this.s.forwards.every(m => this.forwards.has(m))) return;
     setTimeout(() => { if (this.server) void this.republish(port, Math.min(ms * 2, REPUBLISH_MAX_MS)); }, ms).unref();
   }
-  /** The forward for `mode`, brought up if it isn't: one at a time, so an invite and a retry never make two of one. */
+  /** The forward for `mode`, brought up if it isn't and kept for the next start: one at a time, so an invite and a retry never make two of one. */
   private publish(mode: Published, port: number): Promise<Result<Forward>> {
     const up = async (): Promise<Result<Forward>> => {
       const had = this.forwards.get(mode), f = had ? ok(had) : await this.o.expose(mode, port);
       if (f.ok) this.forwards.set(mode, f.value);
+      if (f.ok && !this.s.forwards.includes(mode)) await this.save(s => ({ ...s, forwards: [...s.forwards, mode] }));
       return f;
     };
     this.rising = this.rising.then(up, up);
@@ -202,19 +204,12 @@ export class Host {
     if (!isMember(st.value, req.from)) return err(`${req.from} is not in ${req.code}`);
     if (st.value.members.some(m => m.name === req.name && m.kicked)) return err(`${req.name} was removed from ${req.code}`);
     const port = await this.listen();
-    let via: Address;
-    if (req.via === 'ssh') {
-      const a = sshAddress(this.o.sshAddr);
-      if (!a) return err(`"${this.o.sshAddr}" is not an ssh address. Set SUB_HUMAN_SSH_ADDR to [user@]host`);
-      via = { kind: 'ssh', ...a, port };
-    } else {
-      const mode = req.via, f = await this.publish(mode, port);
-      if (!f.ok) return f;
-      if (!this.s.forwards.includes(mode)) await this.save(s => ({ ...s, forwards: [...s.forwards, mode] }));
-      via = mode === 'iroh' ? { kind: 'iroh', id: f.value.origin } : { kind: 'https', origin: f.value.origin };
-    }
+    const up = isPublished(req.via) ? await this.publish(req.via, port) : ok({ origin: this.o.sshAddr });
+    if (!up.ok) return up;
+    const via = INVITES[req.via].address(up.value.origin, port);
+    if (!via.ok) return via;
     const now = this.o.now();
-    const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via, now, ttlMs: INVITE_TTL_MS });
+    const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via: via.value, now, ttlMs: INVITE_TTL_MS });
     await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt + (i.state === 'open' ? EXPIRED_KEPT_MS : 0) && i.state !== 'dead'), record] }));
     const w = await this.o.rooms.write(req.code, [{ kind: 'invite', invite: record.id, name: req.name, expires: record.expiresAt, from: req.from, by: 'person' }]);
     return w.ok ? ok({ line, id: record.id, expires: record.expiresAt }) : w;

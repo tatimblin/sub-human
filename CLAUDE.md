@@ -26,7 +26,7 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
     `bridge.ts` (the daemon's socket), `session.ts` (the parts' shared plain data).
   - `commands/` one file per `/room` verb, `hooks.ts` the four command hooks of `hooks/hooks.json`.
   - `net/` the daemon only: `daemon.ts` and `daemon/` (rooms, pointers, the net ops, client), `channel.ts` (Noise
-    XK), `pathways/` (tailscale, ssh, iroh, pipe), `host.ts`, `link.ts`, `invite.ts`, `proxy-v2.ts`.
+    XK), `pathways/` (`strategies.ts`, which one applies; tailscale, ssh, iroh, pipe), `host.ts`, `link.ts`, `invite.ts`, `proxy-v2.ts`.
   - top level: `cli.ts` (the one node entry; `hooks/node.sh` finds node), `keys.ts`, `home.ts`, `config.ts`,
     `resolve-ts.ts`. `vendor/`: committed ESM builds of valibot, ignore, diff and ws, with `VENDOR.json`.
   - tests beside the code; `test/` holds scenes, net tests, fixtures (`fixtures/cc/`, its `index.json` names the version recorded on) and `support/`.

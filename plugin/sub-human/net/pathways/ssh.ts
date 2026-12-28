@@ -3,9 +3,9 @@
 // BatchMode, since the daemon has no terminal to ask a password on. Needs AllowTcpForwarding on the host's sshd.
 import { spawn } from 'node:child_process';
 import { Duplex, PassThrough, Writable } from 'node:stream';
-import type { Address } from '../invite.js';
+import type { AddressOf } from '../../core/address.js';
 
-type Ssh = Extract<Address, { kind: 'ssh' }>;
+type Ssh = AddressOf<'ssh'>;
 
 export function sshArgs(via: Ssh): string[] {
   return [

@@ -150,6 +150,10 @@ export const PATHWAYS: readonly ['iroh', 'public', 'tailnet', 'ssh'] = ['iroh', 
 /** What an invite uses unless a flag or SUB_HUMAN_INVITE names another: the one place the default is set. */
 export const DEFAULT_INVITE: Pathway = 'iroh';
 export type Pathway = (typeof PATHWAYS)[number];
+/** `a, b or c`. */
+export const either = (xs: readonly string[]): string => [xs.slice(0, -1).join(', '), ...xs.slice(-1)].filter(Boolean).join(' or ');
+/** The flags of `/room invite`, as a line offers them, without the pathways it is about. */
+export const flagsBut = (...not: readonly Pathway[]): string => either(PATHWAYS.filter(p => !not.includes(p)).map(p => `--${p}`));
 /**
  * A dial for the host: a joiner to let in (admit); or a line dialled a second time, both dials refused: before anyone
  * was let in with it (again), or after `name` was (leaked, and the card offers to kick them).

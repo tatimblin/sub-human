@@ -2,6 +2,14 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.8: the ways to connect share one shape
+
+Nothing changes in use. Invites already sent and rooms already joined work as before.
+
+### Changed
+- iroh, Tailscale and ssh are now three strategies behind one interface, looked up by the kind of address an invite names.
+  Choosing between them was spread over the invite, host, link and daemon code.
+
 ## 1.1.7: one rule for who still has to answer a plan
 
 ### Fixed
