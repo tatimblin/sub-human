@@ -83,7 +83,7 @@ string, with **Let in** and **Refuse**: compare the two, then answer. Once you l
 in the room by itself, and she sees one line saying so. If someone else uses the line too, nobody gets in with it and
 you are told, with a one-key removal if it had already let someone in.
 
-The line works once, for whoever you let in. `/room invite jess` says who it's for: if someone else uses it, your card says
+The line works once, for whoever you let in. If you're away when someone uses it, they can type the same line again later. `/room invite jess` says who it's for: if someone else uses it, your card says
 so, which helps when you have several invites out.
 
 **Other ways to connect.** You don't have to pick one. If you know you want another:

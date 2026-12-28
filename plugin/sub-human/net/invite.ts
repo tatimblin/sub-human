@@ -29,7 +29,7 @@ export type Address =
 
 export interface Invite { code: string; hostKey: Buffer; secret: Buffer; via: Address }
 
-/** open → pending (dialled, waiting on the host's answer) → used; refused or taken back is dead. */
+/** open → pending (dialled, waiting on the host's answer) → used, or open again when nobody answered; refused or taken back is dead. */
 export type InviteState = 'open' | 'pending' | 'used' | 'dead';
 
 /** The host's record of a line. It holds the MAC key, never the secret, so it cannot rebuild the line. */

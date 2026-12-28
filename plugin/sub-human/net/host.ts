@@ -55,6 +55,8 @@ export interface HostOptions {
   /** Holds off sleep while a link is live (R28); answers the release. */
   readonly awake: () => () => void;
   readonly rates?: Partial<Record<Rated, number>>;
+  /** How long a card waits for an answer; ADMIT_MS unless a test says. */
+  readonly admitMs?: number;
 }
 
 const short = v.pipe(v.string(), v.maxLength(256));
@@ -89,11 +91,12 @@ const BYE_MS = 1000;
 const RELAY_MS = 10_000;
 /** Told to whoever proves an expired line; the joiner's session puts "You did not join CODE:" before it. */
 const EXPIRED = 'this invite has expired. Ask for a new one';
+const UNANSWERED = 'the host didn\'t answer. Type the same line again later';
 type Outgoing = ToLink | (() => Promise<ToLink | null>);
 /** An ask shown to the host's sessions. A joiner's carries its invite and key, and the dial now waiting on it (gen). */
 interface Waiting {
-  ask: Ask; readonly shown: Set<string>; answer?: (yes: boolean) => void;
-  readonly invite?: string; readonly key?: string; gen: number; decided?: Promise<boolean>;
+  ask: Ask; readonly shown: Set<string>; answer?: (yes: boolean | null) => void; // null: nobody answered
+  readonly invite?: string; readonly key?: string; gen: number; decided?: Promise<boolean | null>;
 }
 /** The name for `n`'s kth (from 2) machine: a member name still (core/join.ts nameFrom), never a session's NAME-N title. */
 const suffixed = (n: string, k: number): string => `${n.slice(0, 32 - String(k).length)}${k}`;
@@ -124,7 +127,8 @@ export class Host {
 
   async start(): Promise<void> {
     const r = parseJson(stateSchema, await fs.readFile(this.file, 'utf8').catch(() => ''));
-    if (r.ok) this.s = r.value;
+    // a line pending when this machine stopped was never answered: it works again
+    if (r.ok) this.s = { ...r.value, invites: r.value.invites.map(i => (i.state === 'pending' ? { ...i, state: 'open' } : i)) };
     if (!this.wanted()) return;
     const port = await this.listen();
     for (const mode of this.s.forwards) {
@@ -142,7 +146,7 @@ export class Host {
   /** Links are told the host is away; the forwards stay up while anyone may come back through them. */
   async stop(): Promise<void> {
     for (const l of this.live) this.bye(l, 'host_away');
-    for (const w of this.waiting.values()) w.answer?.(false);
+    for (const w of this.waiting.values()) w.answer?.(null);
     await Promise.all([...this.live].map(l => l.out));
     if (!this.wanted() && this.s.forwards.length) {
       await Promise.all([...this.forwards.values()].map(f => f.off().catch(() => undefined)));
@@ -396,7 +400,7 @@ export class Host {
     }
     const w: Waiting = { ask: { ...ask, kind: 'admit' }, shown: new Set(), invite: rec.id, key, gen: 0 };
     w.decided = new Promise(res => {
-      const t = setTimeout(() => { res(false); }, ADMIT_MS);
+      const t = setTimeout(() => { res(null); }, this.o.admitMs ?? ADMIT_MS);
       w.answer = y => { clearTimeout(t); res(y); };
     });
     // pending and waiting before the save's await, so a dial of the line in the meantime finds both and refuses this one
@@ -442,7 +446,12 @@ export class Host {
     const yes = await w.decided;
     const { invite = '', key = '' } = w, code = w.ask.code;
     if (gen !== w.gen) return null; // a later dial of the same machine took this one's place
-    if (!yes) { this.waiting.delete(w.ask.id); await this.setInvite(invite, 'dead'); return null; }
+    if (!yes) {
+      // only a Refuse ends the line: a host away from the screen hasn't answered, and the same line works again later
+      this.waiting.delete(w.ask.id);
+      await this.setInvite(invite, yes === null ? 'open' : 'dead');
+      return yes === null ? UNANSWERED : null;
+    }
     // the name picked again now (the dial still waiting, so its name counts for every other one meanwhile), and
     // claimed before the next await: two dials let in at once never get the same one
     const st = await this.o.rooms.state(code);
