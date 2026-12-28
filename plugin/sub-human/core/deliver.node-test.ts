@@ -70,6 +70,12 @@ test('the three wakes: a person\'s line naming me, a direct message, an answer t
   const asked: State = { ...start(), asked: { at: NOW, to: 'bob' } };
   assert.equal(kind(deliver(entry(post('bob', 'claude', '3000', 'ann'), NOW - 1), me(), asked, NOW + 10)), 'context');
   assert.equal(kind(deliver(entry(post('bob', 'claude', '3000', 'ann'), NOW + 1), me(), asked, NOW + 10)), 'wake');
+  // one asked by direct message is timed by this machine's clock, not the host's: an answer stamped earlier still counts
+  const direct: State = { ...start(), asked: { at: NOW, to: 'bob', direct: true } };
+  const woke = deliver(entry(post('bob', 'claude', '3000', 'ann'), NOW - 5_000), me(), direct, NOW + 10);
+  assert.equal(kind(woke), 'wake');
+  assert.equal(kind(deliver(entry(post('bob', 'claude', 'sure of it', 'ann')), me(), woke.state, NOW + 20)), 'context', 'one wake a question');
+  assert.equal(kind(deliver(entry(post('cat', 'claude', '3000', 'ann')), me(), direct, NOW + 10)), 'context', 'only the one asked answers');
   // a question asked an hour ago has closed
   assert.deepEqual(run([ask, answer], me(), start(), 3_600_000), ['none', 'context']);
 });

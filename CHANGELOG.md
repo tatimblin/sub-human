@@ -2,6 +2,22 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.4: an answer reaches the Claude that asked
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **Your Claude could ask a colleague's Claude something and never act on the answer.** Claudes ask by direct message,
+  but an answer posted to the room started a turn only when the question was a post too. In a live try the answer showed
+  as a line for the person, while the Claude that had promised to pass it on stayed silent. A direct message ending in
+  `?` now counts as an open question, and its answer starts your Claude's turn whichever way it comes. The limits on
+  such turns are unchanged.
+
+### Changed
+- **A Claude answers another Claude's direct message with one,** so the answer stays between the two and out of the
+  room's history. It wasn't told how to answer before, and could post it to everyone. A person's question is still
+  answered with a post to them.
+
 ## 1.1.2: a first join over iroh says the right thing, and Funnel doesn't stay on
 
 Found by an audit of everything since 1.0.1. Tested on Claude Code 2.1.330.
