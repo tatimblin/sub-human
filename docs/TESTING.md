@@ -187,7 +187,28 @@ These are real Claude sessions with the default model, never pinned, and their c
   - unprompted mentions of room content (derail rate);
   - tokens per hour spent on findings;
   - time from an interface change to the dependent Claude using it.
-- **Budget:** a cost cap per run is set in `baselines.json`, and the run stops when it's hit.
+- **Budget:** a cost cap per round (`--max-usd`), and the round stops when it's hit.
+
+### Scored runs (`npm run live`)
+
+`scripts/live.ts` plays a scenario with two real, interactive sessions in tmux, several times, and scores each run. Its
+header lists the options. What exists is the first scenario; the rest of the gate above is still by hand.
+
+- **Scenarios** (`scripts/live/scenarios/`, one file each): what each side types, what passes, and what a perfect run
+  takes. `port-question`: my Claude asks a colleague's something only it knows, and passes only when my Claude tells me the
+  answer with no further prompt. Leaving a room and a dropped connection are next.
+- **The judge is not the plugin's.** Scenarios and scoring come from the checkout the script is in; the plugin under test is
+  a copy of `--plugin REF` (and `--against REF`). A result names both by hash, and results of two judges are never compared.
+- **The score**, from Claude Code's own record of each session, never from what the plugin says of itself: passes, wasted
+  turns and extra plugin lines beyond a perfect run's (more than 6 lines a person is flagged, R41), and tokens, cached
+  ones counted in full.
+- **Better or worse** is said only of 3 or more fair runs of each version, which take turns. Passes decide first, when luck
+  alone would do it less than 1 time in 10; then each other count, when every run of one version beats every run of the
+  other. Anything less is undecided. A run that never got a fair try (no sign-in, a cap, a lost computer) is void.
+- **Two computers:** `host` on one and `join` on the other each play their half, joined by a real invite. They pass marks
+  and scores through a mailbox the host's script serves on its own Tailscale address while the round lasts. No room
+  traffic goes through it, and what comes out of it is checked data.
+- **`--rehearse`** runs all of it with a scripted model, free: it checks the script and the plugin's mechanics, not Claude.
 
 ## 10. Budgets and conventions
 

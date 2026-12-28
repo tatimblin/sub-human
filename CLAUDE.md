@@ -30,7 +30,7 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
   - top level: `cli.ts` (the one node entry; `hooks/node.sh` finds node), `keys.ts`, `home.ts`, `config.ts`,
     `resolve-ts.ts`. `vendor/`: committed ESM builds of valibot, ignore, diff and ws, with `VENDOR.json`.
   - tests beside the code; `test/` holds scenes, net tests, fixtures (`fixtures/cc/`, its `index.json` names the version recorded on) and `support/`.
-- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, repin, typings, vendor, record-fixtures, version
+- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, live runs (`live.ts`, `live/`), repin, typings, vendor, record-fixtures, version
   check, the kit runner; their tests in `scripts/test/*.test.ts`. `typings/`: Claude Code's declarations, of the pinned version (contract `probed`).
 
 ## Commands
@@ -45,6 +45,8 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
   `scripts/directory-lint.ts`. `scripts/lint.ts` kills tsgolint above 4 GB (`SUB_HUMAN_LINT_CAP_MB`).
 - `npm run validate`, `npm run probe`, `npm run canary -- latest`, `npm run repin -- X.Y.Z`, `npm run typings`, `npm run vendor [-- --check]`.
   Run at most 2 test processes at once.
+- `npm run live -- --plugin REF [--against REF]`: scored live runs with real sessions (`scripts/live.ts`, TESTING §9). It
+  spends the person's Claude plan, so run it only when asked; `--rehearse` is free (a scripted model).
 - `node scripts/budget.ts [--final]` (ARCHITECTURE §11; `--final`: tests ≤ 1.2 × runtime, `test/support/` apart), `node scripts/trace.ts
   [--check]` (TESTING §12, from `R…` tags in test names), `node scripts/check-version.ts [BASE]`.
 
