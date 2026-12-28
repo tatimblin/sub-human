@@ -6,6 +6,7 @@
   "compilerOptions": {
     "resolveJsonModule": true
   },
-  "include": ["."],
+  // a folder whose name starts with a dot is held only when it is named
+  "include": [".", "aptitude/fixture/.claude"],
   "exclude": []
 }
