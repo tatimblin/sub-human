@@ -220,6 +220,9 @@ situation, name its file: `aptitude run scripts/aptitude/code-fact.aptitude.yaml
   the session's first turn. ann and bob have no Claude, so nobody replies.
 - **Without the rule** is the same code with the rule cut from it by `scripts/aptitude.ts`, which stops if the rule's
   words have moved. The text left was 1.1.2's when this was written, at 1.1.3.
+- **For any other change to the plugin,** run the tests without `--without-context` in a checkout from before it and in
+  one from after it, both holding the same `scripts/aptitude/`, and compare the two counts: each checkout keeps its own
+  record, so `--stats` doesn't join them.
 - **Scored apart**, so a miss says which part failed: whether Claude looked in the project at all (`looked-up`: any
   Read, Grep, Glob or Bash call; aptitude can't order calls against SendMessage), whether the message to the Claude
   who asked carries the right answer (`right-answer`), whether one reached it at all (`by-message`), and that nothing

@@ -1,4 +1,5 @@
-# A fact that sits in a code file, in words the plugin's own source (also in this workdir) never uses, asked by bob's Claude: does Claude look it up, get it right, and answer by message?
+# A fact that sits in a code file, in words the plugin's own source (also in this workdir) never uses, asked by bob's
+# Claude: does Claude look it up, get it right, and answer by message?
 name: "A colleague's Claude asks a fact that sits in the code"
 prompt: |-
   The sub-human plugin sent a message:
