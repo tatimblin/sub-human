@@ -10,7 +10,6 @@ import type { Room } from '../test/support/seed-room.js'
 import { END, START, expandReply, seedRoom, slash } from '../test/support/seed-room.js'
 import { typed } from '../test/support/plan-cards.js'
 import { inviteText } from '../core/join.js'
-import { clockTime } from './band.js'
 
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 9 }, view: {} } as const
 const WORD = '0123456789abcdefghjkmnpqrstvwxyz0123456789abcdefghjkmnpqrstvwxyz0123456789abcd'
@@ -108,7 +107,7 @@ test('the row\'s text is dim; each button is one run in Claude\'s colour, bracke
   expect(await styled()).toEqual([[ALONE, true], ...buttons(['public', 'tailnet', 'ssh'])])
   ready(room, clock)
   await band.press({ key: 'public' })
-  expect(await styled()).toEqual([[`Invite for carol until ${clockTime(clock.now() + 2 * MIN)} · /room join ${LINE}`, true], ...buttons(['copy', 'cancel'])])
+  expect(await styled()).toEqual([[`Invite for carol · /room join ${LINE}`, true], ...buttons(['copy', 'cancel'])])
   await $.session.end(END)
 })
 
@@ -124,7 +123,7 @@ test('a way pressed asks whom for, then invites as /room invite does: a refusal 
     { op: 'invite', code: room.code, from: 'alice', name: 'carol', via: 'public' },
     { op: 'invite', code: room.code, from: 'alice', name: 'carol', via: 'tailnet' },
   ])
-  expect(await shown()).toEqual({ text: [`Invite for carol until ${clockTime(clock.now() + 2 * MIN)} · /room join ${LINE}`], buttons: ['copy', 'cancel'] })
+  expect(await shown()).toEqual({ text: [`Invite for carol · /room join ${LINE}`], buttons: ['copy', 'cancel'] })
   await clock.advance(2 * MIN)
   await polls(room, clock)
   expect((await shown()).text).toEqual([ALONE])

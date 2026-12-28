@@ -2,6 +2,19 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.28: invites last a day
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **An invite works for a day instead of 15 minutes,** so someone who reads your message later can still use it. It still
+  works once, and nobody gets in without your **Let in**. SECURITY.md says what a longer life means if one leaks.
+- How long an invite lasts is no longer mentioned when you make one.
+
+### Fixed
+- **Someone who types an expired invite is told so:** "this invite has expired. Ask for a new one." Before, they were told
+  the host did not let them in.
+
 ## 1.0.27: the invite says how to install
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

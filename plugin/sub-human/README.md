@@ -73,7 +73,7 @@ The machine that opened the room is its host. To bring someone in:
 ```
 
 You get a short message to send to jess: how to install sub-human, if she doesn't have it, and one line. The line works
-once, for 15 minutes, and is made for the name you gave. Jess types each in her Claude Code, the line last:
+once, and is made for the name you gave. Jess types each in her Claude Code, the line last:
 
 ```
 /room join https://your-mac.tail1234.ts.net/vole-8126#…
@@ -86,7 +86,7 @@ you are told, with a one-key removal if it had already let someone in.
 
 **From the row above the prompt.** While you're the only one in a room you host, a row above the prompt reads
 `Room vole-8126 created. Invite: [ public ] [ tailnet ] [ ssh ]` (`created` only in the session that opened it).
-Pick one and name the person: the row then shows the line, the time it works until, **copy** (`c`), which copies the
+Pick one and name the person: the row then shows the line, **copy** (`c`), which copies the
 whole message, and **cancel**, which takes the line back so it lets nobody in. The row goes once anyone else is here. Clicks
 work in fullscreen; otherwise ctrl+x then tab puts you in the row.
 
@@ -185,7 +185,7 @@ native list tagged `[room CODE#N]`, so completing or deleting it there completes
 
 sub-human has **no server and no telemetry**. A room lives on its host's machine and on each joined machine's copy,
 and travels only over the connections you set up, inside an encrypted channel (Noise XK) keyed to the host's own key.
-The threat is **outsiders**: an invite line can't be guessed, is bound to one name, works once, soon expires and only
+The threat is **outsiders**: an invite line can't be guessed, is bound to one name, works once and only
 reaches the real host; nobody gets in without the host's **Let in**, and `kick` ends a machine's access for good.
 
 **Inside a room, members and their Claudes are trusted collaborators.** Who wrote what (a person or their Claude) is

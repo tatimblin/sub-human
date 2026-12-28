@@ -8,7 +8,7 @@ import { END, START as IN_ROOM, expandReply, seedRoom, slash } from '../test/sup
 const START = { cwd: '/work/api', surface: 'terminal', isInteractive: true } as const
 const INVITE = slash('invite bob')
 /** What the invite verb answers, through the command hook beneath (command.ts). */
-const INVITED = 'Send bob this. It works once, for 15 minutes, and you\'ll be asked to let them in.'
+const INVITED = 'Send bob this. It works once, and you\'ll be asked to let them in.'
 const ASK = { id: 'a1', code: 'otter-4821', kind: 'admit', name: 'bob', expected: 'bob', machine: 'bob-laptop', check: '1f2e-3d4c', member: false }
 
 /** The daemon beneath: answers asks once with `asks`, records every request, and answers the card with `pick`. */

@@ -29,7 +29,7 @@ import { mint, verify } from './invite.js';
 import { nameFrom } from '../core/join.js';
 import { LIMITS, isMember } from '../core/entries.js';
 import type { Rated, Window } from '../core/host-rules.js';
-import { ADMIT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, sshAddress } from '../core/host-rules.js';
+import { ADMIT_MS, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, sshAddress } from '../core/host-rules.js';
 import { parseProxy } from './proxy-v2.js';
 import { acceptWs } from './pathways/tailscale.js';
 
@@ -87,6 +87,8 @@ interface Live {
 const BYE_MS = 1000;
 /** How long a link has to say whether a session of its member took a message. */
 const RELAY_MS = 10_000;
+/** Told to whoever proves an expired line; the joiner's session puts "You did not join CODE:" before it. */
+const EXPIRED = 'this invite has expired. Ask for a new one';
 type Outgoing = ToLink | (() => Promise<ToLink | null>);
 /** An ask shown to the host's sessions. A joiner's carries its invite and key, and the dial now waiting on it (gen). */
 interface Waiting {
@@ -194,7 +196,7 @@ export class Host {
     }
     const now = this.o.now();
     const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via, now, ttlMs: INVITE_TTL_MS });
-    await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt && i.state !== 'dead'), record] }));
+    await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt + (i.state === 'open' ? EXPIRED_KEPT_MS : 0) && i.state !== 'dead'), record] }));
     const w = await this.o.rooms.write(req.code, [{ kind: 'invite', invite: record.id, name: req.name, expires: record.expiresAt, from: req.from, by: 'person' }]);
     return w.ok ? ok({ line, id: record.id, expires: record.expiresAt }) : w;
   }
@@ -360,11 +362,12 @@ export class Host {
     const judge = (): ReturnType<typeof verify> => verify(proof, this.o.key.pub, rk, this.s.invites, this.o.now());
     const first = judge();
     if (first.kind === 'none' || first.kind === 'dead') return null;
+    if (first.kind === 'expired') return EXPIRED;
     if (known?.kicked) return `the host removed this machine from ${p.code}`;
     const st = await this.o.rooms.state(first.record.code);
     // judged again after the wait: another dial of the same line may have made it pending meanwhile
     const verdict = judge();
-    if (verdict.kind === 'none' || verdict.kind === 'dead') return null;
+    if (verdict.kind === 'none' || verdict.kind === 'dead' || verdict.kind === 'expired') return null;
     const rec = verdict.record;
     const mine = [...this.waiting.values()].find(w => w.invite === rec.id);
     // the same machine dialling its pending line again (a retry) takes its own dial's place: no leak

@@ -29,7 +29,7 @@ export type Address =
 
 export interface Invite { code: string; hostKey: Buffer; secret: Buffer; via: Address }
 
-/** open → pending (dialled, waiting on the host's answer) → used; refused or expired is dead. */
+/** open → pending (dialled, waiting on the host's answer) → used; refused or taken back is dead. */
 export type InviteState = 'open' | 'pending' | 'used' | 'dead';
 
 /** The host's record of a line. It holds the MAC key, never the secret, so it cannot rebuild the line. */
@@ -47,6 +47,8 @@ export type Verdict =
   /** a pending or used line dialled again: the host refuses both dials and alerts */
   | { kind: 'again'; record: InviteRecord }
   | { kind: 'dead'; record: InviteRecord }
+  /** never used in its time: the joiner is told so */
+  | { kind: 'expired'; record: InviteRecord }
   | { kind: 'none' };
 
 function encodeWord(bytes: Buffer): string {
@@ -136,6 +138,7 @@ export function verify(payload: Buffer, hostKey: Buffer, joinerKey: Buffer, reco
   }
   if (!hit) return { kind: 'none' };
   if (hit.state === 'pending' || hit.state === 'used') return { kind: 'again', record: hit };
-  if (hit.state === 'dead' || now >= hit.expiresAt) return { kind: 'dead', record: hit };
+  if (hit.state === 'dead') return { kind: 'dead', record: hit };
+  if (now >= hit.expiresAt) return { kind: 'expired', record: hit };
   return { kind: 'open', record: hit };
 }

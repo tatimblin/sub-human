@@ -13,11 +13,12 @@ The threat is **outsiders**: someone who isn't in a room reading it, writing to 
 a room, members and their Claudes are trusted collaborators.
 
 - **Admission.** `/room invite NAME` makes one line holding a 128-bit secret and the host's public key. The line
-  works once, for 15 minutes. It is made for NAME, but the line does not enforce the name: the card shows the name the
+  works once, and expires after a day. It is made for NAME, but the line does not enforce the name: the card shows the name the
   joiner gave and the name the invite was for, and the host decides. The secret travels only inside an encrypted
   channel keyed to the host's key, so it never reaches anyone but the real host, and the proof of it is compared in
   constant time. The host's records (`host.json`, readable by its owner only) keep each open invite's MAC key, which
-  is derived from the secret and admits as the line does until the line is used or expires. A dial that carries
+  is derived from the secret and admits as the line does until the line is used or expires (an
+  expired one's is kept 30 days, only to tell whoever types it that it expired). A dial that carries
   neither a known machine key nor proof of an open invite is refused before any record, card or state change. Nobody
   is let in without the host's **Let in** on a card that shows the joiner's name, machine and a check string both
   people compare. A second use of a line, even at the same moment as the first, refuses both dials and alerts the host.
@@ -43,7 +44,10 @@ your Claude's messages; framing it as a colleague's request, showing the person 
 and carries a command or URL (a Claude's message or a person's line alike) instead of handing it to their Claude, and
 an hourly wake budget limit what it can do, but don't make it impossible. A colleague's text reaches your terminal and
 your Claude as one line or a marked block, with escape sequences, bidi overrides and forged labels taken out. The host holds the room's history and applies every write, so everyone who joins trusts the host. An
-invite line sits in the transcript of the session it was typed in; it is single-use and short-lived for that reason.
+invite line sits in the transcript of the session it was typed in; it is single-use and expires after a day for that
+reason. A day is a long time for a line to be out: someone who gets hold of an unused one can knock with it until then
+(it was 15 minutes before 1.0.28). They still can't get in without the host's **Let in**, so compare the check string
+before you answer. While an unused public invite is out, the address it names stays reachable through Tailscale Funnel.
 
 ## Privacy
 
