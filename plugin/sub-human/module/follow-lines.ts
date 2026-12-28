@@ -82,9 +82,11 @@ export interface Cursor {
   held: Held;
   /** A plan version's hash → the terms of its text. */
   terms: Map<string, readonly string[]>;
+  /** The log forked: this room is followed no more (another starts from a fresh cursor). */
+  forked: boolean;
 }
 export function freshCursor(): Cursor {
-  return { head: { seq: 0, hash: '' }, offset: 0, tail: '', stamp: undefined, state: null, held: { presence: new Map(), activity: new Map(), focus: new Map(), read: new Map() }, terms: new Map() };
+  return { head: { seq: 0, hash: '' }, offset: 0, tail: '', stamp: undefined, state: null, held: { presence: new Map(), activity: new Map(), focus: new Map(), read: new Map() }, terms: new Map(), forked: false };
 }
 
 /** The latest versions of the plans `me` is on whose terms aren't read yet (R15c), by hash. */

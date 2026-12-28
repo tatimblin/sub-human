@@ -2,6 +2,16 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.6: another room, or a /clear, starts clean
+
+### Fixed
+- **After a `/clear` or a resume, a host's session no longer showed the Let in card**, so whoever joined next waited until
+  they gave up. It kept asking under the id the session had before.
+- A session that had stopped following a room, because its log no longer matched, followed no other room either until Claude
+  Code restarted. The next room is now followed.
+- What you did with one room's plans was carried into the next one you joined: a plan there with the same name could get a
+  new version with no question asked, and its review card could stay hidden.
+
 ## 1.1.5: a long room can be joined
 
 ### Fixed

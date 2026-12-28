@@ -43,7 +43,7 @@ export function registerBand(on: On, setting?: string): void {
   // only an interactive session: -p draws no band, so it never starts the check
   on('session.start', { isInteractive: true }, async ($, e, next) => {
     const out = await next(e);
-    timer?.cancel(); // a /clear or /resume starts the session again
+    timer?.cancel(); // a reload of the plugin starts it again
     interactive = true;
     made = null;
     let shown = '';

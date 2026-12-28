@@ -30,16 +30,12 @@ type ReviewBy = 'person' | 'idle';
 
 /**
  * What plans.ts and wake.ts read of this session, as plain data: whether a person is here to answer a card (`-p` has
- * none), the plans this session stored, by name → the plan file each came from ('' from the plan tool), and the
- * review's idle moment, which wake.ts's tick calls while no main turn runs (R21b).
+ * none), and the review's idle moment, which wake.ts's tick calls while no main turn runs (R21b). What belongs to the
+ * room is in session.ts's RoomScope.
  */
-export const planSession: { interactive: boolean; readonly stored: Map<string, string>; review: ((by: ReviewBy) => Promise<void>) | null } = { interactive: false, stored: new Map(), review: null };
+export const planSession: { interactive: boolean; review: ((by: ReviewBy) => Promise<void>) | null } = { interactive: false, review: null };
 
 export function registerReview(on: On): void {
-  // what is asked no more this session (answered), or not until after the next prompt (dismissed)
-  const skip = new Map<string, 'done' | 'later'>();
-  const dismissed = new Map<string, number>();
-  const told = new Set<string>();
   let notes: string[] = []; // for my Claude, with the next prompt
   let pane: readonly string[] = [];
   let review: ((by: ReviewBy) => Promise<void>) | null = null;
@@ -49,10 +45,6 @@ export function registerReview(on: On): void {
   // with a person, at the end of a main turn that answered, and on a prompt they typed (here or through Remote Control)
   on('session.start', { isInteractive: true }, async ($, e, next) => {
     const out = await next(e);
-    skip.clear();
-    dismissed.clear();
-    told.clear();
-    planSession.stored.clear();
     planSession.interactive = true;
     notes = [];
     reading = null;
@@ -60,6 +52,7 @@ export function registerReview(on: On): void {
     let paneSaid = false;
     // dismissed: not again until after the next prompt, and never past DISMISSALS; the others still get their turn
     const later = (key: string): void => {
+      const { skip, dismissed } = session.plans;
       const n = (dismissed.get(key) ?? 0) + 1;
       dismissed.set(key, n);
       skip.set(key, n >= DISMISSALS ? 'done' : 'later');
@@ -76,6 +69,7 @@ export function registerReview(on: On): void {
         for (;;) {
           const room = session.room;
           const s = session.state;
+          const { skip } = session.plans; // this room's, even if the session moves on while a card is open
           const p = room && s ? nextPending(s, room.name, new Set([...skip.keys(), ...(reading === null ? [] : [reading])])) : null;
           if (!room || !p) return;
           const read = (hash: string) => $.fs.read(blobFile(room.dir, hash)).catch(() => null);
@@ -137,6 +131,7 @@ export function registerReview(on: On): void {
   on('prompt.submit', { origin: { kind: /^(?:composer|bridge)$/ } }, async ($, e, next) => {
     if (e.command) return next(e);
     await review?.('person');
+    const { skip, told } = session.plans;
     for (const [k, why] of skip) if (why === 'later') skip.delete(k);
     const room = session.room;
     const s = session.state;

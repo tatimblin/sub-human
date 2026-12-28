@@ -50,7 +50,6 @@ export function registerFollow(on: On): void {
     let beat = 0;
     let registered = false;
     let cc: string | undefined; // the Claude Code version, told to the daemon with each ping for doctor
-    let stopped = false; // set by a fork (readLog)
     let pinged = { id: '', at: 0 }; // the id that last got a ping through, and when: in no room, one each PING_MS
     let id = '';
     let unnoted = false; // the mechanics note was refused: they go with the next prompt's context instead (context.ts)
@@ -79,7 +78,7 @@ export function registerFollow(on: On): void {
         if (text === null || !start) return err(`can't read room ${room.code}'s log; its updates wait until it can.`);
         const r = await linesAfter(text, c.head);
         if (!r.ok) {
-          stopped = true; // a fork: this session follows the room no more
+          c.forked = true; // this session follows the room no more
           return err(`stopped following room ${room.code}: its log no longer matches what this session read (${r.error.replace(/^fork: /, '')}).`);
         }
         if (r.value.bytes === 0) break; // the tail is ahead of a line still being written
@@ -99,11 +98,7 @@ export function registerFollow(on: On): void {
       const from = snap?.ok ? snap.value : null;
       if (first && c.offset === 0) c.head = { seq: from?.state.seq ?? 0, hash: from?.state.hash ?? '' };
       const lines = await readLog(room, tail.ok ? tail.value.seq : 0);
-      if (!lines.ok) {
-        if (stopped) timer?.cancel();
-        say(lines.error);
-        return;
-      }
+      if (!lines.ok) { say(lines.error); return; }
       c.tail = text;
       const docs = c.state === null || docsStamp(text) !== c.stamp;
       c.stamp = docsStamp(text);
@@ -194,7 +189,8 @@ export function registerFollow(on: On): void {
       }
       cc ??= (await $.session.version().catch(() => null))?.version ?? '';
       const now = await $.clock.now();
-      if (p || pinged.id !== id || now - pinged.at >= PING_MS) {
+      // a session that stopped following is let go quiet, so a message to it is held rather than taken by nobody here
+      if (!c.forked && (p || pinged.id !== id || now - pinged.at >= PING_MS)) {
         const q = request({ op: 'ping', session: id, ...(p && { code: p.code, name: p.name }), ...(cc && { cc }) }, home);
         const r = await $.http.fetch(q.url, q).then(x => readAnswer('ping', x), (x: unknown) => err(why(x)));
         if (r.ok) pinged = { id, at: now };
@@ -236,7 +232,7 @@ export function registerFollow(on: On): void {
       try {
         if (!session.room || session.recheck || ++beat % (PING_MS / POLL_MS) === 0) await locate();
         if (session.room && !session.told && !unnoted) await note(session.room);
-        if (session.room && !stopped) { await step(session.room); await inbox(session.room); }
+        if (session.room && !c.forked) { await step(session.room); await inbox(session.room); }
       } catch (x) {
         say(`can't follow the room: ${why(x)}`);
       } finally {

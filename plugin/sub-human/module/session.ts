@@ -16,12 +16,10 @@ export interface InRoom {
   /** The session's plans folder, once an approved plan showed it: plan files there are no edits. */
   readonly plans?: string;
 }
-/** What this session's module knows of its room, shared by every part as plain data. */
-export interface Session {
-  room: InRoom | null;
+/** What lasts as long as this session is in one room: another room, or none, starts from a fresh one (forget). */
+export interface RoomScope {
   state: RoomState | null;
   queue: readonly Item[];
-  touched: Me['touched'];
   mine: ActivityDoc | null;
   /** Messages held for the person (a command or URL) since they last opened news. */
   held: number;
@@ -39,6 +37,30 @@ export interface Session {
   waiting: readonly Wait[];
   /** Wake prompts deliver decided on, waiting for wake.ts to submit once the session is idle (R10). */
   wakes: readonly string[];
+  /** The room's host can't be reached (R34): its link is host_away or offline. */
+  away: boolean;
+  /** sub-human doesn't answer on this machine (#12): the room's line says so instead of its last-known state. */
+  down: boolean;
+  /** My room is hosted on this machine (its link is none): only a host invites. */
+  hosted: boolean;
+  /**
+   * The room's plans as this session took part in them (plans.ts, plans-review.ts): the ones it stored, by name → the plan
+   * file each came from ('' from the plan tool); the review cards not asked again, for good or until the next prompt; how
+   * often each was dismissed; and the agreed versions my Claude was told of.
+   */
+  readonly plans: {
+    readonly stored: Map<string, string>; readonly skip: Map<string, 'done' | 'later'>;
+    readonly dismissed: Map<string, number>; readonly told: Set<string>;
+  };
+}
+const roomScope = (): RoomScope => ({
+  state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false,
+  plans: { stored: new Map(), skip: new Map(), dismissed: new Map(), told: new Set() },
+});
+/** What this session's module knows, shared by every part as plain data: its room's part, and what outlives a room. */
+export interface Session extends RoomScope {
+  room: InRoom | null;
+  touched: Me['touched'];
   /**
    * The main loop's turns started and ended (capture.ts), and when the last started: a turn is running while more
    * started than ended.
@@ -56,20 +78,13 @@ export interface Session {
   said: readonly string[];
   /** The features SUB_HUMAN_CC_OFF turns off. */
   off: readonly Gated[];
-  /** The room's host can't be reached (R34): its link is host_away or offline. */
-  away: boolean;
-  /** sub-human doesn't answer on this machine (#12): the room's line says so instead of its last-known state. */
-  down: boolean;
   /** The room a /room join is waiting to be let into (R30), until its pointer appears or the link stops. */
   joining: string | null;
-  /** My room is hosted on this machine (its link is none): only a host invites. */
-  hosted: boolean;
   /** The room this session's /room just made, for the invite row's wording. */
   opened: string | null;
 }
 export const fresh = (): Session => ({
-  room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
-  titled: '', said: [], off: [], away: false, down: false, joining: null, hosted: false, opened: null,
+  ...roomScope(), room: null, touched: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false, titled: '', said: [], off: [], joining: null, opened: null,
 });
 export const session: Session = fresh();
 
@@ -136,6 +151,4 @@ export function looked(s: Session, at: number): Request | null {
 }
 
 /** What the session knew of a room it is no longer in. */
-export function forget(s: Session): void {
-  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false });
-}
+export function forget(s: Session): void { Object.assign(s, roomScope()); }

@@ -148,7 +148,30 @@ test('a log that no longer chains is one line, and following stops', async ($, o
   const before = [...room.reads.values()].reduce((a, b) => a + b, 0)
   await room.as('bob').finding('two')
   await clock.advance(5000)
-  expect([...room.reads.values()].reduce((a, b) => a + b, 0)).toBe(before) // no poll since
+  expect([...room.reads.values()].reduce((a, b) => a + b, 0)).toBe(before) // nothing read since
+  await $.session.end(END)
+})
+
+test('after a log that no longer chained, the next room this session joins is followed', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  const whole = room.store.room.lines[1] ?? ''
+  room.store.room.lines[1] = whole.replace('"bob"', '"eve"')
+  await room.as('bob').finding('one')
+  await room.poll(clock)
+  expect(room.logs.filter(l => l.includes('stopped following'))).toHaveLength(1)
+  room.store.room.lines[1] = whole
+  room.pointer(null) // left
+  await $.command.run(slash(''))
+  await room.poll(clock)
+  room.pointer(SESSION) // and joined
+  await $.command.run(slash(''))
+  await room.poll(clock)
+  await room.as('bob').finding('alice, two')
+  await room.poll(clock)
+  expect(room.logs.at(-1)).toBe("bob's Claude: alice, two")
   await $.session.end(END)
 })
 
