@@ -10,6 +10,8 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, roomDir } from '../../home.js';
 import { connect, generateKeyPair } from '../../net/channel.js';
 import { parse } from '../../net/invite.js';
+import { ANYONE } from '../../core/join.js';
+import { EXPIRED_KEPT_MS, INVITE_TTL_MS } from '../../core/host-rules.js';
 import { pipe } from '../../net/pathways/pipe.js';
 import { CODE, dialHost, hostRoom, joinBob, linkIs, nextAsk, twoHomes } from '../support/two-homes.js';
 import type { Homes } from '../support/two-homes.js';
@@ -215,6 +217,49 @@ test('a dial with neither a known key nor the MAC touches nothing: no ask, no re
   assert.equal(await fs.readFile(`${h.host.home}/host.json`, 'utf8'), before);
 });
 
+test('an invite works for a day, through a restart of the host; after that, whoever types it is told it expired and nobody is asked (R30)', async t => {
+  let later = 0;
+  const h = await twoHomes(t, { hostOpts: { now: () => Date.now() + later } });
+  await hostRoom(h);
+  const invite = async () => (await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'ssh' }));
+  const [used, late, cancelled] = [await invite(), await invite(), await invite()];
+  await h.host.ok({ op: 'uninvite', code: CODE, from: 'alice', id: cancelled.id });
+  later = INVITE_TTL_MS - 60_000;
+  await h.restartHost();
+  await h.joiner.ok({ op: 'dial', line: used.line, name: 'bob' });
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: (await nextAsk(h)).id, answer: 'refuse' });
+  await linkIs(h, 'stopped');
+  later = INVITE_TTL_MS + 60_000;
+  const why = async (line: string) => { await h.joiner.ok({ op: 'dial', line, name: 'bob' }); return (await linkIs(h, 'stopped'))?.why; };
+  assert.equal(await why(late.line), 'this invite has expired. Ask for a new one');
+  await invite(); // making another keeps the expired one's record, and no refused or cancelled one's
+  assert.equal(await why(late.line), 'this invite has expired. Ask for a new one');
+  for (const { line } of [used, cancelled]) assert.match(await why(line) ?? '', /did not let this machine in/, 'refused or cancelled is not expired');
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+  later = INVITE_TTL_MS + EXPIRED_KEPT_MS + 60_000;
+  await invite();
+  assert.match(await why(late.line) ?? '', /did not let this machine in/, 'its record goes in the end');
+});
+
+test('a knock nobody answers, or a host that stops meanwhile, leaves the invite working; a Refuse ends it (R30)', async t => {
+  const h = await twoHomes(t, { hostOpts: { admitMs: 300 } });
+  await hostRoom(h);
+  const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'ssh' });
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  const late = await nextAsk(h);
+  assert.equal((await linkIs(h, 'stopped'))?.why, 'the host didn\'t answer. Type the same line again later');
+  assert.ok(!(await h.host.call({ op: 'admit', session: 'sa', code: CODE, id: late.id, answer: 'let_in' })).ok, 'a card answered too late lets nobody in');
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  await nextAsk(h);
+  await h.restartHost();
+  await linkIs(h, 'stopped');
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  const ask = await nextAsk(h);
+  assert.equal(ask.kind, 'admit', 'no leak alert for the same line typed again');
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: ask.id, answer: 'let_in' });
+  await linkIs(h, 'online');
+});
+
 test('a name mismatch is on the card; Refuse kills the line (R30)', async t => {
   const h = await twoHomes(t);
   await hostRoom(h);
@@ -246,6 +291,25 @@ for (const dialled of [true, false]) {
     assert.ok(!(await h.host.call({ op: 'uninvite', code: CODE, from: 'alice', id: 'nope' })).ok, 'an unknown line is one refusal');
   });
 }
+
+test('an invite for nobody in particular lets in whoever the host does, under their own name; a removed machine is still refused (R30, R31)', async t => {
+  const h = await twoHomes(t);
+  await hostRoom(h);
+  const invite = async () => (await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: ANYONE, via: 'ssh' })).line;
+  await h.joiner.ok({ op: 'dial', line: await invite(), name: 'sam' });
+  const ask = await nextAsk(h);
+  assert.deepEqual([ask.kind, ask.name, ask.expected], ['admit', 'sam', ANYONE]);
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: ask.id, answer: 'let_in' });
+  await linkIs(h, 'online');
+  // the room's log, invite entry included, reads on the joiner's machine
+  const mine = await until('the copy', async () => { const c = await (await copy(h)).catchup(); return c.ok && c.value.lines.length ? c.value.lines : null; });
+  assert.deepEqual(mine.map(l => l.entry.kind).slice(0, 3), ['joined', 'invite', 'admit']);
+  await h.host.ok({ op: 'kick', code: CODE, from: 'alice', name: 'sam' });
+  await linkIs(h, 'stopped');
+  await h.joiner.ok({ op: 'dial', line: await invite(), name: 'other' });
+  assert.match((await linkIs(h, 'stopped'))?.why ?? '', /removed this machine/);
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+});
 
 test('an uninvite while Let in is being written is refused: the joiner gets in', async t => {
   let hit = (): void => {};
@@ -331,6 +395,29 @@ test('a join that fails after Let in is the link\'s one stopped answer; the bare
   const r = await h.joiner.ok({ op: 'join', id: 'sb', cwd: '/w', name: 'bob', leave: crypto.randomUUID(), code: CODE });
   assert.ok('code' in r && r.code === CODE && r.title === `bob.${CODE}`, JSON.stringify(r));
   assert.deepEqual((await hostLog(h)).at(-1), 'joined');
+});
+
+test('a bare /room: a room hosted elsewhere is the open one while its host answers; with the host away, this cwd\'s last room comes first (R1, R34)', async t => {
+  const h = await twoHomes(t);
+  const bare = (id: string, cwd: string) => h.joiner.ok({ op: 'join', id, cwd, name: 'bob', leave: crypto.randomUUID() });
+  const own = await bare('s1', '/w/own'); // bob's own room, before he joins alice's
+  assert.ok('code' in own && own.opened);
+  await h.joiner.ok({ op: 'retire', id: 's1' });
+  await joinBob(h);
+  await h.host.ok({ op: 'put_doc', code: CODE, kind: 'presence', name: 'alice', doc: { name: 'alice', state: 'idle', at: 1 } });
+  await until('alice here in the copy', async () => (await (await copy(h)).docs()).presence.some(p => p.name === 'alice' && p.state === 'idle') || null);
+  const online = await bare('s2', '/w/own');
+  assert.ok('code' in online && online.code === CODE, JSON.stringify(online));
+  await h.joiner.ok({ op: 'retire', id: 's2' });
+  await h.joiner.ok({ op: 'join', id: 's3', cwd: '/w/own', name: 'bob', leave: crypto.randomUUID(), code: own.code });
+  await h.joiner.ok({ op: 'retire', id: 's3' });
+  await h.hostNet.stop();
+  await until('the host gone', async () => ((await h.joiner.ok({ op: 'link', code: CODE }))?.phase !== 'online') || null);
+  const away = await bare('s4', '/w/own');
+  assert.ok('code' in away && away.code === own.code, `alice's copy still shows her here: ${JSON.stringify(away)}`);
+  await h.joiner.ok({ op: 'retire', id: 's4' });
+  const elsewhere = await bare('s5', '/w/new');
+  assert.ok('code' in elsewhere && elsewhere.code === CODE, 'a cwd with no last room still finds the away room');
 });
 
 test('the last session here to leave drops the link and the copy; the line\'s room can be joined again; another session in it keeps the link (R3)', async t => {

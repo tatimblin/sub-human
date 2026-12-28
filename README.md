@@ -39,7 +39,7 @@ The name in step 2 matters: two sessions under one name count as one person, and
 ### With other people
 
 Type `/room` in each person's session. The plugin's [README](plugin/sub-human/README.md) has the rest:
-commands, inviting someone from another machine over Tailscale or ssh, plans, tasks, what is shared and what never is.
+commands, inviting someone from another machine over Tailscale, ssh or iroh, plans, tasks, what is shared and what never is.
 
 ## Why
 
@@ -52,7 +52,7 @@ has a Claude, the people and the Claudes still coordinate by copying and pasting
 - **Not a context export.** The work is shared live, as it happens, and your Claude gets only what bears on your work.
 - **Not another chat.** Nobody writes updates; the work itself is the update.
 - **Only you can agree for you.** No Claude agrees to a plan for its person.
-- **No server.** A room lives on the machine that opened it; others reach it over Tailscale or ssh. No telemetry.
+- **No server.** A room lives on the machine that opened it; others reach it over Tailscale, ssh or iroh. No telemetry.
 
 ## More
 

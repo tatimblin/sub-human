@@ -2,7 +2,7 @@
 // their own values in through parameters, never through the environment. A knob set to a value it can't take keeps
 // its default, and `problems` says which, for doctor.
 import type { Pathway } from './core/api.js';
-import { PATHWAYS } from './core/api.js';
+import { DEFAULT_INVITE, PATHWAYS } from './core/api.js';
 import { parsePort } from './core/host-rules.js';
 import { homeDir } from './home.js';
 
@@ -29,6 +29,9 @@ export type Env = Readonly<Record<string, string | undefined>>;
 export const KNOBS = ['SUB_HUMAN_HOME', 'SUB_HUMAN_NAME', 'SUB_HUMAN_INVITE', 'SUB_HUMAN_SSH_ADDR', 'SUB_HUMAN_PORT', 'SUB_HUMAN_CC_OFF'] as const;
 /** Set by the module on the command hook it runs: that run must be handed the module's home, never fall back. */
 export const FROM_MODULE = 'SUB_HUMAN_FROM_MODULE';
+/** The plugin's Invite through setting (plugin.json userConfig `invite`, in /config), as the module hands it to the
+ *  command hook it runs; SUB_HUMAN_INVITE, set for a machine, comes before it. */
+export const INVITE_SETTING = 'SUB_HUMAN_INVITE_SETTING';
 
 /** How long things may take, in ms. */
 export const TIMINGS = {
@@ -43,8 +46,9 @@ export function readConfig(env: Env, userHome: string): Config {
   const problems: string[] = [];
   const set = (k: string): string | undefined => { const x = env[k]?.trim(); return x === '' ? undefined : x; };
 
-  const invite = set('SUB_HUMAN_INVITE') ?? 'public';
-  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not public, tailnet or ssh; public is used`);
+  const knob = set('SUB_HUMAN_INVITE'), setting = set(INVITE_SETTING);
+  const invite = knob ?? (setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE);
+  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not iroh, public, tailnet or ssh; ${setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE} is used`);
 
   const portText = set('SUB_HUMAN_PORT') ?? '0';
   const port = parsePort(portText);
@@ -58,7 +62,7 @@ export function readConfig(env: Env, userHome: string): Config {
   return {
     home: homeDir(env, userHome),
     ...(name !== undefined && { name }),
-    invite: isPathway(invite) ? invite : 'public',
+    invite: isPathway(invite) ? invite : setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE,
     ...(sshAddr !== undefined && { sshAddr }),
     port: port ?? 0,
     off: off.filter(isGated),

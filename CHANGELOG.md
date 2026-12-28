@@ -2,7 +2,7 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
-## 1.0.25: try it on your own, in two terminals
+## 1.1.1: try it on your own, in two terminals
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
 
@@ -13,6 +13,100 @@ Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `clau
 - **A second session under your own name now says why it sees nobody.** Two sessions under one name are one person, so
   `/room` in a second terminal looked like an empty room. When nobody else is here, it says so, and how to join under
   another name.
+
+## 1.1.0: invites go through iroh, with no Tailscale, ssh or account
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`, the
+**Invite through** row in a real `/config`, and two machines: a Mac mini on a home network hosting, a MacBook on a
+phone hotspot joining, through a host restart.
+
+### Added
+- **iroh, a way to connect that needs nothing on either machine but the plugin.** The line names the host's iroh id,
+  which stays the same across restarts, so the room reconnects by itself after either machine restarts or changes
+  network. Same single-use line, check string and **Let in** card as every invite.
+- **Invite through**, a setting in `/config`: iroh (the default), public, tailnet or ssh. `SUB_HUMAN_INVITE` on a
+  machine comes before it, and `/room invite --iroh`, `--public`, `--tailnet` or `--ssh` before both, for one invite.
+- The first iroh invite or join on a machine fetches iroh (about 6 MB) from npm, once, checked against hashes pinned
+  in the plugin. `/room doctor` says whether it's here.
+
+### Changed
+- **Invites go through iroh by default**, from **Invite someone** and from `/room invite`, instead of a public
+  Tailscale Funnel link. Pick public in **Invite through** to keep the old default.
+- When iroh can't make an invite, or a join can't reach the host by iroh, the line names what to try next: an invite
+  made with `--public`, `--tailnet` or `--ssh`.
+
+### Know before you use it
+- An iroh connection's first packets can go through n0's public relays, run by iroh's makers, who describe them as for
+  development and hobby use, with rate limits and no uptime promise. Many connections then go direct. A relay can't
+  read the room but sees both machines' IP addresses and when they talk, and n0's discovery service publishes the
+  host's addresses under its iroh id; `SECURITY.md` has the details.
+- iroh ignores `HTTPS_PROXY`: on a network that allows only a proxy, use `--public`, `--tailnet` or `--ssh`.
+
+## 1.0.31: an invite nobody answered still works
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **An invite used while you're away from your screen isn't spent any more.** If nobody answered the Let in card within
+  five minutes, or your machine stopped meanwhile, the invite was dead and the joiner needed a new one. Now they're told
+  "the host didn't answer. Type the same line again later", and it works until it expires. **Refuse** still ends it.
+
+## 1.0.30: one press invites someone
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **`/room` leads into the invite.** While you're alone in your room, the row above the prompt has one button, **Invite
+  someone**. A press makes the invite and copies the message to send. It no longer asks who it's for or how they connect.
+- **`/room invite` needs no name.** Type it to invite again. `/room invite jess` still works, and still warns you if
+  someone else uses jess's invite.
+- **`--public`, `--tailnet` and `--ssh` are options on `/room invite`,** no longer buttons. The row uses the default: a
+  public link, or what `SUB_HUMAN_INVITE` says.
+- The row no longer shows the invite's line, unless it couldn't be copied.
+
+## 1.0.29: /room invite works without a room
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **`/room invite jess` works from a session in no room.** It used to refuse and send you to `/room` first. Now it joins
+  the room open here, or opens one, says which, and makes the invite. If the invite can't be made (Tailscale isn't
+  running, say), you're still in the room and it says both.
+
+## 1.0.28: invites last a day
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **An invite works for a day instead of 15 minutes,** so someone who reads your message later can still use it. It still
+  works once, and nobody gets in without your **Let in**. SECURITY.md says what a longer life means if one leaks.
+- How long an invite lasts is no longer mentioned when you make one.
+
+### Fixed
+- **Someone who types an expired invite is told so:** "this invite has expired. Ask for a new one." Before, they were told
+  the host did not let them in.
+
+## 1.0.27: the invite says how to install
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **What you send someone now includes how to install sub-human.** `/room invite` prints, and **copy** in the row above
+  the prompt copies, a short message: the two `/plugin` commands for someone who doesn't have it, then the
+  `/room join` line.
+
+## 1.0.26: /room joins the room that's open
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **A bare `/room` joins the room open on this machine before the one this folder last used.** Two people typing `/room`
+  in different folders could land in two rooms, each folder going back to its own. Now they meet in the open one. With
+  none open, a folder still goes back to its last room; with several open, it takes its last one, or lists them.
+- A room on another machine counts as open only while its host answers, so a host that is away never takes the place of
+  this folder's own room.
+
+If you keep a room per project open at the same time, `/room ROOM` names the one you want.
 
 ## 1.0.24: an older Claude Code is told to update
 

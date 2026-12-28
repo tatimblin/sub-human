@@ -39,15 +39,17 @@ you do it.
 
 ```
 /room [NAME]            join the room open here, or open one (as NAME)
-/room invite NAME       bring in NAME from another machine
+/room invite [NAME]     bring someone in from another machine
 /room join LINE [NAME]  join a room on another machine, from the line its host sent
 /room who               who is here and what each is doing
 /room tasks             the room's tasks
 /room leave             leave the room; your session keeps going
 ```
 
-- `/room ROOM` joins that room by its code (`vole-8126`); `NAME` and `ROOM` may come in either order. With
-  several rooms open, a bare `/room` lists them.
+- `/room ROOM` joins that room by its code (`vole-8126`); `NAME` and `ROOM` may come in either order. A
+  bare `/room` joins the room open on this machine, so everyone who types it lands together; with none open, it goes
+  back to the room this folder last used, or opens one. With several open, it takes the one this folder last used, or
+  lists them.
 - `/room news` opens what each colleague changed and found since you last looked, and clears the count. "Last
   looked" is yours, not the session's: a new session the next morning, on any of your machines, opens where you left
   off.
@@ -63,19 +65,18 @@ back. A room with nobody left in it closes, and one nobody has used for 30 days 
 
 ## Inviting someone from another machine
 
-The machine that opened the room is its host. To bring someone in:
+The machine that opened the room is its host. While you're the only one in a room you host, a row above the prompt reads
+`Room vole-8126 created. [ Invite someone ]` (`created` only in the session that opened it). Press it, and a short message
+to send is on your clipboard: how to install sub-human, for someone who doesn't have it, and one line. The row then has
+**copy again** (`c`) and **cancel**, which takes the line back so it lets nobody in. It goes once anyone else is here.
+Clicks work in fullscreen; otherwise ctrl+x then tab puts you in the row.
+
+To invite again, type `/room invite`: it prints a new message to send, also from a session in no room (it joins the room
+open here, or opens one, as `/room` does), or if your terminal didn't take the copy. Say jess gets it. She types each
+part in her Claude Code, the line last:
 
 ```
-/room invite jess            a public https:// line (the default)
-/room invite jess --tailnet  a line only your tailnet can reach
-/room invite jess --ssh      a line over jess's own ssh login to this machine
-```
-
-You get one line to send to jess. It works once, for 15 minutes, and only for the name you gave. Jess types it in her
-Claude Code:
-
-```
-/room join https://your-mac.tail1234.ts.net/vole-8126#…
+/room join iroh://8d868f9a…/vole-8126#…
 ```
 
 Jess sees a short check string at once, to tell you. You get a card naming jess, her machine and the same check
@@ -83,11 +84,21 @@ string, with **Let in** and **Refuse**: compare the two, then answer. Once you l
 in the room by itself, and she sees one line saying so. If someone else uses the line too, nobody gets in with it and
 you are told, with a one-key removal if it had already let someone in.
 
-**From the row above the prompt.** While you're the only one in a room you host, a row above the prompt reads
-`Room vole-8126 created. Invite: [ public ] [ tailnet ] [ ssh ]` (`created` only in the session that opened it).
-Pick one and name the person: the row then shows the line, the time it works until, **copy** (`c`) and **cancel**,
-which takes the line back so it lets nobody in. The row goes once anyone else is here. Clicks
-work in fullscreen; otherwise ctrl+x then tab puts you in the row.
+The line works once, for whoever you let in. If you're away when someone uses it, they can type the same line again later. `/room invite jess` says who it's for: if someone else uses it, your card says
+so, which helps when you have several invites out.
+
+**Other ways to connect.** You don't have to pick one: an invite goes through iroh unless you say otherwise, and iroh
+needs no Tailscale, ssh or account on either machine. If you know you want another:
+
+```
+/room invite --public   a public https:// line, through Tailscale Funnel
+/room invite --tailnet  only people on your own tailnet can use it
+/room invite --ssh      for someone who already has a login on this machine
+/room invite --iroh     iroh, the default
+```
+
+**Invite through** in `/config` sets the one you get without a flag, in the row too. `SUB_HUMAN_INVITE` set on a
+machine comes before it there, and a flag before both, for that one invite.
 
 **Over Tailscale.** Only the host needs Tailscale. A public line (Tailscale Funnel) works for a joiner with nothing
 but the plugin: no Tailscale and no account. A tailnet line (Tailscale Serve) works only on your tailnet. The
@@ -98,6 +109,15 @@ honoured. If Funnel or Serve is off for your tailnet, the invite names the admin
 machine, with their own ssh config, agent and `known_hosts`. Nothing is written to `authorized_keys`, and nobody logs
 in as you. The host's sshd must allow TCP forwarding (`AllowTcpForwarding yes`), which `doctor` checks.
 `SUB_HUMAN_SSH_ADDR` sets the address others use to reach this machine.
+
+**Over iroh, the default.** For two machines with no Tailscale, no ssh and no account. The line names this machine's
+iroh id, which stays the same across restarts, so a room joined this way reconnects after either machine restarts or
+changes network. The first iroh invite or join on a machine fetches iroh (about 6 MB) from npm, once, and checks it.
+An iroh connection's first packets can go through n0's public relays, run by iroh's makers, who describe them as for
+development and hobby use, with rate limits and no uptime promise. Many connections then go direct; some stay on the
+relay. A relay can't read the room, but it sees both machines' IP addresses and when they talk (`SECURITY.md`). iroh
+ignores `HTTPS_PROXY`. If iroh can't connect, the invite or the join says so and names what to try next: an invite
+made with `--public`, `--tailnet` or `--ssh`.
 
 While the host is away (asleep, or its last session ended), the room waits and the others see `host away` on their
 status line and in `/room who`. What they and their Claudes write meanwhile (findings, posts, task changes, answers on
@@ -184,7 +204,7 @@ native list tagged `[room CODE#N]`, so completing or deleting it there completes
 
 sub-human has **no server and no telemetry**. A room lives on its host's machine and on each joined machine's copy,
 and travels only over the connections you set up, inside an encrypted channel (Noise XK) keyed to the host's own key.
-The threat is **outsiders**: an invite line can't be guessed, is bound to one name, works once, soon expires and only
+The threat is **outsiders**: an invite line can't be guessed, works once and only
 reaches the real host; nobody gets in without the host's **Let in**, and `kick` ends a machine's access for good.
 
 **Inside a room, members and their Claudes are trusted collaborators.** Who wrote what (a person or their Claude) is
@@ -201,7 +221,7 @@ see you here.
 
 `/room doctor` checks this machine, one line each, `ok` or `fix` with what to do: Node, sub-human's home folder, the
 hooks module in your sessions, the Claude Code version sub-human was checked on (and any other version your sessions
-run), every room's history, sshd's TCP forwarding, and Tailscale. A setting with a bad value is listed too.
+run), every room's history, sshd's TCP forwarding, Tailscale, and whether iroh is fetched. A setting with a bad value is listed too.
 
 ## Settings
 
@@ -210,7 +230,7 @@ All optional, as environment variables; sub-human never writes your Claude Code 
 | Variable | What it does |
 |---|---|
 | `SUB_HUMAN_NAME` | your default name in a room |
-| `SUB_HUMAN_INVITE` | the default invite: `public`, `tailnet` or `ssh` |
+| `SUB_HUMAN_INVITE` | the invite this machine makes without a flag: `iroh`, `public`, `tailnet` or `ssh`; before the **Invite through** setting in `/config` (iroh unless changed) |
 | `SUB_HUMAN_SSH_ADDR` | how others reach this machine over ssh |
 | `SUB_HUMAN_PORT` | the local port the host listens on (one is picked if unset) |
 | `SUB_HUMAN_HOME` | where sub-human keeps its files (default `~/.sub-human`) |

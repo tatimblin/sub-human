@@ -22,7 +22,7 @@ test('a bare /room with no room open opens one, as the git name, with repo and b
   const a = await runCommand('', ctx);
   const code = await fake.code();
   assert.match(code, /^[a-z]+-\d{4}$/);
-  assert.deepEqual(a, { kind: 'say', text: `You opened room ${code} as alice. Others on this machine type /room to join; /room invite NAME brings someone from another machine.` });
+  assert.deepEqual(a, { kind: 'say', text: `You opened room ${code} as alice. Others on this machine type /room to join; /room invite brings someone from another machine.` });
   const s = await fake.rooms.state(code);
   assert.ok(s.ok);
   assert.deepEqual(s.value.members.map(m => [m.name, m.repo, m.branch, m.machines]), [['alice', 'api', 'main', ['laptop']]]);
@@ -102,29 +102,38 @@ test('two first opens at once make one room', async () => {
   assert.equal((await fake.rooms.codes()).length, 1);
   const code = await fake.code();
   // whichever open lands first makes the room; the other joins it
-  const opened = (who: string) => `You opened room ${code} as ${who}. Others on this machine type /room to join; /room invite NAME brings someone from another machine.`;
+  const opened = (who: string) => `You opened room ${code} as ${who}. Others on this machine type /room to join; /room invite brings someone from another machine.`;
   const texts = answers.map(x => x.text).sort();
   const either = [[opened('alice'), `You're in ${code} as bob, with alice.`], [opened('bob'), `You're in ${code} as alice, with bob.`]];
   assert.ok(either.some(pair => JSON.stringify([...pair].sort()) === JSON.stringify(texts)), texts.join(' | '));
 });
 
-test('the room this cwd last used comes first while the person is a member, even with another room open; once they left it, it is passed over', async () => {
+test('the open room comes before the one this cwd last used; with none open, the last one, while the person is a member (R1)', async () => {
   const fake = fakeHome();
-  const first = testCtx(fake);
-  await runCommand('', first);
+  await runCommand('', testCtx(fake));
   const mine = await fake.code();
   await fake.daemon.retire('session-1'); // the session ended: alice is away, and still a member
-  await seed(fake, 'zebra-0002', 'bob');
   const back = testCtx(fake, { session: 'session-2' });
-  assert.equal((await runCommand('', back)).text, `You're in ${mine} as alice.`);
+  assert.equal((await runCommand('', back)).text, `You're in ${mine} as alice.`, 'nobody is anywhere: back to this cwd\'s last');
   await fake.daemon.retire('session-2');
-  // from another cwd, the one open room
-  const elsewhere = testCtx(fake, { session: 'session-3', cwd: '/work/web' });
-  assert.equal((await runCommand('', elsewhere)).text, 'You\'re in zebra-0002 as alice, with bob.');
-  const again = testCtx(fake, { session: 'session-4' });
-  assert.equal((await runCommand('', again)).text, `You're in ${mine} as alice.`);
-  await runCommand('leave', again);
-  assert.equal((await runCommand('', testCtx(fake, { session: 'session-5' }))).text, 'You\'re in zebra-0002 as alice, with bob.');
+  // bob opened a room meanwhile: whoever types /room lands with him, whatever their cwd used last
+  await seed(fake, 'zebra-0002', 'bob');
+  const third = testCtx(fake, { session: 'session-3' });
+  assert.equal((await runCommand('', third)).text, 'You\'re in zebra-0002 as alice, with bob.');
+  await runCommand('leave', third);
+  await fake.host('zebra-0002', [{ kind: 'left', from: 'bob', by: 'system' }]);
+  // nobody is in either, and alice left the one this cwd last used: it is passed over, and a new one opens
+  assert.match((await runCommand('', testCtx(fake, { session: 'session-4' }))).text, /^You opened room /);
+});
+
+test('with several rooms open, the one this cwd last used is taken; from another cwd they are listed (R1)', async () => {
+  const fake = fakeHome();
+  await seed(fake, 'vole-0001', 'x');
+  await seed(fake, 'wren-0002', 'y');
+  await runCommand('wren-0002', testCtx(fake));
+  await fake.daemon.retire('session-1');
+  assert.equal((await runCommand('', testCtx(fake, { session: 's2' }))).text, 'You\'re in wren-0002 as alice, with y.');
+  assert.equal((await runCommand('', testCtx(fake, { session: 's3', cwd: '/work/web' }))).text, 'Rooms open here: vole-0001, wren-0002. Type /room ROOM to join one.');
 });
 
 test('NAME and ROOM may be given, in either order (R1)', async () => {

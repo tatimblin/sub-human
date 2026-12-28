@@ -1,6 +1,7 @@
 // The rules a join follows, pure: a person's member name, and which room a bare /room joins (core/api.ts join):
-// the room asked for; else the room this cwd last used, while the person is a member; else the one open room (a member
-// present); else, with several open, none (they are listed); else a new code.
+// the room asked for; else the one open room (a member present), or with several the one this cwd last used, else none
+// (they are listed); else the room this cwd last used, while the person is a member; else a new code. A room whose host
+// is away counts as open only when this cwd has no last room: who its copy here shows may be long gone.
 import type { RoomState } from './entries.js';
 import { isHere } from './entries.js';
 import type { Result } from './result.js';
@@ -18,6 +19,19 @@ export const OPENED = 'You opened room ';
 export function openedCode(answer: string): string | null {
   return answer.startsWith(OPENED) ? (/^[a-z]+-\d{4}/.exec(answer.slice(OPENED.length))?.[0] ?? null) : null;
 }
+
+/**
+ * The name an invite for nobody in particular carries, in the host's records and the room's log: no member can have it,
+ * and it is still a name to every version that reads one.
+ */
+export const ANYONE = '*';
+/** What an invite's line is sent in: how to install sub-human, then the line, each to type on its own (R30). */
+export const inviteText = (line: string): string => [
+  'In Claude Code, type these one at a time. The first two install sub-human, best in a new session; skip them if you have it.',
+  '/plugin marketplace add tatimblin/sub-human',
+  '/plugin install sub-human@sub-human',
+  `/room join ${line}`,
+].join('\n');
 
 export const NAME: RegExp = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 /** Names that would read as a verb or as the room itself. */
@@ -42,16 +56,20 @@ export function pick(o: {
   readonly name: string;
   readonly asked?: string;
   readonly last?: string;
+  /** The rooms hosted elsewhere whose host doesn't answer now. */
+  readonly away?: ReadonlySet<string>;
   readonly random: () => number;
 }): Result<Pick> {
   if (o.asked !== undefined) {
     return o.rooms.has(o.asked) ? ok({ code: o.asked, fresh: false }) : err(`there is no room ${o.asked} on this machine. Type /room to open one.`);
   }
-  const last = o.last === undefined ? undefined : o.rooms.get(o.last);
-  if (o.last !== undefined && last?.members.some(m => m.name === o.name && m.machine !== undefined && !m.kicked)) return ok({ code: o.last, fresh: false });
+  const mine = o.last !== undefined && o.rooms.get(o.last)?.members.some(m => m.name === o.name && m.machine !== undefined && !m.kicked) ? o.last : undefined;
   const opened = [...o.rooms].filter(([, s]) => open(s)).map(([c]) => c).sort();
-  const [only, ...more] = opened;
-  if (only !== undefined) return more.length ? ok({ rooms: opened }) : ok({ code: only, fresh: false });
+  const live = opened.filter(c => !o.away?.has(c));
+  const from = live.length ? live : mine === undefined ? opened : [mine];
+  const code = from.length > 1 ? from.find(c => c === mine) : from[0];
+  if (code !== undefined) return ok({ code, fresh: false });
+  if (from.length) return ok({ rooms: opened });
   for (let i = 0; i < 20; i++) {
     const fresh = newCode(o.random);
     if (!o.rooms.has(fresh)) return ok({ code: fresh, fresh: true });

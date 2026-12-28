@@ -3,7 +3,7 @@
 // the commands and the module make it.
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
-import type { Answers, Ask, Request } from '../../core/api.js';
+import type { Answers, Ask, Pathway, Request } from '../../core/api.js';
 import type { Result } from '../../core/result.js';
 import type { Daemon } from '../../net/daemon.js';
 import { call } from '../../net/daemon/client.js';
@@ -44,7 +44,8 @@ export async function twoHomes(t: TestContext, o: {
   hostOpts?: Partial<NetOptions>;
   hostRooms?: (rooms: Rooms) => void;
   joinOpts?: Partial<NetOptions>;
-  dial?: (hostNet: Net) => Dial;
+  /** The joiner's dial; null leaves makeNet's own, the real pathways. */
+  dial?: ((hostNet: Net) => Dial) | null;
 } = {}): Promise<Homes> {
   const awake = { count: 0, held: false };
   const [hh, jh] = [await home(), await home()];
@@ -60,9 +61,9 @@ export async function twoHomes(t: TestContext, o: {
   const hn = made.net ?? assert.fail('no host net');
   // the host's net of the moment: a restarted host is dialled as the same machine
   const now: Net = { links: hn.links, start: () => hn.start(), stop: () => hn.stop(), handle: r => hn.handle(r), accept: (s, src) => { made.net?.accept(s, src); } };
-  const dial = o.dial?.(now) ?? pipe((s, src) => { now.accept(s, src); });
+  const dial = o.dial === null ? null : o.dial?.(now) ?? pipe((s, src) => { now.accept(s, src); });
   let joinNet: Net | null = null;
-  await started(t, { home: jh, machine: 'mB', net: rooms => (joinNet = makeNet(rooms, { home: jh, machine: 'mB', now: Date.now, dial, ...o.joinOpts })) });
+  await started(t, { home: jh, machine: 'mB', net: rooms => (joinNet = makeNet(rooms, { home: jh, machine: 'mB', now: Date.now, ...(dial && { dial }), ...o.joinOpts })) });
   const host = side(hh);
   const restartHost = async (): Promise<void> => {
     await hd.close();
@@ -104,7 +105,7 @@ export function linkIs(h: Homes, phase: string): Promise<Answers['link']> {
 }
 
 /** An invite for bob, joined and let in: the link online. Answers the line and the check string. */
-export async function joinBob(h: Homes, via: 'ssh' | 'public' | 'tailnet' = 'ssh'): Promise<{ line: string; check: string }> {
+export async function joinBob(h: Homes, via: Pathway = 'ssh'): Promise<{ line: string; check: string }> {
   await hostRoom(h);
   const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via });
   const { check } = await h.joiner.ok({ op: 'dial', line, name: 'bob' });

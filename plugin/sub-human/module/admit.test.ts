@@ -8,7 +8,7 @@ import { END, START as IN_ROOM, expandReply, seedRoom, slash } from '../test/sup
 const START = { cwd: '/work/api', surface: 'terminal', isInteractive: true } as const
 const INVITE = slash('invite bob')
 /** What the invite verb answers, through the command hook beneath (command.ts). */
-const INVITED = 'Send bob this line to type in Claude Code; it works once, for 15 minutes, and you\'ll be asked to let them in.'
+const INVITED = 'Send bob this. It works once, and you\'ll be asked to let them in.'
 const ASK = { id: 'a1', code: 'otter-4821', kind: 'admit', name: 'bob', expected: 'bob', machine: 'bob-laptop', check: '1f2e-3d4c', member: false }
 
 /** The daemon beneath: answers asks once with `asks`, records every request, and answers the card with `pick`. */
@@ -63,6 +63,16 @@ test('a name that is not the invite\'s, already a member, or in the room from an
   expect(w.asked[2]).toBe('Let bob on bob-laptop into otter-4821? bob joins as bob2 (bob is already in the room from devbox). Check 1f2e-3d4c matches theirs.')
   expect(w.asked[3]).toBe('Let bob on bob-laptop into otter-4821? Their sub-human is older than yours: if they can\'t connect, ask them to update it. Check 1f2e-3d4c matches theirs.')
   expect(w.sent.filter(s => s.op === 'admit').map(s => [s.id, s.answer])).toEqual([['a1', 'refuse'], ['a2', 'refuse'], ['a3', 'refuse'], ['a4', 'refuse']])
+})
+
+test('an invite for nobody in particular: the card names who asks and compares no name; used twice, it is one line (R30)', async ($, on) => {
+  const w = world(on, [{ ...ASK, expected: '*' }, { ...ASK, id: 'a2', kind: 'again', expected: '*' }], 'Let in')
+  await $.session.start(START)
+  await $.command.run(INVITE)
+  await w.clock.advance(3000)
+  await w.clock.advance(3000)
+  expect(w.asked).toEqual(['Let bob on bob-laptop into otter-4821? Check 1f2e-3d4c matches theirs.'])
+  expect(w.logged.at(-1)).toBe('someone else also used an invite of yours; nobody got in with it')
 })
 
 test('a line dialled twice is one line; one that let someone in offers their removal', async ($, on) => {

@@ -1,6 +1,6 @@
-// `/room [NAME] [ROOM]` (R1), as NAME, else SUB_HUMAN_NAME, else the git name: the room named, else the room this
-// cwd last used while a member, else the one room open here, else a new one; several open, it lists them and joins
-// none. The daemon decides (net/daemon/open.ts).
+// `/room [NAME] [ROOM]` (R1), as NAME, else SUB_HUMAN_NAME, else the git name: the room named, else the one
+// room open here, else the room this cwd last used while a member, else a new one; several open, it takes the one this
+// cwd last used, or lists them and joins none. The daemon decides (core/join.ts pick).
 import { CODE } from '../core/api.js';
 import { OPENED, nameFrom } from '../core/join.js';
 import type { Ctx, Verb } from './types.js';
@@ -43,7 +43,7 @@ export const bare: Verb = async (args, ctx) => {
   if (!r.ok) return refused(`Nobody joined: ${r.error}`);
   if ('rooms' in r.value) return say(`Rooms open here: ${r.value.rooms.join(', ')}. Type /room ROOM to join one.`);
   const { code: room, title, opened, others } = r.value;
-  if (opened) return say(`${OPENED}${room} as ${name}. Others on this machine type /room to join; /room invite NAME brings someone from another machine.`);
+  if (opened) return say(`${OPENED}${room} as ${name}. Others on this machine type /room to join; /room invite brings someone from another machine.`);
   if (!others.length && SECOND.test(title)) return say(`You're in ${room} as ${name}. ${sameName(name)}`);
   return say(`You're in ${room} as ${name}${others.length ? `, with ${others.join(', ')}` : ''}.`);
 };

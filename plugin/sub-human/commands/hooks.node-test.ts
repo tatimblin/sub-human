@@ -29,7 +29,7 @@ test('the /room expansion blocks with the answer as one line for the person (R43
   const code = await fake.code();
   assert.deepEqual(r, {
     out: {
-      decision: 'block', reason: `sub-human: You opened room ${code} as alice. Others on this machine type /room to join; /room invite NAME brings someone from another machine.`,
+      decision: 'block', reason: `sub-human: You opened room ${code} as alice. Others on this machine type /room to join; /room invite brings someone from another machine.`,
       hookSpecificOutput: { hookEventName: 'UserPromptExpansion', suppressOriginalPrompt: true },
     },
     exit: 0,

@@ -7,7 +7,7 @@ import { CWD, END, HOME, START, SESSION, expandReply, seedRoom, slash } from '..
 
 const HOME_KNOB = ['SUB', 'HUMAN', 'HOME'].join('_')
 
-const OPENED = 'You opened room heron-2988 as alice. Others on this machine type /room to join; /room invite NAME brings someone from another machine.'
+const OPENED = 'You opened room heron-2988 as alice. Others on this machine type /room to join; /room invite brings someone from another machine.'
 const LINE = 'ssh://devbox/heron-2988#7Q2M9K4R1T6V8X3Z5B0C2D4F6G'
 
 test('a typed /room runs its verb in the command hook beneath and draws the answer as one plain line, nothing else', async ($, on) => {
@@ -25,7 +25,7 @@ test('a typed /room runs its verb in the command hook beneath and draws the answ
   expect(run?.argv.slice(1)).toEqual([expect.stringMatching(/\/hooks\/node\.sh$/), 'expand'])
   expect(JSON.parse(run?.stdin ?? '')).toEqual({ session_id: SESSION, cwd: CWD, command_args: '' })
   // the home the module uses, and the session's knobs, handed over explicitly: the run never falls back to another home
-  expect(run?.env).toEqual({ SUB_HUMAN_FROM_MODULE: '1', [HOME_KNOB]: HOME, SUB_HUMAN_NAME: 'alice', HOME: '/home/me' })
+  expect(run?.env).toEqual({ SUB_HUMAN_FROM_MODULE: '1', [HOME_KNOB]: HOME, SUB_HUMAN_NAME: 'alice', SUB_HUMAN_INVITE_SETTING: 'iroh', HOME: '/home/me' }) // the Invite through setting, its default here
   await $.session.end(END)
 })
 

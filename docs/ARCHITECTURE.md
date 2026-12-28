@@ -6,7 +6,7 @@ How v2 is built, as of 1.0.0. It is the design for `docs/PRD.md`; requirement nu
 
 Each Claude Code session in a room runs one piece of sub-human: a **hooks module**, in-process. It watches the session's work, delivers updates to it, draws the status line, and registers Claude's few tools (`$.tool.register`). There is no MCP server. The module has no Node and can't write files safely, so every write and all network work (the link, Noise, WebSocket) runs in one node process per home, the daemon (§5).
 
-One machine is the room's **host**. It holds the room's **log**, an append-only list of entries, and applies every write. Other machines keep a **mirror** of the log, fed by one **link** per room over Tailscale or ssh. Everything a person sees and every piece of context a Claude gets is computed by pure functions over the log. Everything else is a thin adapter around those functions.
+One machine is the room's **host**. It holds the room's **log**, an append-only list of entries, and applies every write. Other machines keep a **mirror** of the log, fed by one **link** per room over Tailscale, ssh or iroh. Everything a person sees and every piece of context a Claude gets is computed by pure functions over the log. Everything else is a thin adapter around those functions.
 
 ```
  machine A (host)                                          machine B
@@ -48,12 +48,12 @@ Small, single-purpose packages with few or no dependencies of their own. Each on
 | Not sharing ignored, excluded or secret files (R12, R14a) | `ignore` | `vendor/ignore.mjs` (50 KB; CommonJS wrapped as ESM) | module | chosen |
 | The diff since the last version, in the review pane (R21) | `diff` | `vendor/diff/` (its `libesm`, 152 KB) | module | chosen (M2) |
 | The Funnel wire: WebSocket over HTTPS, proxy-friendly (R29a) | `ws` | `vendor/ws/` (176 KB) | the daemon only | chosen |
-| Peer connection without Tailscale | `hyperswarm` | — (~13 MB, mostly udx-native; UDP only) | — | P2, opt-in (Q14) |
+| Peer connection with no Tailscale, ssh or account (R29d) | `@number0/iroh` 2.0.0 | **not vendored**: its native binding (12–19 MB a platform) is fetched from the npm registry into `<home>/iroh/VERSION/` by the first iroh invite or join, checked against hashes pinned in `net/pathways/iroh.ts` | the daemon only | chosen (1.1.0); replaces `hyperswarm` (UDP only, Q14) |
 
 **Vendored, not installed** (PRD Q13):
 - **Why:** the hooks module imports only its own files by relative path. `claude plugin validate` refuses a bare specifier or `node_modules`, so no package manager can serve it.
 - **Where:** each package's ESM build is committed under `plugin/sub-human/vendor/`, with its LICENSE, about 580 KB in all. Module and node code import it by relative path.
-- **No install step:** the plugin root has no lockfile, so Claude Code's automatic `npm ci` never runs, and nothing is installed at run time.
+- **No install step:** the plugin root has no lockfile, so Claude Code's automatic `npm ci` never runs, and nothing is installed at run time, with one opt-in exception: iroh's binding, too big to commit, is fetched the first time someone uses an iroh invite or join (R29d). Only that platform's package is fetched; its tarball's sha512 and the binding's sha256 are pinned in code and the binding's is checked at every load. The repo root pins `@number0/iroh` as an exact devDependency for its types, and the live test uses that copy.
 - **Drift check:** the repo root's `package.json` pins each package as an exact devDependency (which also supplies the types). `scripts/vendor.ts` copies the files and records versions, lockfile integrity and file hashes in `vendor/VENDOR.json`. `npm test` fails on drift.
 - **Lint:** `vendor/` is excluded from lint and the cast ratchet. `directory-lint`'s invisible-character rule exempts it, after checking that its non-ASCII characters are visible ones.
 
@@ -169,7 +169,7 @@ plugin/sub-human/
                      pointers.ts (session pointers, handoffs), net.ts (host and links), client.ts (node's side of
                      the socket)
     channel.ts       Noise XK over any Duplex (kept from the POC; vectors in CI)
-    pathways/        tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), pipe.ts (tests)
+    pathways/        tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), iroh.ts (an iroh endpoint; fetches its binary), pipe.ts (tests)
     host.ts          host side: accept, PROXY v2 (proxy-v2.ts), handshake, admission, serve ops, rate limits
     link.ts          joiner side: one link per room hosted elsewhere, running link-engine
     seal.ts          a held message sealed to one machine's link key (R6)
@@ -318,7 +318,7 @@ How a wake is delivered:
 No Claude Code task file is read or written, and the mirror never waits on a deletion event, because auto-reset and retention delete tasks silently.
 
 **Remote join (R29–R31).**
-1. The host runs `/room invite NAME --public | --tailnet | --ssh`. That mints a 128-bit secret bound to the host's key and the expected name, and prints one line.
+1. The host presses **Invite someone** in the row above the prompt, or runs `/room invite [NAME] [--public | --tailnet | --ssh]`. That mints a 128-bit secret bound to the host's key, and copies or prints one line with how to install the plugin. An invite with no NAME carries `*` (`ANYONE`) where the name goes, in `host.json` and in the room's `invite` entry, so every version still reads both.
 2. The joiner types `/room join LINE`. `net/link.ts` dials through the line's pathway and runs Noise XK against the host key named in the line.
    - The third message carries the secret's MAC, so the host refuses anyone else before doing any per-connection work.
    - The secret itself travels only inside the channel.
@@ -335,6 +335,7 @@ No Claude Code task file is read or written, and the mirror never waits on a del
   - The listener reads the PROXY header, then speaks HTTP and upgrades to a WebSocket (`ws`); one WebSocket message carries one Noise frame, so `maxPayload` is a frame plus its 2-byte length (65,537 bytes). The joiner dials `wss://NODE.ts.net[:PORT]/CODE`, through `HTTPS_PROXY` (an HTTP CONNECT, with the proxy URL's user and password) when it is set. The raw-TCP spike stays unmerged (Q2).
   - A connection with no PROXY header is an `ssh -W` one and carries Noise frames as they are; an HTTP request without the header, or a header naming a loopback source, is refused.
   - `ssh` runs `ssh -W 127.0.0.1:PORT HOST` through any account the joiner has on the host machine. That reaches the same listener, with no shim and no login as the host. It needs `AllowTcpForwarding`, which `doctor` checks.
+  - `iroh` needs no listener: each daemon opens one iroh endpoint at its first iroh use, its key derived from the machine key (so its id is the same after a restart), and both the host and the links use it. The line names the host's endpoint id; a dial by that id alone finds the host through iroh's discovery and reaches it directly or through n0's public relays (HTTPS, so UDP being blocked doesn't stop it). One QUIC connection carries one stream of Noise frames, as `ssh -W` does, and the host's endpoint hands it straight to `Net.accept`. The endpoint refuses connections until the host publishes it (`serve`), which it does as it would a Funnel: for an iroh invite, and again on start while `host.json` lists `iroh` among its forwards. The per-source cap counts a direct connection by its address (an IPv6 one by its /64) and a relayed one by its endpoint id. A first use that is still fetching the binary after 8 s tells the command to try again; the fetch goes on.
   - `pipe` is for tests.
 - **Channel.** `net/channel.ts` runs Noise XK (`Noise_XK_25519_ChaChaPoly_SHA256`) on every pathway's stream (R29c). Kept from the POC: `node:crypto` primitives only, no dependencies, checked against the published vectors in CI.
   - The joiner already knows the host's key from the invite. Only that key can complete the handshake, so the secret is never sent to anyone else.
@@ -360,7 +361,7 @@ No Claude Code task file is read or written, and the mirror never waits on a del
 
 ## 9. Claude Code surfaces
 
-**How this was checked (Q1, 2026-11-22).** These rows were checked against typings extracted from the Claude Code 2.1.330 binary, now the committed snapshot (`typings/`, refreshed with `npm run typings`). `core/cc/contract.json` lists each surface below: 25 entries, 20 API and 5 internal.
+**How this was checked (Q1, 2026-11-22).** These rows were checked against typings extracted from the Claude Code 2.1.330 binary, now the committed snapshot (`typings/`, refreshed with `npm run typings`). `core/cc/contract.json` lists each surface below: 26 entries, 21 API and 5 internal (the 26th, `invite-setting`, is the plugin's Invite through setting, 1.1.0).
 
 **What the check changed:**
 - Claude's tools are registered by the module (`$.tool.register`, `tool.run`), so there is no MCP server.
@@ -411,7 +412,7 @@ Six knobs, read only by `config.ts` (a value a knob can't take keeps the default
 |---|---|
 | `SUB_HUMAN_HOME` | where the plugin keeps its files |
 | `SUB_HUMAN_NAME` | default member name |
-| `SUB_HUMAN_INVITE` | default pathway: `public`, `tailnet` or `ssh` |
+| `SUB_HUMAN_INVITE` | the pathway an invite uses without a flag: `iroh` (`DEFAULT_INVITE`), `public`, `tailnet` or `ssh`; it comes before the plugin's **Invite through** setting (plugin.json `userConfig.invite`, a `/config` picker), which the module hands to the band and to the command hook it runs as `SUB_HUMAN_INVITE_SETTING` |
 | `SUB_HUMAN_SSH_ADDR` | how others reach this host over ssh |
 | `SUB_HUMAN_PORT` | listener port |
 | `SUB_HUMAN_CC_OFF` | turn `wake`, `messages`, `tasks-bridge` or `invite-band` off (the module's gated parts) |
@@ -429,13 +430,13 @@ of each area beside its cap, then the tests and, on a row of its own, their supp
 | `store/` | 800 |
 | `module/` (including tools, 400) | 1,900 |
 | `commands/` | 700 |
-| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,450 |
+| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,600 |
 | keys, home, config, CLI | 1,000 |
 | **Total** | **9,000** (`vendor/` not counted) |
 | Tests (PRD Q-3) | at most 1.2 × the runtime; `test/support/` counted apart |
 
 The owner set Q-3 at 1.2:1 with the harness apart (2026-11-23). The tests meet it by consolidation: a test is deleted
-only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones.
+only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones. It went to 2,600 for the iroh pathway (1.1.0, R29d), a third pathway rather than growth of the other two.
 
 ## 12. Testing
 

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { NOT_RUNNING, sessionFile } from '../core/api.js';
+import { openedCode } from '../core/join.js';
 import { runCommand } from './index.js';
 import { CC_NEEDED, MODULES_OFF } from './bare.js';
 import { nodeRuns } from './doctor.js';
@@ -150,16 +151,51 @@ test('news reaches the command only where hooks modules are off: one line saying
   });
 });
 
-test('invite: one line for NAME by the pathway asked, else the default; only from a session in a room', async () => {
+test('invite: how to install, then one line for NAME, or for anyone, by the pathway asked, else the default (R30)', async () => {
   const { fake, alice, code } = await room();
   const r = await runCommand('invite carol', alice);
   assert.equal(r.kind, 'say');
-  assert.match(r.text, new RegExp(`^Send carol this line .*\n/room join ssh://devbox/${code}\\?port=7420#0+$`));
+  assert.match(r.text, new RegExp(`^Send carol this\\. .*\n.*type these one at a time.*\n/plugin marketplace add tatimblin/sub-human\n/plugin install sub-human@sub-human\n/room join ssh://devbox/${code}\\?port=7420#0+$`));
+  assert.doesNotMatch(r.text, /minute|hour|day|expire/, 'how long it lasts is said only once it has expired');
   await runCommand('invite carol --ssh', alice);
-  assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')), [`invite ${code} carol public alice`, `invite ${code} carol ssh alice`]);
-  assert.equal((await runCommand('invite', alice)).kind, 'refused');
+  assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')), [`invite ${code} carol iroh alice`, `invite ${code} carol ssh alice`]);
+  // with no name it is for anyone, and a NAME that can't be one, two of them or an unknown flag makes none
+  assert.match((await runCommand('invite', alice)).text, /^Send them this\. It works once, /);
+  assert.equal((await runCommand('invite --tailnet', alice)).kind, 'say');
+  assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')).slice(2), [`invite ${code} * iroh alice`, `invite ${code} * tailnet alice`]);
+  for (const bad of ['invite carol --forward', 'invite carol dan', 'invite room', 'invite *']) assert.equal((await runCommand(bad, alice)).kind, 'refused', bad);
+});
+
+test('invite from a session in no room joins one first, as a bare /room does, and says so (R1, R30)', async () => {
+  const fake = fakeHome();
+  const alice = testCtx(fake);
   assert.equal((await runCommand('invite carol --forward', alice)).kind, 'refused');
-  assert.match((await runCommand('invite carol', testCtx(fake, { session: 'session-9' }))).text, /in no room/);
+  assert.deepEqual(fake.calls, [], 'a mistyped invite opens nothing');
+  const first = await runCommand('invite carol', alice);
+  const code = await fake.code();
+  assert.ok(first.kind === 'say' && first.text.startsWith(`You opened room ${code} as alice.\nSend carol this. `), first.text);
+  assert.equal(openedCode(first.text), code, 'the row above the prompt learns the room is new');
+  assert.deepEqual(fake.calls, ['join session-1 alice', `invite ${code} carol iroh alice`]);
+  // the open room, not another; and a refused invite still says this session is in it
+  fake.failing.set('invite', 'Tailscale isn\'t installed here');
+  assert.deepEqual(await runCommand('invite carol', testCtx(fake, { session: 'session-2', cwd: '/work/web', run: { ...GIT_ALICE, 'git config --get user.name': 'bob' } })), {
+    kind: 'refused', text: `You're in ${code} as bob, with alice.\nNo invite was made: Tailscale isn't installed here`,
+  });
+});
+
+test('invite from a session in no room makes none where it can join none: several rooms open, or modules off (C1)', async () => {
+  const fake = fakeHome();
+  fake.modules = false;
+  assert.deepEqual(await runCommand('invite carol', testCtx(fake)), { kind: 'refused', text: `No invite was made. ${MODULES_OFF}` });
+  fake.modules = true;
+  for (const code of ['vole-0001', 'wren-0002']) {
+    await fake.host(code, [{ kind: 'joined', from: 'x', by: 'system' }]);
+    assert.ok((await fake.daemon.putDoc(code, { kind: 'presence', doc: { name: 'x', state: 'idle', at: 1 } })).ok);
+  }
+  assert.deepEqual(await runCommand('invite carol', testCtx(fake)), {
+    kind: 'refused', text: 'No invite was made. Rooms open here: vole-0001, wren-0002. Type /room ROOM to join one.',
+  });
+  assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')), []);
 });
 
 test('join: the line is dialled for this session as the git name, answered at once with the check (R30); none where modules are off (C1)', async () => {
@@ -175,7 +211,7 @@ test('join: the line is dialled for this session as the git name, answered at on
   assert.match((await runCommand(`join ${line}`, host)).text, /so it joined no other/);
 });
 
-test('doctor: node, the socket path, the module, the version checked on, every room log, sshd and Tailscale (R29b)', async () => {
+test('doctor: node, the socket path, the module, the version checked on, every room log, sshd, Tailscale and iroh (R29b, R29d)', async () => {
   const { fake, code } = await room();
   const ran: string[] = [];
   const answers: Record<string, string> = { 'sshd -G': 'port 22\nallowtcpforwarding yes', 'tailscale status --json': '{"Version":"1.80","BackendState":"Running"}' };
@@ -188,6 +224,7 @@ test('doctor: node, the socket path, the module, the version checked on, every r
     'ok    1 room here, every log intact',
     'ok    sshd allows TCP forwarding, so an ssh invite works',
     'ok    Tailscale is running, so a URL invite works',
+    'ok    iroh isn\'t here yet; the first invite or join fetches it (about 6 MB) from npm',
   ].join('\n'));
   assert.deepEqual(ran, ['sshd', 'tailscale'], 'never the claude on PATH');
   await fake.forge(code, ls => ls.map((l, i) => (i === 0 ? l.replace('"alice"', '"mallory"') : l)));
@@ -200,15 +237,15 @@ test('doctor: node, the socket path, the module, the version checked on, every r
   assert.match(must(lines[2], 'module'), /^fix   sub-human did not answer/);
   assert.match(must(lines[4], 'rooms'), new RegExp(`^fix   room logs that don't read: ${code} \\(the log of ${code} does not read \\(fork`));
   assert.equal(lines[5], 'fix   sshd has AllowTcpForwarding no, so an ssh invite can\'t connect; set it to yes in sshd_config, or invite by URL');
-  assert.equal(lines[6], 'fix   Tailscale is NeedsLogin, not running: sign in to it to invite by URL, or use /room invite NAME --ssh');
-  assert.equal(lines[7], 'fix   SUB_HUMAN_INVITE=carrier-pigeon is not public, tailnet or ssh; public is used');
+  assert.equal(lines[6], 'fix   Tailscale is NeedsLogin, not running: sign in to it to invite by URL, or use /room invite --iroh or --ssh');
+  assert.equal(lines[8], 'fix   SUB_HUMAN_INVITE=carrier-pigeon is not iroh, public, tailnet or ssh; iroh is used');
   fake.down = null;
   fake.cc = [PROBED, '0.0.1'];
   const none = testCtx(fake, { run: {} });
   const text = (await runCommand('doctor', none)).text.split('\n');
   assert.equal(text[3], `ok    sub-human is checked on Claude Code ${PROBED}; sessions here run 0.0.1, which it was not checked on`);
   assert.equal(text[5], 'ok    no sshd here to read; only an ssh invite needs one, on the machine that invites');
-  assert.equal(text[6], 'fix   Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite NAME --ssh');
+  assert.equal(text[6], 'fix   Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite --iroh or --ssh');
   fake.unwritable = 'ENOSYS';
   const stuck = (await runCommand('doctor', testCtx(fake, { env: { SUB_HUMAN_HOME: '/h' }, run: {} }))).text.split('\n');
   assert.deepEqual(stuck.slice(1, 4), ['ok    home /h', 'fix   sub-human can\'t write to /h (ENOSYS); the next /room command starts it again', 'ok    hooks module on in 1 session here']);

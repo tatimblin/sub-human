@@ -1,7 +1,7 @@
 // The host's side of every link (ARCHITECTURE §8, R29a, R30, R31, R37, R40), in the daemon: one loopback listener for
 // every room hosted here, reached by tailscaled (Funnel or Serve: a PROXY v2 header, then a WebSocket) or by a joiner's
-// `ssh -W` (Noise's frames as they are). A connection is capped per source (the PROXY header's, counted as soon as it
-// parses) and in all, and the handshake's third message must carry a known link key for its room or an open invite's
+// `ssh -W` (Noise's frames as they are); iroh's connections come straight to accept(). A connection is capped per
+// source (the PROXY header's, counted as soon as it parses, or iroh's) and in all, and the handshake's third message must carry a known link key for its room or an open invite's
 // MAC before a card is shown or a record touched. Another machine dialling a line already pending or used refuses both
 // dials and alerts the host. A name in the room from another machine is let in as NAME2 (the first free), and the
 // host's hello tells the joiner the name it got; a removed machine with a new invite is told so. Once a link is up,
@@ -29,17 +29,21 @@ import { mint, verify } from './invite.js';
 import { nameFrom } from '../core/join.js';
 import { LIMITS, isMember } from '../core/entries.js';
 import type { Rated, Window } from '../core/host-rules.js';
-import { ADMIT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, sshAddress } from '../core/host-rules.js';
+import { ADMIT_MS, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, sshAddress } from '../core/host-rules.js';
 import { parseProxy } from './proxy-v2.js';
 import { acceptWs } from './pathways/tailscale.js';
 
 /** A machine let into a room: its link key, the member it writes as, the invite it came in on. */
 interface LinkRecord { key: string; code: string; name: string; machine: string; invite: string; kicked: boolean }
 /** The listener's port and the forwards publishing it are kept, so a restart serves the lines and links out there. */
-interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; forwards: ('public' | 'tailnet')[] }
-/** A forward that publishes the listener (net/pathways/tailscale.ts): its https origin, and how to take it down. */
+type Published = Exclude<Pathway, 'ssh'>;
+interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; forwards: Published[] }
+/**
+ * A forward that publishes this host: Funnel's or Serve's https origin for the listener (net/pathways/tailscale.ts),
+ * or the iroh endpoint's id (net/pathways/iroh.ts); and how to take it down.
+ */
 export interface Forward { readonly origin: string; off(): Promise<void> }
-export type Expose = (mode: 'public' | 'tailnet', port: number) => Promise<Result<Forward>>;
+export type Expose = (mode: Published, port: number) => Promise<Result<Forward>>;
 
 export interface HostOptions {
   readonly home: string;
@@ -55,6 +59,8 @@ export interface HostOptions {
   /** Holds off sleep while a link is live (R28); answers the release. */
   readonly awake: () => () => void;
   readonly rates?: Partial<Record<Rated, number>>;
+  /** How long a card waits for an answer; ADMIT_MS unless a test says. */
+  readonly admitMs?: number;
 }
 
 const short = v.pipe(v.string(), v.maxLength(256));
@@ -76,7 +82,7 @@ const stateSchema = v.object({
   invites: v.array(v.object({ id: v.string(), code: v.string(), name: v.string(), macKey: v.string(), expiresAt: v.number(), state: v.picklist(['open', 'pending', 'used', 'dead']) })),
   links: v.array(v.object({ key: v.string(), code: v.string(), name: v.string(), machine: v.string(), invite: v.string(), kicked: v.boolean() })),
   port: v.number(),
-  forwards: v.array(v.picklist(['public', 'tailnet'])),
+  forwards: v.array(v.picklist(['public', 'tailnet', 'iroh'])),
 });
 
 interface Live {
@@ -87,11 +93,14 @@ interface Live {
 const BYE_MS = 1000;
 /** How long a link has to say whether a session of its member took a message. */
 const RELAY_MS = 10_000;
+/** Told to whoever proves an expired line; the joiner's session puts "You did not join CODE:" before it. */
+const EXPIRED = 'this invite has expired. Ask for a new one';
+const UNANSWERED = 'the host didn\'t answer. Type the same line again later';
 type Outgoing = ToLink | (() => Promise<ToLink | null>);
 /** An ask shown to the host's sessions. A joiner's carries its invite and key, and the dial now waiting on it (gen). */
 interface Waiting {
-  ask: Ask; readonly shown: Set<string>; answer?: (yes: boolean) => void;
-  readonly invite?: string; readonly key?: string; gen: number; decided?: Promise<boolean>;
+  ask: Ask; readonly shown: Set<string>; answer?: (yes: boolean | null) => void; // null: nobody answered
+  readonly invite?: string; readonly key?: string; gen: number; decided?: Promise<boolean | null>;
 }
 /** The name for `n`'s kth (from 2) machine: a member name still (core/join.ts nameFrom), never a session's NAME-N title. */
 const suffixed = (n: string, k: number): string => `${n.slice(0, 32 - String(k).length)}${k}`;
@@ -122,7 +131,8 @@ export class Host {
 
   async start(): Promise<void> {
     const r = parseJson(stateSchema, await fs.readFile(this.file, 'utf8').catch(() => ''));
-    if (r.ok) this.s = r.value;
+    // a line pending when this machine stopped was never answered: it works again
+    if (r.ok) this.s = { ...r.value, invites: r.value.invites.map(i => (i.state === 'pending' ? { ...i, state: 'open' } : i)) };
     if (!this.wanted()) return;
     const port = await this.listen();
     for (const mode of this.s.forwards) {
@@ -140,7 +150,7 @@ export class Host {
   /** Links are told the host is away; the forwards stay up while anyone may come back through them. */
   async stop(): Promise<void> {
     for (const l of this.live) this.bye(l, 'host_away');
-    for (const w of this.waiting.values()) w.answer?.(false);
+    for (const w of this.waiting.values()) w.answer?.(null);
     await Promise.all([...this.live].map(l => l.out));
     if (!this.wanted() && this.s.forwards.length) {
       await Promise.all([...this.forwards.values()].map(f => f.off().catch(() => undefined)));
@@ -190,11 +200,11 @@ export class Host {
         const mode = req.via;
         await this.save(s => ({ ...s, forwards: [...new Set([...s.forwards, mode])] }));
       }
-      via = { kind: 'https', origin: f.origin };
+      via = req.via === 'iroh' ? { kind: 'iroh', id: f.origin } : { kind: 'https', origin: f.origin };
     }
     const now = this.o.now();
     const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via, now, ttlMs: INVITE_TTL_MS });
-    await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt && i.state !== 'dead'), record] }));
+    await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt + (i.state === 'open' ? EXPIRED_KEPT_MS : 0) && i.state !== 'dead'), record] }));
     const w = await this.o.rooms.write(req.code, [{ kind: 'invite', invite: record.id, name: req.name, expires: record.expiresAt, from: req.from, by: 'person' }]);
     return w.ok ? ok({ line, id: record.id, expires: record.expiresAt }) : w;
   }
@@ -360,11 +370,12 @@ export class Host {
     const judge = (): ReturnType<typeof verify> => verify(proof, this.o.key.pub, rk, this.s.invites, this.o.now());
     const first = judge();
     if (first.kind === 'none' || first.kind === 'dead') return null;
+    if (first.kind === 'expired') return EXPIRED;
     if (known?.kicked) return `the host removed this machine from ${p.code}`;
     const st = await this.o.rooms.state(first.record.code);
     // judged again after the wait: another dial of the same line may have made it pending meanwhile
     const verdict = judge();
-    if (verdict.kind === 'none' || verdict.kind === 'dead') return null;
+    if (verdict.kind === 'none' || verdict.kind === 'dead' || verdict.kind === 'expired') return null;
     const rec = verdict.record;
     const mine = [...this.waiting.values()].find(w => w.invite === rec.id);
     // the same machine dialling its pending line again (a retry) takes its own dial's place: no leak
@@ -393,7 +404,7 @@ export class Host {
     }
     const w: Waiting = { ask: { ...ask, kind: 'admit' }, shown: new Set(), invite: rec.id, key, gen: 0 };
     w.decided = new Promise(res => {
-      const t = setTimeout(() => { res(false); }, ADMIT_MS);
+      const t = setTimeout(() => { res(null); }, this.o.admitMs ?? ADMIT_MS);
       w.answer = y => { clearTimeout(t); res(y); };
     });
     // pending and waiting before the save's await, so a dial of the line in the meantime finds both and refuses this one
@@ -439,7 +450,12 @@ export class Host {
     const yes = await w.decided;
     const { invite = '', key = '' } = w, code = w.ask.code;
     if (gen !== w.gen) return null; // a later dial of the same machine took this one's place
-    if (!yes) { this.waiting.delete(w.ask.id); await this.setInvite(invite, 'dead'); return null; }
+    if (!yes) {
+      // only a Refuse ends the line: a host away from the screen hasn't answered, and the same line works again later
+      this.waiting.delete(w.ask.id);
+      await this.setInvite(invite, yes === null ? 'open' : 'dead');
+      return yes === null ? UNANSWERED : null;
+    }
     // the name picked again now (the dial still waiting, so its name counts for every other one meanwhile), and
     // claimed before the next await: two dials let in at once never get the same one
     const st = await this.o.rooms.state(code);

@@ -12,10 +12,10 @@
 //   put_doc  {code, kind, name, doc}   → null         a member's presence, activity, focus or read document
 //   put_blob {code, text}              → {hash}       plan text, stored by its hash
 //   join     {id, cwd, name, code?, repo?, branch?, leave} → {code, title, opened, others} | {rooms}  a bare
-//                                                     /room, on one chain: the room asked for, else the room this
-//                                                     cwd last used while NAME is a member, else the one open room (a
-//                                                     member present), else a new one; several open: {rooms}, and no
-//                                                     join. `joined` only when NAME isn't a member; then presence idle,
+//                                                     /room, on one chain: the room asked for, else the one open
+//                                                     room (a member present), else the room this cwd last used while
+//                                                     NAME is a member, else a new one; several open: this cwd's last
+//                                                     among them, else {rooms}, and no join. `joined` only when NAME isn't a member; then presence idle,
 //                                                     and the pointer <home>/sessions/ID.json with the lowest NAME.CODE
 //                                                     title no pointer here holds
 //   leave    {id}                      → null         /room leave: `left` (under the pointer's leave id) and presence
@@ -41,7 +41,7 @@
 //                                                     ends such a daemon, or an older one, with SIGTERM and starts another
 //
 // Across machines (net/, U15):
-//   invite   {code, from, name, via}   → {line, id, expires}  a line for NAME (via public, tailnet or ssh); starts the
+//   invite   {code, from, name, via}   → {line, id, expires}  a line for NAME, or ANYONE (via public, tailnet, ssh); starts the
 //                                                     listener. `id` is the line's record, `expires` when it stops working
 //   uninvite {code, from, id}          → null         that line is dead: unused, it lets nobody in; a dial waiting on
 //                                                     it is refused
@@ -145,8 +145,10 @@ export type TaskAct =
   | { readonly act: 'claim' | 'release'; readonly n: number }
   | { readonly act: 'done'; readonly n: number; readonly note?: string };
 interface Writer { readonly code: string; readonly from: string }
-/** How an invite line reaches this machine: Tailscale Funnel, Tailscale Serve, or the joiner's own ssh login. */
-export const PATHWAYS: readonly ['public', 'tailnet', 'ssh'] = ['public', 'tailnet', 'ssh'];
+/** How an invite line reaches this machine: iroh, Tailscale Funnel, Tailscale Serve, or the joiner's own ssh login. */
+export const PATHWAYS: readonly ['iroh', 'public', 'tailnet', 'ssh'] = ['iroh', 'public', 'tailnet', 'ssh'];
+/** What an invite uses unless a flag or SUB_HUMAN_INVITE names another: the one place the default is set. */
+export const DEFAULT_INVITE: Pathway = 'iroh';
 export type Pathway = (typeof PATHWAYS)[number];
 /**
  * A dial for the host: a joiner to let in (admit); or a line dialled a second time, both dials refused: before anyone
@@ -156,7 +158,7 @@ export interface Ask {
   readonly id: string;
   readonly code: string;
   readonly kind: 'admit' | 'again' | 'leaked';
-  /** The name the joiner gave, and the name the invite was for. */
+  /** The name the joiner gave, and the name the invite was for (core/join.ts ANYONE when for nobody in particular). */
   readonly name: string;
   readonly expected: string;
   readonly machine: string;
