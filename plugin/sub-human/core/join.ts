@@ -20,6 +20,11 @@ export function openedCode(answer: string): string | null {
   return answer.startsWith(OPENED) ? (/^[a-z]+-\d{4}/.exec(answer.slice(OPENED.length))?.[0] ?? null) : null;
 }
 
+/**
+ * The name an invite for nobody in particular carries, in the host's records and the room's log: no member can have it,
+ * and it is still a name to every version that reads one.
+ */
+export const ANYONE = '*';
 /** What an invite's line is sent in: how to install sub-human, then the line, each to type on its own (R30). */
 export const inviteText = (line: string): string => [
   'In Claude Code, type these one at a time. The first two install sub-human, best in a new session; skip them if you have it.',

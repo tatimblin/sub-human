@@ -39,7 +39,7 @@ you do it.
 
 ```
 /room [NAME]            join the room open here, or open one (as NAME)
-/room invite NAME       bring in NAME from another machine
+/room invite [NAME]     bring someone in from another machine
 /room join LINE [NAME]  join a room on another machine, from the line its host sent
 /room who               who is here and what each is doing
 /room tasks             the room's tasks
@@ -64,17 +64,15 @@ back. A room with nobody left in it closes, and one nobody has used for 30 days 
 
 ## Inviting someone from another machine
 
-The machine that opened the room is its host. To bring someone in, with or without a room yet (it opens one, or joins
-the one open here, as `/room` does):
+The machine that opened the room is its host. While you're the only one in a room you host, a row above the prompt reads
+`Room vole-8126 created. [ Invite someone ]` (`created` only in the session that opened it). Press it, and a short message
+to send is on your clipboard: how to install sub-human, for someone who doesn't have it, and one line. The row then has
+**copy again** (`c`) and **cancel**, which takes the line back so it lets nobody in. It goes once anyone else is here.
+Clicks work in fullscreen; otherwise ctrl+x then tab puts you in the row.
 
-```
-/room invite jess            a public https:// line (the default)
-/room invite jess --tailnet  a line only your tailnet can reach
-/room invite jess --ssh      a line over jess's own ssh login to this machine
-```
-
-You get a short message to send to jess: how to install sub-human, if she doesn't have it, and one line. The line works
-once, and is made for the name you gave. Jess types each in her Claude Code, the line last:
+To invite again, type `/room invite`: it prints a new message to send, also from a session in no room (it joins the room
+open here, or opens one, as `/room` does), or if your terminal didn't take the copy. Say jess gets it. She types each
+part in her Claude Code, the line last:
 
 ```
 /room join https://your-mac.tail1234.ts.net/vole-8126#…
@@ -85,11 +83,18 @@ string, with **Let in** and **Refuse**: compare the two, then answer. Once you l
 in the room by itself, and she sees one line saying so. If someone else uses the line too, nobody gets in with it and
 you are told, with a one-key removal if it had already let someone in.
 
-**From the row above the prompt.** While you're the only one in a room you host, a row above the prompt reads
-`Room vole-8126 created. Invite: [ public ] [ tailnet ] [ ssh ]` (`created` only in the session that opened it).
-Pick one and name the person: the row then shows the line, **copy** (`c`), which copies the
-whole message, and **cancel**, which takes the line back so it lets nobody in. The row goes once anyone else is here. Clicks
-work in fullscreen; otherwise ctrl+x then tab puts you in the row.
+The line works once, for whoever you let in. `/room invite jess` says who it's for: if someone else uses it, your card says
+so, which helps when you have several invites out.
+
+**Other ways to connect.** You don't have to pick one. If you know you want another:
+
+```
+/room invite --public   a public https:// line, through Tailscale Funnel (the default)
+/room invite --tailnet  only people on your own tailnet can use it
+/room invite --ssh      for someone who already has a login on this machine
+```
+
+`SUB_HUMAN_INVITE` sets the one you get without a flag, in the row too.
 
 **Over Tailscale.** Only the host needs Tailscale. A public line (Tailscale Funnel) works for a joiner with nothing
 but the plugin: no Tailscale and no account. A tailnet line (Tailscale Serve) works only on your tailnet. The
@@ -186,7 +191,7 @@ native list tagged `[room CODE#N]`, so completing or deleting it there completes
 
 sub-human has **no server and no telemetry**. A room lives on its host's machine and on each joined machine's copy,
 and travels only over the connections you set up, inside an encrypted channel (Noise XK) keyed to the host's own key.
-The threat is **outsiders**: an invite line can't be guessed, is bound to one name, works once and only
+The threat is **outsiders**: an invite line can't be guessed, works once and only
 reaches the real host; nobody gets in without the host's **Let in**, and `kick` ends a machine's access for good.
 
 **Inside a room, members and their Claudes are trusted collaborators.** Who wrote what (a person or their Claude) is

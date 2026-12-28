@@ -1,9 +1,10 @@
-// `/room invite NAME [--public|--tailnet|--ssh]` (R30): one line for NAME to type on their machine, with how to install
-// sub-human, by Tailscale Funnel (public, the default unless SUB_HUMAN_INVITE says otherwise), Serve (tailnet only) or
-// the joiner's own ssh login. The line works once, and the host is asked to let them in when they type it. In no room,
+// `/room invite [NAME] [--public|--tailnet|--ssh]` (R30): one line for someone to type on their machine, with how to
+// install sub-human, by Tailscale Funnel (public, the default unless SUB_HUMAN_INVITE says otherwise), Serve (tailnet
+// only) or the joiner's own ssh login. A NAME only adds a warning to the host's card when someone else uses the line,
+// for a person with several out. The line works once, and the host is asked to let them in when they type it. In no room,
 // it first does what a bare /room does: the open room, else this folder's last, else a new one.
 import type { Pathway } from '../core/api.js';
-import { OPENED, inviteText, nameFrom, openedCode } from '../core/join.js';
+import { ANYONE, OPENED, inviteText, nameFrom, openedCode } from '../core/join.js';
 import { bare } from './bare.js';
 import type { Verb } from './types.js';
 import { refused, say } from './types.js';
@@ -13,9 +14,9 @@ const FLAGS: Readonly<Record<string, Pathway>> = { '--public': 'public', '--tail
 export const invite: Verb = async (args, ctx) => {
   const flags = args.filter(a => a.startsWith('--'));
   const words = args.filter(a => !a.startsWith('--'));
-  const name = words.length === 1 ? nameFrom(words[0] ?? '') : null;
+  const name = words.length === 0 ? ANYONE : words.length === 1 ? nameFrom(words[0] ?? '') : null;
   const via = flags.length ? FLAGS[flags[0] ?? ''] : ctx.config.invite;
-  if (name === null || flags.length > 1 || via === undefined) return refused('No invite was made. Type /room invite NAME, with --public, --tailnet or --ssh.');
+  if (name === null || flags.length > 1 || via === undefined) return refused('No invite was made. Type /room invite, or /room invite NAME; --public, --tailnet or --ssh picks how they connect.');
   const before = await ctx.sessions.get(ctx.session);
   const at = before ? null : await bare([], ctx);
   const mine = before ?? await ctx.sessions.get(ctx.session);
@@ -24,5 +25,5 @@ export const invite: Verb = async (args, ctx) => {
   const joined = at === null ? '' : `${openedCode(at.text) === null ? at.text : `${OPENED}${mine.code} as ${mine.name}.`}\n`;
   const r = await ctx.daemon.invite(mine.code, mine.name, name, via);
   if (!r.ok) return refused(`${joined}No invite was made: ${r.error}`);
-  return say(`${joined}Send ${name} this. It works once, and you'll be asked to let them in:\n${inviteText(r.value.line)}`);
+  return say(`${joined}Send ${name === ANYONE ? 'them' : name} this. It works once, and you'll be asked to let them in:\n${inviteText(r.value.line)}`);
 };

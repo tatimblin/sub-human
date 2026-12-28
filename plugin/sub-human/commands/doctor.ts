@@ -102,6 +102,6 @@ async function tailscale(ctx: Ctx): Promise<Line> {
   const state = status && /"BackendState"\s*:\s*"(\w+)"/.exec(status)?.[1];
   if (state === 'Running') return ['ok', 'Tailscale is running, so a URL invite works'];
   return ['fix', state
-    ? `Tailscale is ${state}, not running: sign in to it to invite by URL, or use /room invite NAME --ssh`
-    : 'Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite NAME --ssh'];
+    ? `Tailscale is ${state}, not running: sign in to it to invite by URL, or use /room invite --ssh`
+    : 'Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite --ssh'];
 }

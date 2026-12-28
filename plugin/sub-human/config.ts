@@ -2,7 +2,7 @@
 // their own values in through parameters, never through the environment. A knob set to a value it can't take keeps
 // its default, and `problems` says which, for doctor.
 import type { Pathway } from './core/api.js';
-import { PATHWAYS } from './core/api.js';
+import { DEFAULT_INVITE, PATHWAYS } from './core/api.js';
 import { parsePort } from './core/host-rules.js';
 import { homeDir } from './home.js';
 
@@ -43,8 +43,8 @@ export function readConfig(env: Env, userHome: string): Config {
   const problems: string[] = [];
   const set = (k: string): string | undefined => { const x = env[k]?.trim(); return x === '' ? undefined : x; };
 
-  const invite = set('SUB_HUMAN_INVITE') ?? 'public';
-  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not public, tailnet or ssh; public is used`);
+  const invite = set('SUB_HUMAN_INVITE') ?? DEFAULT_INVITE;
+  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not public, tailnet or ssh; ${DEFAULT_INVITE} is used`);
 
   const portText = set('SUB_HUMAN_PORT') ?? '0';
   const port = parsePort(portText);
@@ -58,7 +58,7 @@ export function readConfig(env: Env, userHome: string): Config {
   return {
     home: homeDir(env, userHome),
     ...(name !== undefined && { name }),
-    invite: isPathway(invite) ? invite : 'public',
+    invite: isPathway(invite) ? invite : DEFAULT_INVITE,
     ...(sshAddr !== undefined && { sshAddr }),
     port: port ?? 0,
     off: off.filter(isGated),

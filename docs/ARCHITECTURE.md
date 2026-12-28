@@ -318,7 +318,7 @@ How a wake is delivered:
 No Claude Code task file is read or written, and the mirror never waits on a deletion event, because auto-reset and retention delete tasks silently.
 
 **Remote join (R29–R31).**
-1. The host runs `/room invite NAME --public | --tailnet | --ssh`. That mints a 128-bit secret bound to the host's key and the expected name, and prints one line.
+1. The host presses **Invite someone** in the row above the prompt, or runs `/room invite [NAME] [--public | --tailnet | --ssh]`. That mints a 128-bit secret bound to the host's key, and copies or prints one line with how to install the plugin. An invite with no NAME carries `*` (`ANYONE`) where the name goes, in `host.json` and in the room's `invite` entry, so every version still reads both.
 2. The joiner types `/room join LINE`. `net/link.ts` dials through the line's pathway and runs Noise XK against the host key named in the line.
    - The third message carries the secret's MAC, so the host refuses anyone else before doing any per-connection work.
    - The secret itself travels only inside the channel.
@@ -411,7 +411,7 @@ Six knobs, read only by `config.ts` (a value a knob can't take keeps the default
 |---|---|
 | `SUB_HUMAN_HOME` | where the plugin keeps its files |
 | `SUB_HUMAN_NAME` | default member name |
-| `SUB_HUMAN_INVITE` | default pathway: `public`, `tailnet` or `ssh` |
+| `SUB_HUMAN_INVITE` | the pathway an invite uses without a flag: `public` (`DEFAULT_INVITE`), `tailnet` or `ssh` |
 | `SUB_HUMAN_SSH_ADDR` | how others reach this host over ssh |
 | `SUB_HUMAN_PORT` | listener port |
 | `SUB_HUMAN_CC_OFF` | turn `wake`, `messages`, `tasks-bridge` or `invite-band` off (the module's gated parts) |

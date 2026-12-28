@@ -165,7 +165,7 @@
      ]
     }
    ],
-   "note": "The row shown while the person is alone in their room (R30): a button per way in, then the line with copy and cancel. Early access: clicks land only in fullscreen; elsewhere ctrl+x tab focuses the band. No digit hotkeys: a bare digit in an empty prompt presses a band Button."
+   "note": "The row shown while the person is alone in their room (R30): one Invite button, which copies the invite, then copy again and cancel (the line itself only where nothing could be copied). Early access: clicks land only in fullscreen; elsewhere ctrl+x tab focuses the band. No digit hotkeys: a bare digit in an empty prompt presses a band Button."
   },
   {
    "id": "exit-plan-mode",

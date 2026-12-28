@@ -2,6 +2,19 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.30: one press invites someone
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **`/room` leads into the invite.** While you're alone in your room, the row above the prompt has one button, **Invite
+  someone**. A press makes the invite and copies the message to send. It no longer asks who it's for or how they connect.
+- **`/room invite` needs no name.** Type it to invite again. `/room invite jess` still works, and still warns you if
+  someone else uses jess's invite.
+- **`--public`, `--tailnet` and `--ssh` are options on `/room invite`,** no longer buttons. The row uses the default: a
+  public link, or what `SUB_HUMAN_INVITE` says.
+- The row no longer shows the invite's line, unless it couldn't be copied.
+
 ## 1.0.29: /room invite works without a room
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

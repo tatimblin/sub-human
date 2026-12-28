@@ -275,14 +275,16 @@ These findings change the requirements as follows:
   - ssh's separate signature proofs are retired in favour of this one handshake.
   - It is a deliberate exception to C6, explained in Q2.
 - **R30 (P0)** **Invite and admission: one line, plus the host letting them in.**
-  - `/room invite jess` gives the host one command to send, e.g. `/room join https://NODE.ts.net/ROOM#SECRET`. The line carries:
+  - `/room` leads into it: while the person is alone in their room, the row above the prompt offers **Invite someone**, one press that makes the invite and copies it, with no name or pathway to choose. Nothing is made before the press, since a public invite turns Funnel on. `/room invite` makes another.
+  - The host gets one command to send, e.g. `/room join https://NODE.ts.net/ROOM#SECRET`. The line carries:
     - a 128-bit, single-use secret that expires after a day, sent only inside the Noise channel and compared in constant time;
     - the host's key, so it can't be guessed and only reaches the real host.
 
     It is our own code (about 20 lines), not `blind-pairing` (Q14).
   - From a session in no room, it joins one first, as a bare `/room` does (R1).
   - What the host sends also says how to install the plugin, so a first-time joiner needs nothing else.
-  - The invite is **bound to the expected name**. A joiner under another name is shown as a mismatch on the host's prompt.
+  - A name is optional and enforces nothing: `/room invite jess` shows a joiner under another name as a mismatch on the host's prompt. Without one, the prompt has no name to compare.
+  - The pathway is never asked. The default is set in one place (`DEFAULT_INVITE`); `--public`, `--tailnet` and `--ssh` are options for someone who knows they want one.
   - The joiner types it and waits, and sees their own check string. The host gets one native prompt, **Let in / Refuse**, showing the joiner's name, machine and the same check string, so the two can compare.
   - **A second dial of a pending or used line refuses both pending dials and alerts the host,** with a one-key kick ("someone else also used this invite"). That defends a leaked line.
   - Nothing is admitted without the host's answer, so the secret doesn't need hiding from models. It does still sit in transcripts, which is acceptable only because the line is single-use, expires after a day, and lets nobody in without the host.
@@ -409,7 +411,7 @@ The threat is outsiders: someone who isn't in the room reading it, writing to it
 2. **M1, Live updates on one machine.** Join and leave, activity and findings (R12–R14a), delivery to Claude, the status line and `/room news` (R15–R16), the overlap heads-up (R15d), `SendMessage` routed at the sender (and its module test), the R10 wake rule, Claude's tools through `$.tool.register`. Covers "work as normal; my colleague is kept up to date" end to end. `@room` (R8) only if it's cheap.
 3. **M2, Plans.** Versioned plans, compare-and-swap, the question at plan approval, sent plans, owners on parts, and review on the `ui.ask` card plus the scrollable pane. R19's three properties are tested.
 4. **M3, Tasks.** Native-list mirroring (R23, R23b), the room list (R24), the bridge into each person's native list (R24a), dependencies and done notices. (Q11 is answered.)
-5. **M4, Remote.** Transport layer; Tailscale pathway (Funnel and Serve, WebSocket over HTTPS, hardened); ssh pathway (`ssh -W`); name-bound invite; mirror with snapshot sync; reconnect engine; kick. Ships with M1–M3 if early users need it first; most will.
+5. **M4, Remote.** Transport layer; Tailscale pathway (Funnel and Serve, WebSocket over HTTPS, hardened); ssh pathway (`ssh -W`); single-use invite; mirror with snapshot sync; reconnect engine; kick. Ships with M1–M3 if early users need it first; most will.
 6. **M5, Relevance tuning.** Relevance ranking from real use, subagent activity (R16a).
 7. **M6, Release.** Live gate, README, migration note. 0.8.x rooms are not migrated: v2 starts clean.
 
