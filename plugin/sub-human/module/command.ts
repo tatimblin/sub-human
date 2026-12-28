@@ -32,7 +32,7 @@ export function answerOf(stdout: string): string | null {
   } catch { return null; }
 }
 
-/** The room a `/room join LINE PIN` is for (R30), read off the line; null for any other command. */
+/** The room a `/room join LINE` is for (R30), read off the line; null for any other command. */
 export function joiningOf(args: string): string | null {
   return /^\s*join\s/.test(args) ? (args.split(/[/?#\s]/).find(p => CODE.test(p)) ?? null) : null;
 }

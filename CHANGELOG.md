@@ -2,7 +2,7 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
-## 1.1.1: try it on your own, in two terminals
+## 1.1.3: try it on your own, in two terminals
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
 
@@ -13,6 +13,28 @@ Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `clau
 - **A second session under your own name now says why it sees nobody.** Two sessions under one name are one person, so
   `/room` in a second terminal looked like an empty room. When nobody else is here, it says so, and how to join under
   another name.
+
+## 1.1.2: a first join over iroh says the right thing, and Funnel doesn't stay on
+
+Found by an audit of everything since 1.0.1. Tested on Claude Code 2.1.330.
+
+### Fixed
+- **A join on a machine that didn't have iroh yet could say "Nobody joined" while the host was shown the Let in card.**
+  Fetching iroh and then reaching the host could outlast the command. A join now waits at most 4 s for the fetch, then
+  says to try the same line again in a minute; it no longer also says to ask the host for another kind of invite.
+- **Tailscale Funnel or Serve could stay on for good** when a `--public` or `--tailnet` invite expired while sub-human wasn't
+  running: the next start forgot the forward without turning it off. It is taken up again, and turned off at the next stop.
+- A host whose iroh or Tailscale didn't come up at a start (no network yet, iroh still being fetched) stayed unreachable
+  until its next invite. It is tried again until it's up.
+- An iroh that couldn't be saved (a full disk) failed every invite and join until sub-human restarted. Each one tries again.
+- iroh connections that send nothing are capped at 32; before, only their 10 s limit held them.
+- A refused invite no longer says "no invite was made" twice, and names `--iroh` when Tailscale isn't running.
+
+### Changed
+- `/room doctor` says `ok`, not `fix`, for a machine without Tailscale, or whose sshd refuses forwarding, unless
+  **Invite through** or `SUB_HUMAN_INVITE` picks that way: the default invite needs neither.
+- `SECURITY.md` says exactly when a host stops taking iroh and Funnel connections. The README's version badge reads the
+  plugin's version instead of a number typed by hand.
 
 ## 1.1.0: invites go through iroh, with no Tailscale, ssh or account
 

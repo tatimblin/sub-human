@@ -107,8 +107,11 @@ export interface Room {
   poll(clock: MockClock): Promise<void>;
   /** Holds every file read until the returned release is called: a slow disk. */
   hold(): () => void;
-  /** Waits, at most 3 s, until the session's first poll (started, not awaited, at session.start) has finished. */
-  settled(clock: MockClock): Promise<void>;
+  /** Waits, at most 3 s, until the session's first poll (started, not awaited, at session.start) has finished; a restart
+   *  passes `polls` as it stood before it, or an earlier session's poll would count as its own. */
+  settled(clock: MockClock, before?: number): Promise<void>;
+  /** How many polls have finished. */
+  readonly polls: number;
 }
 
 const HINT = { isDraft: false, isWorking: false, hint: '? for shortcuts' } as const;
@@ -354,8 +357,8 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     await clock.advance(POLL_MS);
     await until(clock, want);
   };
-  const settled = (clock: MockClock): Promise<void> => until(clock, 1);
-  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, told: [], invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, hold };
+  const settled = (clock: MockClock, before = 0): Promise<void> => until(clock, before + 1);
+  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, told: [], invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, get polls() { return polls; }, hold };
   return result;
 }
 
