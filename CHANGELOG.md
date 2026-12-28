@@ -2,6 +2,15 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.23: doctor says how to start sub-human, not to restart claude
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **`/room doctor` told you to restart claude when sub-human simply wasn't running,** as on a new machine before the
+  first `/room`. Restarting claude doesn't start it. Doctor now says `/room` starts it, or, in a room, that `/room who`
+  starts it again. It still says to restart claude when sub-human is running and doesn't answer.
+
 ## 1.0.22: an answer of several lines is several lines
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

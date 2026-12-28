@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { sessionFile } from '../core/api.js';
+import { NOT_RUNNING, sessionFile } from '../core/api.js';
 import { runCommand } from './index.js';
 import { nodeRuns } from './doctor.js';
 import type { Ctx } from './types.js';
@@ -211,6 +211,17 @@ test('doctor: node, the socket path, the module, the version checked on, every r
   fake.unwritable = 'ENOSYS';
   const stuck = (await runCommand('doctor', testCtx(fake, { env: { SUB_HUMAN_HOME: '/h' }, run: {} }))).text.split('\n');
   assert.deepEqual(stuck.slice(1, 4), ['ok    home /h', 'fix   sub-human can\'t write to /h (ENOSYS); the next /room command starts it again', 'ok    hooks module on in 1 session here']);
+});
+
+test('doctor where sub-human isn\'t running: /room starts it, or /room who for a session in a room; neither says to restart claude', async () => {
+  const fake = fakeHome();
+  fake.down = NOT_RUNNING;
+  const module = async () => (await runCommand('doctor', testCtx(fake, { run: {} }))).text.split('\n')[2];
+  assert.equal(await module(), 'ok    sub-human isn\'t running yet; /room starts it');
+  fake.down = null;
+  await runCommand('', testCtx(fake));
+  fake.down = NOT_RUNNING;
+  assert.equal(await module(), 'fix   sub-human isn\'t running, and this session is in a room; /room who starts it again');
 });
 
 test('nodeRuns: 22.18+, 24.3+, 25 on; never 23', () => {

@@ -4,12 +4,14 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Answers, Request, Status } from '../../core/api.js';
-import { API_VERSION, daemonArgv, readAnswer, socketFile } from '../../core/api.js';
+import { API_VERSION, NOT_RUNNING, daemonArgv, readAnswer, socketFile } from '../../core/api.js';
 import type { Result } from '../../core/result.js';
 import { err } from '../../core/result.js';
 
 const PLUGIN = path.join(import.meta.dirname, '..', '..');
 const NO_ANSWER = 'sub-human did not answer; nothing was done';
+/** No socket file, or one whose daemon is gone. */
+const DOWN: ReadonlySet<string | undefined> = new Set(['ENOENT', 'ECONNREFUSED']);
 
 /** One request to the home's daemon; an error when nothing answers within `timeoutMs`. */
 export function call<R extends Request>(home: string, req: R, timeoutMs = 5000): Promise<Result<Answers[R['op']]>> {
@@ -23,7 +25,7 @@ export function call<R extends Request>(home: string, req: R, timeoutMs = 5000):
       res.on('error', () => { resolve(err(NO_ANSWER)); });
     });
     q.on('timeout', () => { q.destroy(); });
-    q.on('error', () => { resolve(err(NO_ANSWER)); });
+    q.on('error', (e: NodeJS.ErrnoException) => { resolve(err(DOWN.has(e.code) ? NOT_RUNNING : NO_ANSWER)); });
     q.end(JSON.stringify(req));
   });
 }
