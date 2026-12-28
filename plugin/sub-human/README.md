@@ -64,7 +64,8 @@ back. A room with nobody left in it closes, and one nobody has used for 30 days 
 
 ## Inviting someone from another machine
 
-The machine that opened the room is its host. To bring someone in:
+The machine that opened the room is its host. To bring someone in, with or without a room yet (it opens one, or joins
+the one open here, as `/room` does):
 
 ```
 /room invite jess            a public https:// line (the default)

@@ -280,6 +280,7 @@ These findings change the requirements as follows:
     - the host's key, so it can't be guessed and only reaches the real host.
 
     It is our own code (about 20 lines), not `blind-pairing` (Q14).
+  - From a session in no room, it joins one first, as a bare `/room` does (R1).
   - What the host sends also says how to install the plugin, so a first-time joiner needs nothing else.
   - The invite is **bound to the expected name**. A joiner under another name is shown as a mismatch on the host's prompt.
   - The joiner types it and waits, and sees their own check string. The host gets one native prompt, **Let in / Refuse**, showing the joiner's name, machine and the same check string, so the two can compare.

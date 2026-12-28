@@ -2,6 +2,15 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.29: /room invite works without a room
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **`/room invite jess` works from a session in no room.** It used to refuse and send you to `/room` first. Now it joins
+  the room open here, or opens one, says which, and makes the invite. If the invite can't be made (Tailscale isn't
+  running, say), you're still in the room and it says both.
+
 ## 1.0.28: invites last a day
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
