@@ -189,6 +189,34 @@ These are real Claude sessions with the default model, never pinned, and their c
   - time from an interface change to the dependent Claude using it.
 - **Budget:** a cost cap per run is set in `baselines.json`, and the run stops when it's hit.
 
+### One rule at a time (aptitude)
+
+[aptitude](https://github.com/tatimblin/aptitude) runs one Claude on one prompt with a piece of its instructions and
+without it, and compares. That fits the rules sub-human gives Claude (`core/mechanics.ts`, the tools' descriptions); it
+can't play two people. There is one test, `scripts/aptitude/answer-by-message.aptitude.yaml`: does the rule "answer a
+colleague's Claude with SendMessage, not a share post" change how Claude answers?
+
+```
+node scripts/aptitude.ts                                    # writes the two files without the rule
+aptitude run scripts/aptitude --list-tests                  # the plan and its estimate; runs nothing
+aptitude run scripts/aptitude --runs 10                     # with the rule
+aptitude run scripts/aptitude --without-context --runs 10   # without it
+aptitude run scripts/aptitude --stats                       # compares; runs nothing
+```
+
+The two `--runs` lines spend the person's Claude plan, so run them only when asked.
+
+- **What is real:** this checkout's plugin, loaded by `claude --print` in a throwaway folder, in a real room (home
+  `/tmp/sub-human-aptitude`, made fresh for each session) with ann and bob in it. Claude gets the mechanics and the
+  tools as in any room, and a message it sends goes through the plugin.
+- **What stands in:** the question is the prompt, word for word what a wake puts before Claude
+  (`scripts/test/aptitude.test.ts` holds it to that), because the plugin submits no wake in a `--print` session. It is
+  the session's first turn. ann and bob have no Claude, so nobody replies.
+- **Without the rule** is the same code with the rule cut from it by `scripts/aptitude.ts`, which stops if the rule's
+  words have moved. The text left is 1.1.2's.
+- **A pass** is an answer with the port delivered to ann's Claude, and no post. A finding is allowed: the rule doesn't
+  speak of one.
+
 ## 10. Budgets and conventions
 
 - The CI suite (layers 1–5) runs in under 60 s. There is no network beyond loopback, and no real Claude.

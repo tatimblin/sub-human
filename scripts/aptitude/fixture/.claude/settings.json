@@ -1,0 +1,8 @@
+{
+  "env": { "SUB_HUMAN_HOME": "/tmp/sub-human-aptitude" },
+  "hooks": {
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "node --import \"$CLAUDE_PROJECT_DIR/.sub-human/resolve-ts.ts\" \"$CLAUDE_PROJECT_DIR/.claude/room.ts\"" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "sleep 3" }] }],
+    "PostToolUse": [{ "matcher": "SendMessage", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/sent.ts\"" }] }]
+  }
+}

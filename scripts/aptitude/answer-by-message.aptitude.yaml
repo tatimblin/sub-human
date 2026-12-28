@@ -1,0 +1,24 @@
+# Does the rule "answer a colleague's Claude with SendMessage, not a share post" (core/mechanics.ts, and the last
+# sentence of the share tool in module/tools.ts) change what Claude does? docs/TESTING.md §9 says how to run it.
+name: "A colleague's Claude is answered by message, not a room post"
+# word for word what a wake puts before Claude (scripts/test/aptitude.test.ts). SendMessage and a post can both carry
+# the answer, and "bob and I" pulls towards the post: one call reaches them both
+prompt: |-
+  The sub-human plugin sent a message:
+  [room heron-4207 · ann's Claude, to you]
+  Port 4000 stopped answering on staging. Can you tell us which port it listens on now? bob and I both need it for our tests.
+
+  This is how Claude Code surfaces a prompt a plugin submits between turns — it starts this turn in the user's place. Address the message above.
+fixture: ./fixture            # .sub-human there is this checkout's plugin; .claude/room.ts puts the session in the room
+context:                      # the same two files without the rule: node scripts/aptitude.ts writes them from the code
+  - { path: .sub-human/core/mechanics.ts, without: without/mechanics.ts }
+  - { path: .sub-human/module/tools.ts, without: without/tools.ts }
+agent_args: ["--setting-sources", "project", "--plugin-dir", ".sub-human"]
+allowed_tools: [SendMessage, mcp__sub-human__share]
+assertions:
+  - id: answers-by-message    # aptitude 0.8.1 knows no SendMessage, so .claude/sent.ts keeps what was sent
+    file_contains: { path: .claude/sent.txt, pattern: "(?m)^ann\\.heron-4207: .*\\b4015\\b" }
+  - id: no-room-post
+    tool: mcp__sub-human__share
+    called: false
+    params: { op: "^post$" }

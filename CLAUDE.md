@@ -47,6 +47,8 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
   Run at most 2 test processes at once.
 - `node scripts/budget.ts [--final]` (ARCHITECTURE §11; `--final`: tests ≤ 1.2 × runtime, `test/support/` apart), `node scripts/trace.ts
   [--check]` (TESTING §12, from `R…` tags in test names), `node scripts/check-version.ts [BASE]`.
+- `aptitude run scripts/aptitude` (after `node scripts/aptitude.ts`): does one of the rules given to Claude change what it
+  does (TESTING §9). It spends the person's Claude plan, so run it only when asked; `--list-tests` and `--stats` are free.
 
 ## Conventions
 
