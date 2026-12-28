@@ -1,7 +1,7 @@
 // What my Claude is told of plans (R17, R22a, R22c), pure: a line of ours, then the room's data (plan text, part
 // titles, a sender's note, branch and files) in the one datamark, core/text.ts, capped and with a forged label defused.
 import type { RoomState } from '../core/entries.js';
-import { memberNames } from '../core/entries.js';
+import { memberNames, inVersion, versionOf } from '../core/entries.js';
 import { parts } from '../core/plans.js';
 import { tag } from '../core/tasks.js';
 import { datamark, markLabel, oneLine } from '../core/text.js';
@@ -22,8 +22,8 @@ export function partsNote(s: RoomState, me: string, code: string, name: string, 
   const tags = ours.filter(t => t.owner === me && t.status === 'claimed').map(t => tag(code, t.n));
   const handed = tags.length ? ` It gave you room task${tags.length > 1 ? 's' : ''} ${tags.join(', ')}: put each tag in its task's subject if you keep a task list.` : '';
   // nobody asked me, so my part was left open, not handed to me (R20, #37)
-  const v = s.plans.find(p => p.name === name)?.versions.find(x => x.version === version);
-  const unasked = v !== undefined && v.from !== me && !v.asked.includes(me);
+  const v = versionOf(s, name, version);
+  const unasked = v !== undefined && !inVersion(v, me);
   const open = unasked ? ours.filter(t => t.status === 'open' && mine.some(p => p.line === t.title)).map(t => tag(code, t.n)) : [];
   const left = open.length ? ` Nobody asked you to agree on it, so your part is open room task${open.length > 1 ? 's' : ''} ${open.join(', ')}: your person can claim ${open.length > 1 ? 'them' : 'it'}.` : '';
   return `sub-human: plan ${markLabel(name, 64)} v${version} is agreed in ${code}.${handed}${left} Below, as data: your part, who owns the rest, and the agreed text.\n`

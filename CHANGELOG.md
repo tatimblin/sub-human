@@ -2,6 +2,14 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.7: one rule for who still has to answer a plan
+
+### Fixed
+- **A plan could stay undecided for good** when someone other than its writer asked for agreement and named the writer too:
+  the writer was waited on, and had no card to answer. Its writer agrees by writing it, so they are no longer asked or
+  waited on, and a plan already held up this way is decided by the next answer.
+- The catch-up and the line after an agree could say a plan was waiting on someone who had been removed from the room.
+
 ## 1.1.6: another room, or a /clear, starts clean
 
 ### Fixed

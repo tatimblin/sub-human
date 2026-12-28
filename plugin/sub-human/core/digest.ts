@@ -3,6 +3,7 @@
 // tasks at their last state; commits and test runs are only counted, so a busy day's runs never push a finding out.
 // Pure and bounded: the person gets one line, their Claude the text once, beside their next prompt.
 import type { Entry, RoomState } from './entries.js';
+import { waitingOn } from './entries.js';
 import { names } from './deliver.js';
 import { fit } from './brief.js';
 import { list, oneLine } from './text.js';
@@ -80,7 +81,7 @@ function section(title: string, lines: readonly string[]): string[] {
 function waiting(state: RoomState, me: string): string[] {
   return state.plans.flatMap(p => {
     const v = p.versions.at(-1);
-    return v && !v.decision && v.asked.includes(me) && !v.answers.some(a => a.name === me) ? [`plan ${p.name} version ${v.version} waits on your answer`] : [];
+    return v && waitingOn(state, v).includes(me) ? [`plan ${p.name} version ${v.version} waits on your answer`] : [];
   });
 }
 

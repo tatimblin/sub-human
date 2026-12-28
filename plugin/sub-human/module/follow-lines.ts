@@ -2,6 +2,7 @@
 // documents held for fold, and what a poll's news is for me (absorb). No `$` here; follow.ts makes the reads.
 import * as v from '../vendor/valibot.mjs';
 import type { ActivityDoc, DocKind, DocKinds, Docs, LogLine, ReadDoc, RoomState } from '../core/entries.js';
+import { onPlan } from '../core/entries.js';
 import { DIGEST_MAX, digest } from '../core/digest.js';
 import { datamark } from '../core/text.js';
 import type { Input, Item, Me, State } from '../core/deliver.js';
@@ -93,7 +94,7 @@ export function freshCursor(): Cursor {
 export function unreadPlans(room: RoomState, me: string, read: ReadonlyMap<string, readonly string[]>): string[] {
   return room.plans.flatMap(p => {
     const at = p.versions.at(-1);
-    return at && !read.has(at.hash) && p.versions.some(x => x.from === me || x.asked.includes(me)) ? [at.hash] : [];
+    return at && !read.has(at.hash) && onPlan(p, me) ? [at.hash] : [];
   });
 }
 /** The terms of the latest versions read. */

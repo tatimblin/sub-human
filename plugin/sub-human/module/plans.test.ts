@@ -416,6 +416,18 @@ test('plan tool: edit is compare-and-swap; a stale base is refused with the curr
   await $.session.end(END)
 })
 
+test('plan tool: a plan\'s writer is not asked about it, and the answer names who was (R21)', async ($, on) => {
+  const { clock, room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
+  await start()
+  await room.as('bob').planAct({ act: 'edit', name: 'paging', base: 0, text: PAGING })
+  await room.poll(clock)
+  expect(await $.tool.run(planTool({ op: 'ask', name: 'paging', version: 1, people: ['bob', 'carol'] }))).toEqual({ result: 'Asked carol to agree on paging v1; each answers in their own session.' })
+  expect(entries(room, 'plan_ask')).toMatchObject([{ people: ['carol'] }])
+  await room.as('carol').planAct({ act: 'answer', name: 'paging', version: 1, answer: 'agree' })
+  expect(entries(room, 'decision')).toMatchObject([{ name: 'paging', version: 1, agreed: ['carol'] }])
+  await $.session.end(END)
+})
+
 test('plan tool: an ask that leaves out an owner names them to Claude, as plan approval does (R21, #37)', async ($, on) => {
   const { room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
   await start()

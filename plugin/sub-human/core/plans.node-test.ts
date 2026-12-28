@@ -82,7 +82,9 @@ test('ask names members and one exact version, the latest and undecided', () => 
     [{ name: 'api', version: 1, people: ['bob'], from: 'ann', by: 'claude' }, 'Nobody was asked: api v1 is superseded by v2.'],
     [{ name: 'api', version: 3, people: ['bob'], from: 'ann', by: 'claude' }, 'Nobody was asked: plan api has no v3.'],
     [{ name: 'api', version: 2, people: ['zed', 'bob', 'yu'], from: 'ann', by: 'claude' }, 'Nobody was asked: zed, yu are not in the room.'],
-    [{ name: 'api', version: 2, people: ['ann'], from: 'ann', by: 'claude' }, 'Nobody was asked: name the people to ask.'],
+    [{ name: 'api', version: 2, people: [], from: 'ann', by: 'claude' }, 'Nobody was asked: name the people to ask.'],
+    [{ name: 'api', version: 2, people: ['ann'], from: 'ann', by: 'claude' }, 'Nobody was asked: name the people to ask, other than ann, who wrote it.'],
+    [{ name: 'api', version: 2, people: ['ann'], from: 'bob', by: 'claude' }, 'Nobody was asked: name the people to ask, other than ann, who wrote it.'],
   ];
   for (const [input, want] of rows) assert.equal(refusal(ask(r.state(), input)), want);
   const people = Array.from({ length: 257 }, (_, i) => `p${i}`);
@@ -111,6 +113,18 @@ test('answers count for one version; a new version supersedes open asks; everyon
   assert.deepEqual(r.state().plans[0]?.versions[1]?.decision, { agreed: ['bob', 'cy'], changes: [], at: r.state().seq });
   assert.equal(no({ name: 'api', version: 2, from: 'cy', answer: 'agree' }), 'Your answer was not recorded: api v2 is already decided.');
   assert.equal(refusal(ask(r.state(), { name: 'api', version: 2, people: ['bob'], from: 'ann', by: 'claude' })), 'Nobody was asked: api v2 is already decided.');
+});
+
+test('a version\'s writer agrees by writing it: asked by someone else, they never hold up the decision (R20, R21)', () => {
+  const r = room(['ann', 'bob', 'cy']);
+  r.append(r.put('ann', 'api', 0, '## Store @ann'));
+  assert.deepEqual(r.append(ask(r.state(), { name: 'api', version: 1, people: ['ann', 'cy'], from: 'bob', by: 'claude' })),
+    [{ kind: 'plan_ask', from: 'bob', by: 'claude', name: 'api', version: 1, people: ['cy'] }]);
+  assert.deepEqual(kinds(r.append(answer(r.state(), { name: 'api', version: 1, from: 'cy', answer: 'agree' }, r.texts))), ['plan_answer', 'decision', 'task']);
+  // a room from before kept such an ask in its log
+  r.append(r.put('ann', 'api', 1, 'two'));
+  r.append([{ kind: 'plan_ask', from: 'bob', by: 'claude', name: 'api', version: 2, people: ['ann', 'cy'] }]);
+  assert.deepEqual(kinds(r.append(answer(r.state(), { name: 'api', version: 2, from: 'cy', answer: 'agree' }, r.texts))).slice(0, 2), ['plan_answer', 'decision']);
 });
 
 test('a decision with changes asked turns no owned part into a task', () => {
