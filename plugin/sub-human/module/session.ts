@@ -1,6 +1,6 @@
 // What this session's module knows of its room: one object every part reads and writes as plain data (a `$` never
 // leaves the hook that holds it, so the parts share this instead). follow.ts fills it; nothing here does I/O.
-import type { Input, Item, Me, Wait } from '../core/deliver.js';
+import type { Asked, Input, Item, Me, Wait } from '../core/deliver.js';
 import type { ActivityDoc, RoomState } from '../core/entries.js';
 import type { Gated } from '../config.js';
 import type { LinkStatus, Pointer, Request } from '../core/api.js';
@@ -37,6 +37,8 @@ export interface Session {
   shown: string;
   /** The plan versions this session's person asked people to agree on (R21a): plans.ts adds, deliver ends them. */
   waiting: readonly Wait[];
+  /** My Claude's open question (R10): deliver opens one for a post, messages.ts for a direct message; deliver ends it. */
+  asked: Asked | undefined;
   /** Wake prompts deliver decided on, waiting for wake.ts to submit once the session is idle (R10). */
   wakes: readonly string[];
   /**
@@ -68,7 +70,7 @@ export interface Session {
   opened: string | null;
 }
 export const fresh = (): Session => ({
-  room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
+  room: null, state: null, queue: [], touched: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], asked: undefined, wakes: [], turns: { started: 0, ended: 0, at: 0 }, drawn: 0, recheck: false, told: false,
   titled: '', said: [], off: [], away: false, down: false, joining: null, hosted: false, opened: null,
 });
 export const session: Session = fresh();
@@ -137,5 +139,5 @@ export function looked(s: Session, at: number): Request | null {
 
 /** What the session knew of a room it is no longer in. */
 export function forget(s: Session): void {
-  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false });
+  Object.assign(s, { state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], asked: undefined, wakes: [], away: false, down: false, hosted: false });
 }
