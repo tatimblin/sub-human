@@ -12,16 +12,17 @@ fix's release notes if you want to be.
 The threat is **outsiders**: someone who isn't in a room reading it, writing to it, or impersonating its host. Inside
 a room, members and their Claudes are trusted collaborators.
 
-- **Admission.** `/room invite NAME` makes one line holding a 128-bit secret and the host's public key. The line
-  works once, and expires after a day. It is made for NAME, but the line does not enforce the name: the card shows the name the
-  joiner gave and the name the invite was for, and the host decides. The secret travels only inside an encrypted
-  channel keyed to the host's key, so it never reaches anyone but the real host, and the proof of it is compared in
-  constant time. The host's records (`host.json`, readable by its owner only) keep each open invite's MAC key, which
-  is derived from the secret and admits as the line does until the line is used or expires (an
-  expired one's is kept 30 days, only to tell whoever types it that it expired). A dial that carries
-  neither a known machine key nor proof of an open invite is refused before any record, card or state change. Nobody
-  is let in without the host's **Let in** on a card that shows the joiner's name, machine and a check string both
-  people compare. A second use of a line, even at the same moment as the first, refuses both dials and alerts the host.
+- **Admission.** `/room invite`, or **Invite someone** in the row above the prompt, makes one line holding a 128-bit
+  secret and the host's public key. The line works once, and expires after a day. It is for whoever has it: the card
+  shows the name the joiner gave, and the host decides. `/room invite NAME` adds a warning to the card when the
+  joiner's name is another one; it doesn't stop them. The secret travels only inside an encrypted channel keyed to the
+  host's key, so it never reaches anyone but the real host, and the proof of it is compared in constant time. The
+  host's records (`host.json`, readable by its owner only) keep each open invite's MAC key, which is derived from the
+  secret and admits as the line does until the line is used or expires (an expired one's is kept 30 days, only to tell
+  whoever types it that it expired). A dial that carries neither a known machine key nor proof of an open invite is
+  refused before any record, card or state change. Nobody is let in without the host's **Let in** on a card that shows
+  the joiner's name, machine and a check string both people compare. A second use of a line, even at the same moment
+  as the first, refuses both dials and alerts the host.
 - **The channel.** Every connection, over Tailscale (Funnel or Serve) or ssh, runs Noise XK
   (`Noise_XK_25519_ChaChaPoly_SHA256`, on `node:crypto`, checked against the published test vectors in CI). Each
   joining machine proves a key of its own; that key is its access, and `/room kick NAME` ends it for good.

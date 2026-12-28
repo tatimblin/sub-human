@@ -10,6 +10,7 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, roomDir } from '../../home.js';
 import { connect, generateKeyPair } from '../../net/channel.js';
 import { parse } from '../../net/invite.js';
+import { ANYONE } from '../../core/join.js';
 import { EXPIRED_KEPT_MS, INVITE_TTL_MS } from '../../core/host-rules.js';
 import { pipe } from '../../net/pathways/pipe.js';
 import { CODE, dialHost, hostRoom, joinBob, linkIs, nextAsk, twoHomes } from '../support/two-homes.js';
@@ -271,6 +272,25 @@ for (const dialled of [true, false]) {
     assert.ok(!(await h.host.call({ op: 'uninvite', code: CODE, from: 'alice', id: 'nope' })).ok, 'an unknown line is one refusal');
   });
 }
+
+test('an invite for nobody in particular lets in whoever the host does, under their own name; a removed machine is still refused (R30, R31)', async t => {
+  const h = await twoHomes(t);
+  await hostRoom(h);
+  const invite = async () => (await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: ANYONE, via: 'ssh' })).line;
+  await h.joiner.ok({ op: 'dial', line: await invite(), name: 'sam' });
+  const ask = await nextAsk(h);
+  assert.deepEqual([ask.kind, ask.name, ask.expected], ['admit', 'sam', ANYONE]);
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: ask.id, answer: 'let_in' });
+  await linkIs(h, 'online');
+  // the room's log, invite entry included, reads on the joiner's machine
+  const mine = await until('the copy', async () => { const c = await (await copy(h)).catchup(); return c.ok && c.value.lines.length ? c.value.lines : null; });
+  assert.deepEqual(mine.map(l => l.entry.kind).slice(0, 3), ['joined', 'invite', 'admit']);
+  await h.host.ok({ op: 'kick', code: CODE, from: 'alice', name: 'sam' });
+  await linkIs(h, 'stopped');
+  await h.joiner.ok({ op: 'dial', line: await invite(), name: 'other' });
+  assert.match((await linkIs(h, 'stopped'))?.why ?? '', /removed this machine/);
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+});
 
 test('an uninvite while Let in is being written is refused: the joiner gets in', async t => {
   let hit = (): void => {};

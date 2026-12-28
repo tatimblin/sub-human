@@ -41,7 +41,7 @@
 //                                                     ends such a daemon, or an older one, with SIGTERM and starts another
 //
 // Across machines (net/, U15):
-//   invite   {code, from, name, via}   → {line, id, expires}  a line for NAME (via public, tailnet or ssh); starts the
+//   invite   {code, from, name, via}   → {line, id, expires}  a line for NAME, or ANYONE (via public, tailnet, ssh); starts the
 //                                                     listener. `id` is the line's record, `expires` when it stops working
 //   uninvite {code, from, id}          → null         that line is dead: unused, it lets nobody in; a dial waiting on
 //                                                     it is refused
@@ -147,6 +147,8 @@ export type TaskAct =
 interface Writer { readonly code: string; readonly from: string }
 /** How an invite line reaches this machine: Tailscale Funnel, Tailscale Serve, or the joiner's own ssh login. */
 export const PATHWAYS: readonly ['public', 'tailnet', 'ssh'] = ['public', 'tailnet', 'ssh'];
+/** What an invite uses unless a flag or SUB_HUMAN_INVITE names another: the one place the default is set. */
+export const DEFAULT_INVITE: Pathway = 'public';
 export type Pathway = (typeof PATHWAYS)[number];
 /**
  * A dial for the host: a joiner to let in (admit); or a line dialled a second time, both dials refused: before anyone
@@ -156,7 +158,7 @@ export interface Ask {
   readonly id: string;
   readonly code: string;
   readonly kind: 'admit' | 'again' | 'leaked';
-  /** The name the joiner gave, and the name the invite was for. */
+  /** The name the joiner gave, and the name the invite was for (core/join.ts ANYONE when for nobody in particular). */
   readonly name: string;
   readonly expected: string;
   readonly machine: string;

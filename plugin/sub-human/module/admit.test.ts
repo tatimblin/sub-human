@@ -65,6 +65,16 @@ test('a name that is not the invite\'s, already a member, or in the room from an
   expect(w.sent.filter(s => s.op === 'admit').map(s => [s.id, s.answer])).toEqual([['a1', 'refuse'], ['a2', 'refuse'], ['a3', 'refuse'], ['a4', 'refuse']])
 })
 
+test('an invite for nobody in particular: the card names who asks and compares no name; used twice, it is one line (R30)', async ($, on) => {
+  const w = world(on, [{ ...ASK, expected: '*' }, { ...ASK, id: 'a2', kind: 'again', expected: '*' }], 'Let in')
+  await $.session.start(START)
+  await $.command.run(INVITE)
+  await w.clock.advance(3000)
+  await w.clock.advance(3000)
+  expect(w.asked).toEqual(['Let bob on bob-laptop into otter-4821? Check 1f2e-3d4c matches theirs.'])
+  expect(w.logged.at(-1)).toBe('someone else also used an invite of yours; nobody got in with it')
+})
+
 test('a line dialled twice is one line; one that let someone in offers their removal', async ($, on) => {
   const w = world(on, [{ ...ASK, kind: 'again' }, { ...ASK, id: 'a2', kind: 'leaked' }], 'Remove bob')
   await $.session.start(START)
