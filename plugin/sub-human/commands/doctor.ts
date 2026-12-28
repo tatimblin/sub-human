@@ -17,6 +17,7 @@ export const doctor: Verb = async (_args, ctx) => {
     await rooms(ctx),
     await ssh(ctx),
     await tailscale(ctx),
+    await iroh(ctx),
     ...ctx.config.problems.map((p): Line => ['fix', p]),
   ];
   return say(lines.map(([mark, text]) => `${mark.padEnd(5)} ${text}`).join('\n'));
@@ -102,6 +103,14 @@ async function tailscale(ctx: Ctx): Promise<Line> {
   const state = status && /"BackendState"\s*:\s*"(\w+)"/.exec(status)?.[1];
   if (state === 'Running') return ['ok', 'Tailscale is running, so a URL invite works'];
   return ['fix', state
-    ? `Tailscale is ${state}, not running: sign in to it to invite by URL, or use /room invite --ssh`
-    : 'Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite --ssh'];
+    ? `Tailscale is ${state}, not running: sign in to it to invite by URL, or use /room invite --iroh or --ssh`
+    : 'Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite --iroh or --ssh'];
+}
+
+/** An iroh invite or join, the default, needs iroh's binary, which the first one fetches into the home (R29d). */
+async function iroh(ctx: Ctx): Promise<Line> {
+  const { VERSION, fetched, platform } = await import('../net/pathways/iroh.js');
+  if (platform() === null) return ['fix', 'iroh has no build for this machine; invite with /room invite --public, --tailnet or --ssh'];
+  if (await fetched(ctx.config.home)) return ['ok', `iroh ${VERSION} is here, so an invite or join works without Tailscale or ssh`];
+  return ['ok', 'iroh isn\'t here yet; the first invite or join fetches it (about 6 MB) from npm'];
 }

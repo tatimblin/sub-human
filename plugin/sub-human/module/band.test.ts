@@ -118,7 +118,7 @@ test('one press makes an invite for nobody in particular and copies it, asking n
   expect([(await shown()).text, copied]).toEqual([[ALONE], []])
   ready(room, clock)
   await band.press({ key: 'invite' })
-  const invite = { op: 'invite', code: room.code, from: 'alice', name: '*', via: 'public' }
+  const invite = { op: 'invite', code: room.code, from: 'alice', name: '*', via: 'iroh' }
   expect(room.requests.filter(r => r.op === 'invite')).toEqual([invite, invite])
   expect(asked()).toBe(0)
   // how to install, then the line, on the clipboard of the surface pressed
@@ -132,7 +132,31 @@ test('one press makes an invite for nobody in particular and copies it, asking n
   await $.session.end(END)
 })
 
-test('the invite goes the way SUB_HUMAN_INVITE says; one that says nothing it can be is public', async ($, on) => {
+test('the invite goes the way SUB_HUMAN_INVITE says; one that says nothing it can be is iroh', async ($, on) => {
+  const { clock, room, band } = await alone($, on, { env: { SUB_HUMAN_INVITE: 'tailnet' } })
+  ready(room, clock)
+  await band.press({ key: 'invite' })
+  expect(room.requests.filter(r => r.op === 'invite').map(r => r.op === 'invite' && r.via)).toEqual(['tailnet'])
+  await $.session.end(END)
+})
+
+test('with no Invite through setting chosen, the band invites through iroh, the manifest\'s default (R29d)', async ($, on) => {
+  const { clock, room, band } = await alone($, on)
+  ready(room, clock)
+  await band.press({ key: 'invite' })
+  expect(room.requests.filter(r => r.op === 'invite').map(r => r.op === 'invite' && r.via)).toEqual(['iroh'])
+  await $.session.end(END)
+})
+
+test('a setting of ssh invites over ssh (R29d)', { options: { invite: 'ssh' } }, async ($, on) => {
+  const { clock, room, band } = await alone($, on)
+  ready(room, clock)
+  await band.press({ key: 'invite' })
+  expect(room.requests.filter(r => r.op === 'invite').map(r => r.op === 'invite' && r.via)).toEqual(['ssh'])
+  await $.session.end(END)
+})
+
+test('SUB_HUMAN_INVITE comes before the Invite through setting (R29d)', { options: { invite: 'ssh' } }, async ($, on) => {
   const { clock, room, band } = await alone($, on, { env: { SUB_HUMAN_INVITE: 'tailnet' } })
   ready(room, clock)
   await band.press({ key: 'invite' })

@@ -58,6 +58,7 @@ const linkRecord = v.object({
   via: v.variant('kind', [
     v.object({ kind: v.literal('https'), origin: v.string() }),
     v.object({ kind: v.literal('ssh'), host: v.string(), user: v.nullable(v.string()), sshPort: v.nullable(v.number()), port: v.number() }),
+    v.object({ kind: v.literal('iroh'), id: v.string() }),
   ]),
 });
 type LinkFile = v.InferOutput<typeof linkRecord>;
@@ -129,7 +130,9 @@ export class LinkSet {
       // a pathway's own failure first; a handshake nobody completes is someone without the line's key
       const why = stream?.errored ?? e;
       if (why instanceof NoiseError) return err('whoever answered is not the host the line names; nothing was sent. Ask the host for a new invite');
-      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent`);
+      // an iroh line that finds no way through: the other pathways are the host's to choose
+      const other = via.kind === 'iroh' ? '. Ask the host for an invite made with --public, --tailnet or --ssh' : '';
+      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${other}`);
     }
     this.joining.set(code, { phase: 'waiting', why: null });
     let over = false;

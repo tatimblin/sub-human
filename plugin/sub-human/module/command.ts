@@ -9,7 +9,7 @@
 import type { On } from 'claude-code';
 import * as v from '../vendor/valibot.mjs';
 import { CODE } from '../core/api.js';
-import { FROM_MODULE, KNOBS } from '../config.js';
+import { FROM_MODULE, INVITE_SETTING, KNOBS } from '../config.js';
 import { openedCode } from '../core/join.js';
 import { homeDir } from '../home.js';
 import { why } from '../core/text.js';
@@ -51,9 +51,9 @@ export function commandEnv(got: Readonly<Record<string, string | undefined>>): R
   return env;
 }
 const HOME_KNOB = KNOBS[0];
-const PASSED: readonly string[] = [...KNOBS, 'HOME', 'PATH'];
+const PASSED: readonly string[] = [...KNOBS, INVITE_SETTING, 'HOME', 'PATH'];
 
-export function registerCommand(on: On): void {
+export function registerCommand(on: On, invite?: string): void {
   // the same name as the plugin's markdown command, declared `immediate` so a /room typed mid-turn runs at once
   // instead of queueing behind the turn: no verb needs the model
   on('session.start', { isInteractive: true }, async ($, e, next) => {
@@ -72,7 +72,7 @@ export function registerCommand(on: On): void {
       SUB_HUMAN_HOME: await read($.env.get('SUB_HUMAN_HOME')), SUB_HUMAN_NAME: await read($.env.get('SUB_HUMAN_NAME')),
       SUB_HUMAN_INVITE: await read($.env.get('SUB_HUMAN_INVITE')), SUB_HUMAN_SSH_ADDR: await read($.env.get('SUB_HUMAN_SSH_ADDR')),
       SUB_HUMAN_PORT: await read($.env.get('SUB_HUMAN_PORT')), SUB_HUMAN_CC_OFF: await read($.env.get('SUB_HUMAN_CC_OFF')),
-      HOME: await read($.env.get('HOME')), PATH: await read($.env.get('PATH')),
+      HOME: await read($.env.get('HOME')), PATH: await read($.env.get('PATH')), [INVITE_SETTING]: invite,
     };
     const payload = { session_id: await $.session.id(), cwd: await $.session.cwd(), command_args: e.args };
     let run: { readonly stdout: string; readonly stderr: string };

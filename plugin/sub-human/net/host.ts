@@ -1,7 +1,7 @@
 // The host's side of every link (ARCHITECTURE §8, R29a, R30, R31, R37, R40), in the daemon: one loopback listener for
 // every room hosted here, reached by tailscaled (Funnel or Serve: a PROXY v2 header, then a WebSocket) or by a joiner's
-// `ssh -W` (Noise's frames as they are). A connection is capped per source (the PROXY header's, counted as soon as it
-// parses) and in all, and the handshake's third message must carry a known link key for its room or an open invite's
+// `ssh -W` (Noise's frames as they are); iroh's connections come straight to accept(). A connection is capped per
+// source (the PROXY header's, counted as soon as it parses, or iroh's) and in all, and the handshake's third message must carry a known link key for its room or an open invite's
 // MAC before a card is shown or a record touched. Another machine dialling a line already pending or used refuses both
 // dials and alerts the host. A name in the room from another machine is let in as NAME2 (the first free), and the
 // host's hello tells the joiner the name it got; a removed machine with a new invite is told so. Once a link is up,
@@ -36,10 +36,14 @@ import { acceptWs } from './pathways/tailscale.js';
 /** A machine let into a room: its link key, the member it writes as, the invite it came in on. */
 interface LinkRecord { key: string; code: string; name: string; machine: string; invite: string; kicked: boolean }
 /** The listener's port and the forwards publishing it are kept, so a restart serves the lines and links out there. */
-interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; forwards: ('public' | 'tailnet')[] }
-/** A forward that publishes the listener (net/pathways/tailscale.ts): its https origin, and how to take it down. */
+type Published = Exclude<Pathway, 'ssh'>;
+interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; forwards: Published[] }
+/**
+ * A forward that publishes this host: Funnel's or Serve's https origin for the listener (net/pathways/tailscale.ts),
+ * or the iroh endpoint's id (net/pathways/iroh.ts); and how to take it down.
+ */
 export interface Forward { readonly origin: string; off(): Promise<void> }
-export type Expose = (mode: 'public' | 'tailnet', port: number) => Promise<Result<Forward>>;
+export type Expose = (mode: Published, port: number) => Promise<Result<Forward>>;
 
 export interface HostOptions {
   readonly home: string;
@@ -78,7 +82,7 @@ const stateSchema = v.object({
   invites: v.array(v.object({ id: v.string(), code: v.string(), name: v.string(), macKey: v.string(), expiresAt: v.number(), state: v.picklist(['open', 'pending', 'used', 'dead']) })),
   links: v.array(v.object({ key: v.string(), code: v.string(), name: v.string(), machine: v.string(), invite: v.string(), kicked: v.boolean() })),
   port: v.number(),
-  forwards: v.array(v.picklist(['public', 'tailnet'])),
+  forwards: v.array(v.picklist(['public', 'tailnet', 'iroh'])),
 });
 
 interface Live {
@@ -196,7 +200,7 @@ export class Host {
         const mode = req.via;
         await this.save(s => ({ ...s, forwards: [...new Set([...s.forwards, mode])] }));
       }
-      via = { kind: 'https', origin: f.origin };
+      via = req.via === 'iroh' ? { kind: 'iroh', id: f.origin } : { kind: 'https', origin: f.origin };
     }
     const now = this.o.now();
     const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via, now, ttlMs: INVITE_TTL_MS });

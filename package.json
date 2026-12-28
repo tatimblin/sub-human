@@ -27,6 +27,7 @@
     "budget": "node scripts/budget.ts"
   },
   "devDependencies": {
+    "@number0/iroh": "2.0.0",
     "@types/node": "^24.19.2",
     "@types/ws": "8.18.2",
     "diff": "9.0.0",

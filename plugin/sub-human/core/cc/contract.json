@@ -389,6 +389,23 @@
    "fallback": "No Claude-to-Claude messages by NAME.CODE.",
    "request": "Document sessionTitle uniqueness (not yet filed).",
    "note": "The second session yields and keeps a suffixed name."
+  },
+  {
+   "id": "invite-setting",
+   "kind": "api",
+   "feature": "core",
+   "surface": "plugin.json userConfig `invite`, a string field with options, which /config draws as a picker; its value reaches the module as register(on, options)",
+   "typings": [
+    "export type Register = (on: On, options: PluginOptions) => unknown;",
+    "export type PluginOptions = Readonly<Record<string, string | number | boolean | readonly string[]>>;",
+    {
+     "in": "export type ConfigRow = {",
+     "has": [
+      "options?: readonly string[];"
+     ]
+    }
+   ],
+   "note": "Invite through (R29d): the module hands it to the band and to the /room command it runs (config.ts INVITE_SETTING); SUB_HUMAN_INVITE comes before it, and a flag before both."
   }
  ]
 }

@@ -8,7 +8,7 @@
 // line expires; nothing is drawn in -p or off the terminal. It takes no focus and has no digit hotkeys, since a bare
 // digit in an empty prompt would press one.
 import type { On, UiPressArgument } from 'claude-code';
-import { readConfig } from '../config.js';
+import { INVITE_SETTING, readConfig } from '../config.js';
 import { readAnswer } from '../core/api.js';
 import { ANYONE, inviteText } from '../core/join.js';
 import { err } from '../core/result.js';
@@ -28,7 +28,7 @@ const ACCENT = 'claude';
 /** An invite made from the band, until it is cancelled, expires or someone comes in; `copied` once it is on the clipboard. */
 interface Made { readonly code: string; readonly line: string; readonly id: string; readonly expires: number; readonly copied: boolean }
 
-export function registerBand(on: On): void {
+export function registerBand(on: On, setting?: string): void {
   let made: Made | null = null;
   let interactive = false;
   let busy = false;
@@ -93,7 +93,7 @@ export function registerBand(on: On): void {
       if (busy) return;
       busy = true;
       try {
-        const via = readConfig({ SUB_HUMAN_INVITE: await $.env.get('SUB_HUMAN_INVITE') }, '').invite;
+        const via = readConfig({ SUB_HUMAN_INVITE: await $.env.get('SUB_HUMAN_INVITE'), [INVITE_SETTING]: setting }, '').invite;
         const q = request({ op: 'invite', code: room.code, from: room.name, name: ANYONE, via }, home);
         const r = await $.http.fetch(q.url, q).then(x => readAnswer('invite', x), (x: unknown) => err(why(x)));
         if (!r.ok) { fail(`No invite was made: ${r.error}`); return; }

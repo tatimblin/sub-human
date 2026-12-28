@@ -1,9 +1,10 @@
 /**
  * net/invite.ts: invite lines (R30). A line names its pathway and the room code, and its fragment is one word: the
  * host's X25519 key (32 bytes) then a 128-bit single-use secret, in lower-case Crockford base32 (77 characters, nothing
- * a chat app eats or turns into markup). Two shapes:
+ * a chat app eats or turns into markup). Three shapes:
  *   https://NODE.TAILNET.ts.net/CODE#WORD               Funnel (public) or Serve (tailnet): the same shape
  *   ssh://[USER@]HOST[:SSHPORT]/CODE?port=PORT#WORD      ssh -W 127.0.0.1:PORT HOST, through the joiner's own account
+ *   iroh://ENDPOINTID/CODE#WORD                          the host's iroh endpoint, by its id (64 hex digits)
  *
  * The secret never goes on the wire. Message 3 of the handshake carries mac(): an HMAC keyed by it over both keys, so it
  * binds the joiner's link key and is useless to anyone who only sees it. The host keeps a record per line holding the
@@ -22,10 +23,12 @@ const WORD_LEN = Math.ceil((BYTES * 8) / 5);
 const WORD = new RegExp(`^[${ALPHABET}]{${WORD_LEN}}$`);
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*$/; // never an ssh option: no leading '-'
 const USER = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
+const ENDPOINT = /^[0-9a-f]{64}$/;
 
 export type Address =
   | { kind: 'https'; origin: string }
-  | { kind: 'ssh'; host: string; user: string | null; sshPort: number | null; port: number };
+  | { kind: 'ssh'; host: string; user: string | null; sshPort: number | null; port: number }
+  | { kind: 'iroh'; id: string };
 
 export interface Invite { code: string; hostKey: Buffer; secret: Buffer; via: Address }
 
@@ -77,6 +80,7 @@ export function format(invite: Invite): string {
   const word = encodeWord(Buffer.concat([invite.hostKey, invite.secret]));
   const v = invite.via;
   if (v.kind === 'https') return `${v.origin}/${invite.code}#${word}`;
+  if (v.kind === 'iroh') return `iroh://${v.id}/${invite.code}#${word}`;
   const at = `${v.user ? `${v.user}@` : ''}${v.host}${v.sshPort ? `:${v.sshPort}` : ''}`;
   return `ssh://${at}/${invite.code}?port=${v.port}#${word}`;
 }
@@ -108,7 +112,11 @@ function pathwayOf(url: URL): Result<Address> {
     if (url.username || url.password || url.search) return err('an https invite has no user or query');
     return ok({ kind: 'https', origin: url.origin });
   }
-  if (url.protocol !== 'ssh:') return err('an invite line starts with https:// or ssh://');
+  if (url.protocol === 'iroh:') {
+    if (!ENDPOINT.test(url.host) || url.username || url.password || url.search) return err('an iroh invite names a 64-digit endpoint id');
+    return ok({ kind: 'iroh', id: url.host });
+  }
+  if (url.protocol !== 'ssh:') return err('an invite line starts with https://, ssh:// or iroh://');
   const listener = port(url.searchParams.get('port'));
   const sshPort = url.port ? port(url.port) : null;
   const user = url.username ? unescape(url.username) ?? '' : null;

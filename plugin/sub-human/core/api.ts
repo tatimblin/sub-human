@@ -145,10 +145,10 @@ export type TaskAct =
   | { readonly act: 'claim' | 'release'; readonly n: number }
   | { readonly act: 'done'; readonly n: number; readonly note?: string };
 interface Writer { readonly code: string; readonly from: string }
-/** How an invite line reaches this machine: Tailscale Funnel, Tailscale Serve, or the joiner's own ssh login. */
-export const PATHWAYS: readonly ['public', 'tailnet', 'ssh'] = ['public', 'tailnet', 'ssh'];
+/** How an invite line reaches this machine: iroh, Tailscale Funnel, Tailscale Serve, or the joiner's own ssh login. */
+export const PATHWAYS: readonly ['iroh', 'public', 'tailnet', 'ssh'] = ['iroh', 'public', 'tailnet', 'ssh'];
 /** What an invite uses unless a flag or SUB_HUMAN_INVITE names another: the one place the default is set. */
-export const DEFAULT_INVITE: Pathway = 'public';
+export const DEFAULT_INVITE: Pathway = 'iroh';
 export type Pathway = (typeof PATHWAYS)[number];
 /**
  * A dial for the host: a joiner to let in (admit); or a line dialled a second time, both dials refused: before anyone

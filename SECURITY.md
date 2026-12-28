@@ -29,6 +29,22 @@ a room, members and their Claudes are trusted collaborators.
 - **Behind Funnel.** Each connection's real source comes from a PROXY v2 header and is limited per source (an IPv6
   source per /64) and in all, with room kept for ssh connections, which have a cap of their own; writes, messages
   and resubscribes are rate-limited per machine.
+- **Over iroh.** An iroh line names the host's iroh endpoint id, derived from its machine key, so it stays the same
+  across restarts. The connection is iroh's QUIC (TLS 1.3 to that id) with Noise XK inside, so a relay carries only
+  ciphertext. What is visible to others:
+  - **n0's public relays** (run by iroh's makers, for "development and hobby use only", rate-limited, with no uptime
+    promise) see both machines' IP addresses, both endpoint ids, and when and how much each sends. A connection's first
+    packets can go through one; many then go direct. In testing, a home Mac and a laptop on a phone hotspot went
+    direct after the invite's dial, and two cloud runners stayed on the relay.
+  - **n0's discovery service** publishes each endpoint's current addresses under its id: its public IP, and the LAN,
+    Tailscale and IPv6 addresses of its interfaces. Anyone holding an iroh line, or a joiner's id, can look those up.
+  - The host takes iroh connections only while an iroh line is open or a machine let in over iroh is still in a room.
+    A direct connection is capped by its address, as Funnel's are. A relayed one shows only its endpoint id, which
+    costs nothing to change, so the host's total cap is what holds there.
+  - **The binary.** iroh's native binding is not shipped with the plugin. The first iroh invite or join fetches it
+    from the npm registry (`@number0/iroh-PLATFORM`, about 6 MB), checks the package against its sha512 and the
+    binding against its sha256, both pinned in `net/pathways/iroh.ts`, and keeps it in the home. The binding's hash is
+    checked again each time it loads; one that doesn't match is refused.
 - **The log.** A room's history is append-only and hash-chained, with the host authoritative: a machine's copy that
   stops chaining is discarded and synced again from the host. The host checks that each write comes from the member
   the machine that sent it was let in as, refuses the kinds only it may write, and takes no system entry from another
@@ -52,7 +68,9 @@ before you answer. While an unused public invite is out, the address it names st
 
 ## Privacy
 
-sub-human has **no server and no telemetry**. Nothing is sent to the author or any third party. A room's data is
-stored on the host's machine and on each joined machine's copy of the room, under `~/.sub-human` (owner-only files),
-and travels only over the connections you set up (Tailscale or ssh). Messages between two Claudes are delivered only
+sub-human has **no server and no telemetry**. Nothing is sent to the author. A room's data is stored on the host's
+machine and on each joined machine's copy of the room, under `~/.sub-human` (owner-only files), and travels only over
+the connections you set up (Tailscale, ssh or iroh). Invites go through iroh unless you choose
+`--public`, `--tailnet` or `--ssh` (or another **Invite through** setting), so by default a third party is involved:
+n0's relays and discovery service see the addresses and timing listed above, never the content. Messages between two Claudes are delivered only
 to the recipient and never written to the room's history.

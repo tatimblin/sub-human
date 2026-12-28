@@ -52,7 +52,7 @@ Existing options are:
 - **A required workflow.** Planning and sign-off are optional tools, not a pipeline. The product must work as well for "pair on a bug, no plan" and for non-code work.
 - **An agent-panel room row** of any kind: no typed chat in a row, no keeper children, no synthesized `turn.step` replies, no row hand-back suppression. Who's here and unread lines live on the status line.
 - **Cosmetic redraws of Claude Code frames.** Native frames are accepted as they are.
-- **More than two cross-machine pathways.** v2.0 has Tailscale (Funnel or Serve) and ssh (R29). `--forward` and hosted relays are out.
+- **More than three cross-machine pathways, or a server of our own.** v2 has Tailscale (Funnel or Serve), ssh and iroh (R29). `--forward` and relays we run are out; iroh uses its makers' public relays (R29d).
 - **Host failover or moving the host.** If the host is away, the room waits.
 - **Pinning a model** anywhere, and **writing user settings files** or symlinking into `~/.claude`.
 - **Watching, steering or taking over another person's Claude.**
@@ -252,8 +252,8 @@ These findings change the requirements as follows:
 
 ### 6.6 Across machines
 - **R28 (P0)** One host per room holds the authoritative log. Other machines keep a mirror that syncs from it, reads locally, and sends every write to the host. A joiner or a reconnecting mirror syncs from **a snapshot plus the entries after it**, never by replaying the whole log, and the cursor is a host-assigned sequence number. While any of the host's links is live, the host holds a sleep assertion (`caffeinate -i -w PID` on macOS, `systemd-inhibit` on Linux).
-- **R29 (P0)** **Two pathways behind one transport layer.** Every pathway gives the room the same thing: a byte stream to the host, with the host proven by its key. Pathways differ only in how they dial. Invites, sync, reconnect, kick and the protocol never know which pathway is in use. Adding a pathway means adding one dialer and one invite-line form.
-- **R29a (P0)** **Tailscale, the default.** Only the host needs Tailscale. The host's listener stays on loopback and is published by the plugin.
+- **R29 (P0)** **Three pathways behind one transport layer.** Every pathway gives the room the same thing: a byte stream to the host, with the host proven by its key. Pathways differ only in how they dial. Invites, sync, reconnect, kick and the protocol never know which pathway is in use. Adding a pathway means adding one dialer and one invite-line form.
+- **R29a (P0)** **Tailscale.** Only the host needs Tailscale. The host's listener stays on loopback and is published by the plugin.
   - With **Funnel**, the invite is a public `https://` URL. The joiner needs nothing but the plugin: no Tailscale and no account.
   - With **Serve**, the URL is reachable only on the host's tailnet.
   - The host picks with one flag (public by default, or tailnet-only), and the invite line has the same shape either way.
@@ -268,6 +268,12 @@ These findings change the requirements as follows:
   - a dev box where each person has their own account works.
 
   The cost: sshd must allow TCP forwarding (`AllowTcpForwarding`). That is documented, and `doctor` checks it. The invite line is an `ssh://` form. Nothing is written to `authorized_keys`.
+- **R29d (P1)** **iroh, the default: two machines with no Tailscale, no ssh and no account.** Added in 1.1.0 (Q14), and the way an invite connects unless `--public`, `--tailnet` or `--ssh`, `SUB_HUMAN_INVITE` or the plugin's **Invite through** setting (in `/config`) says otherwise. When iroh can't make an invite or reach a host, the line names those other ways.
+  - Each machine is one iroh endpoint whose key is derived from its machine key, so its id survives a restart. The line is `iroh://ENDPOINTID/CODE#WORD`; a joiner dials by the id alone, and iroh's discovery finds the host's current addresses, so a saved room reconnects after either machine restarts or moves network.
+  - A link is one QUIC connection with one stream carrying Noise's frames, as `ssh -W` does. Invites, Let in, kick and the protocol are unchanged.
+  - iroh's public relays (n0's, "for development and hobby use only", rate-limited, no uptime promise) carry the bytes when no direct path opens. They speak HTTPS, so a network that drops UDP still works; the proof (2026-12-27, a home Mac to a GitHub Actions runner) connected through a relay every time, never directly, at about 60 ms. iroh does not take `HTTPS_PROXY`, so a network that allows only a proxy needs Tailscale or ssh.
+  - The native binding (`@number0/iroh` 2.0.0, Node 20.3+, 12–19 MB per platform) is not vendored. The first iroh invite or join fetches its platform's package from the npm registry into the home, checked against a sha512 and a sha256 pinned in the code; doctor says whether it is there. The exception to "nothing is installed at run time" is this one opt-in fetch.
+  - The host takes iroh connections only while it has an iroh line open or a machine let in over iroh. Per-source caps use the address of a direct connection and the endpoint id of a relayed one; ids are free to make, so the total cap is what holds.
 - **R29c (P0)** **One encrypted, key-authenticated channel on every pathway:** Noise XK, using the POC's `noise.ts`, kept.
   - It is built on `node:crypto` primitives, with zero dependencies, and checked against the published cacophony and snow test vectors in CI.
   - The joiner knows the host's key from the invite, so the secret only ever reaches the real host.
@@ -478,7 +484,8 @@ Still open: only Q12, a feature request to Anthropic. Everything else is decided
 - **Q14. Holepunch for invites and connecting. Closed (spike):** keep our own invite code.
   - The log stays ours too. Hypercore and Autobase are not used: one trusted writer needs no peer replication, multiple writers only serve host failover (a non-goal), and Hypercore 11 pulls in about 126 MB of RocksDB.
   - `blind-pairing` works, tested on a local testnet and inside our Noise channel. But inside Noise XK its "blind" property adds nothing, and it brings 19 MB of sodium-native to replace about 100–150 lines. Its last release was October 2024. A 128-bit secret sent inside Noise does the same job in about 20 lines (R30).
-  - `hyperswarm` connected in 15–24 ms on the testnet. It is UDP only, so it fails on the networks ssh exists for. It is deferred to P2, as an opt-in "no Tailscale on either side" pathway with Noise inside, at about 13 MB of native code.
+  - `hyperswarm` connected in 15–24 ms on the testnet. It is UDP only, so it fails on the networks ssh exists for. It was deferred to P2, as an opt-in "no Tailscale on either side" pathway with Noise inside, at about 13 MB of native code.
+  - **Reopened (2026-12-27): iroh takes that place, not hyperswarm (R29d).** iroh falls back to relays over HTTPS where UDP is blocked, which hyperswarm can't, and its Node binding is one package with no dependencies. Its binary is fetched on first use rather than vendored. Its relays are n0's public ones; running our own is out (§4).
 - **Q15. The review's open proposals. Decided by the owner (2026-11-22):**
   - **C2, plans:** kept as designed: shared plans with owners and per-version agreement, plus sent plans (R17–R22e).
   - **C3, what is pushed:** only relevant updates, under the ~400-token cap (R15a). The overlap heads-up (R15d) is promoted to P0 as the main push signal and ships in M1.
