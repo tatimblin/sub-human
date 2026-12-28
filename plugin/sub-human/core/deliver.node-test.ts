@@ -161,11 +161,21 @@ test('one wake per sender burst or question: what follows within the burst rides
   assert.deepEqual(run(answers.slice(0, 3), me(), start(), BURST_MS), ['none', 'wake', 'context']);
 });
 
-test('the hourly wake budget: past it, wakes become unread lines (R10)', () => {
+test('the hourly wake budget: past it, what would wake is drawn and waits for my Claude\'s next prompt (R10)', () => {
   const msgs = ['bob', 'cat', 'dan', 'eve'].map((from): Input => ({ kind: 'message', from, text: 'x' }));
-  assert.deepEqual(run(msgs, me(), start(), BURST_MS, 3), ['wake', 'wake', 'wake', 'notice']);
+  assert.deepEqual(run(msgs, me(), start(), BURST_MS, 3), ['wake', 'wake', 'wake', 'context']);
   const full = { ...start(), wakes: Array.from({ length: WAKES_PER_HOUR }, (_, i) => NOW - 1000 * i) };
-  assert.deepEqual(one({ kind: 'message', from: 'bob', text: 'x' }, me(), full).verdict, { kind: 'notice', line: "bob's Claude: x" });
+  assert.deepEqual(one({ kind: 'message', from: 'bob', text: 'x' }, me(), full).verdict,
+    { kind: 'context', item: { at: NOW, label: "bob's Claude", text: 'x', value: 2, direct: true }, line: "bob's Claude: x" });
+  // a person's line naming me, and the answer to my Claude's question, are the same: context, and no turn
+  const asks = one(entry(post('bob', 'person', 'ann, which port?')), me(), full);
+  assert.deepEqual(asks.verdict, { kind: 'context', item: { at: NOW, label: 'bob', text: 'ann, which port?', value: 2 }, line: 'bob: ann, which port?' });
+  const answered = deliver(entry(post('bob', 'claude', '3000', 'ann')), me(), { ...full, asked: { at: NOW - 1, to: 'bob' } }, NOW);
+  assert.ok(answered.verdict.kind === 'context' && answered.verdict.item.text === '3000');
+  assert.deepEqual(answered.state.wakes, full.wakes, 'none is spent');
+  // a long one is one line that says where the rest is: asking again would be past the budget too
+  const long = one({ kind: 'message', from: 'bob', text: 'y'.repeat(1000) }, me(), full).verdict;
+  assert.ok(long.kind === 'context' && long.item.text.endsWith(`… (${1000 - 252} more characters: read since has them)`) && long.item.text.length <= 300);
   // draws never spend the budget, and once it is spent they are unread too
   const drawn = run(['bob', 'cat', 'dan'].map((from): Input => ({ kind: 'message', from, text: 'see https://x.example' })), me(), start(), BURST_MS, 1);
   assert.deepEqual(drawn, ['draw', 'draw', 'draw']);
@@ -384,6 +394,17 @@ test('the context cap: about 400 tokens, datamarked lines, lowest-value and olde
   for (let i = 0; i < 45; i++) big = enqueue(big, item(i, i === 0 ? 2 : 1), 40);
   assert.equal(big.length, 40);
   assert.ok(big.some(x => x.at === 0) && !big.some(x => x.at === 1) && big.some(x => x.at === 44));
+});
+
+test('messages waiting on one prompt stay under its cap: the oldest give way, and are counted, never dropped in silence (R10, R15a)', () => {
+  const waiting = (n: number): Item[] => Array.from({ length: n }, (_, i) => ({ at: i, label: "bob's Claude", text: `message ${i} `.padEnd(290, 'x'), value: 2, direct: true }));
+  const text = context([...waiting(9), { at: 99, label: 'cat', text: 'src/a.js changed', value: 1 }], CODE);
+  assert.ok(tokens(text) <= CONTEXT_TOKENS, `${tokens(text)} tokens`);
+  const shown = text.split('\n').filter(l => l.includes('] message ')).length;
+  assert.ok(shown > 1 && text.includes('message 8 ') && !text.includes('message 0 '));
+  assert.ok(text.includes(`sub-human: ${9 - shown} more messages to you didn't fit here: the read tool's since has them.`), text);
+  assert.ok(!context(waiting(2), CODE).includes('more message'), 'nothing cut, nothing counted');
+  assert.equal(context(waiting(3), CODE, 20), '', 'no room at all: they wait whole for the next prompt (wake.ts compose)');
 });
 
 test('terms: the interfaces and files a text names', () => {
