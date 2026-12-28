@@ -8,5 +8,6 @@
   },
   // a folder whose name starts with a dot is held only when it is named
   "include": [".", "aptitude/fixture/.claude"],
-  "exclude": []
+  // written by scripts/aptitude.ts; they only resolve in the plugin
+  "exclude": ["aptitude/without"]
 }
