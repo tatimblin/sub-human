@@ -7,6 +7,8 @@ import type { Me, State } from '../core/deliver.js';
 import type { Entry, LogLine } from '../core/entries.js';
 import { NO_DOCS } from '../core/entries.js';
 import { fold } from '../core/fold.js';
+import { WAKES_PER_HOUR } from '../core/deliver.js';
+import { newsLines } from './status.js';
 import { DRAWN_MAX, absorb, freshCursor, toDraw, linesAfter, planTerms, unreadPlans } from './follow-lines.js';
 
 const START: Head = { seq: 0, hash: '' };
@@ -99,6 +101,21 @@ test('absorb: messages held while I was away say when they were sent, and wake o
   assert.equal(a.state.wakes.length, 1, 'and they cost one of the hour\'s wakes');
   const live = absorb(a.state, [], [], ALICE, now + 1000, [{ from: 'carol', text: 'now', at: now + 1000 }]);
   assert.match(live.wakes[0] ?? '', /^\[room otter-4821 · carol's Claude, to you\]/, 'a live one has no time, and still wakes');
+});
+
+test('absorb: a message past the hour\'s wakes starts no turn, but reaches my Claude\'s next prompt and news (R10)', () => {
+  const now = 10_000_000;
+  const spent: State = { ...settled([lineOf(joined('alice', 1))]), wakes: Array.from({ length: WAKES_PER_HOUR }, () => now - 1000) };
+  const long = `the store half is in: ${'listTasks pages now. '.repeat(40)}end`;
+  const a = absorb(spent, [], [], ALICE, now, [{ from: 'bob', text: long, at: now }, { from: 'carol', text: 'see https://x.example', at: now }]);
+  assert.deepEqual(a.wakes, []);
+  assert.deepEqual(a.items.map(i => i.label), ["bob's Claude"], 'one with a command or URL still never reaches my Claude');
+  assert.match(a.drawn[0]?.line ?? '', /^bob's Claude: the store half is in/);
+  assert.equal(a.held, 1, 'only carol\'s is held for me');
+  const news = newsLines(a.feed, a.state.room, 'otter-4821');
+  assert.ok(news.some(l => l.startsWith('  their Claude, to your Claude: the store half is in')) && news.includes('  their Claude, held for you: see https://x.example'));
+  assert.ok(news.every(l => l.length <= 302), 'news shows a line of each');
+  assert.ok(newsLines(a.feed, a.state.room, 'otter-4821', 8000).some(l => l.endsWith('end')), 'read since has the whole message');
 });
 
 test('toDraw: the most valuable and newest first, three between prompts, then one line for the rest, once (R41)', () => {

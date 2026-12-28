@@ -176,8 +176,10 @@ export function negotiate(mine: Hello, theirs: Hello): Agreement {
   return { ok: false, update: mine.version < theirs.version ? 'me' : 'them' };
 }
 
+/** Claude Code's command that updates this plugin, from a shell: it refreshes the marketplace first. */
+const UPDATE = 'run `claude plugin update sub-human@sub-human` in a terminal, then restart Claude Code';
 /** The one line each side shows on a skew, naming who must update. */
 export const skewLine = (update: 'me' | 'them', peer: string): string =>
   update === 'me'
-    ? `Your sub-human is too old to talk to ${peer}: run /plugin update sub-human`
-    : `${peer} runs an older sub-human: ask them to run /plugin update sub-human`;
+    ? `Your sub-human is too old to talk to ${peer}: ${UPDATE}`
+    : `${peer} runs an older sub-human: ask them to ${UPDATE}`;
