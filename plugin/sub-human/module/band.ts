@@ -1,8 +1,8 @@
 // band: while I am the only one here in a room this machine hosts, one row above the prompt, `Room CODE. Invite:
 // [ public ] [ tailnet ] [ ssh ]` (`Room CODE created.` when this session just made it), a button for each way in
 // from another machine (R30). SUB_HUMAN_CC_OFF=invite-band turns it off. A button asks whom the invite is for, makes it as `/room invite NAME --public|
-// --tailnet|--ssh` does (the same daemon op, the same refusal as one line), and the row then holds the line to send,
-// with copy and cancel. The line is the secret: it is drawn and copied, never logged, never put in context. The row
+// --tailnet|--ssh` does (the same daemon op, the same refusal as one line), and the row then holds the line, with
+// copy (which adds how to install sub-human) and cancel. The line is the secret: it is drawn and copied, never logged, never put in context. The row
 // goes as soon as anyone else is here, on a leave, and when the line expires; nothing is drawn in -p or off the
 // terminal. It takes no focus and has no digit hotkeys, since a bare digit in an empty prompt would press one.
 import type { On, UiPressArgument } from 'claude-code';
@@ -10,7 +10,7 @@ import type { Pathway } from '../core/api.js';
 import { PATHWAYS, readAnswer } from '../core/api.js';
 import type { RoomState } from '../core/entries.js';
 import { isHere } from '../core/entries.js';
-import { nameFrom } from '../core/join.js';
+import { inviteText, nameFrom } from '../core/join.js';
 import { err } from '../core/result.js';
 import { why } from '../core/text.js';
 import { request } from './bridge.js';
@@ -77,9 +77,8 @@ export function registerBand(on: On): void {
     const fail = (line: string): void => { $.ui.log(line); };
     if (made && shown === `invite:${made.id}`) {
       const it = made;
-      const typed = `/room join ${it.line}`;
       const copy = async (press: UiPressArgument): Promise<void> => {
-        const r = await $.ui.copy({ text: typed, surface: press.surface }).catch(() => ({ isCopied: false as const, reason: 'refused' }));
+        const r = await $.ui.copy({ text: inviteText(it.line), surface: press.surface }).catch(() => ({ isCopied: false as const, reason: 'refused' }));
         if (!r.isCopied) fail(`nothing was copied (${r.reason}); select the line above the prompt instead.`);
       };
       const cancel = async (): Promise<void> => {
@@ -92,7 +91,7 @@ export function registerBand(on: On): void {
       return Box({
         flexDirection: 'row', flexWrap: 'wrap', columnGap: 2,
         children: [
-          Text({ dimColor: true, children: [`Invite for ${it.name} until ${clockTime(it.expires)} · ${typed}`] }),
+          Text({ dimColor: true, children: [`Invite for ${it.name} until ${clockTime(it.expires)} · /room join ${it.line}`] }),
           Button({ key: 'copy', label: 'copy', hotkey: 'c', plain: true, onPress: copy, children: [Text({ color: ACCENT, children: ['[ copy ]'] })] }),
           Button({ key: 'cancel', label: 'cancel', plain: true, onPress: cancel, children: [Text({ color: ACCENT, children: ['[ cancel ]'] })] }),
         ],

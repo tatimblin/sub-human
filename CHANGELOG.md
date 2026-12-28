@@ -2,6 +2,15 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.27: the invite says how to install
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Added
+- **What you send someone now includes how to install sub-human.** `/room invite` prints, and **copy** in the row above
+  the prompt copies, a short message: the two `/plugin` commands for someone who doesn't have it, then the
+  `/room join` line.
+
 ## 1.0.26: /room joins the room that's open
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

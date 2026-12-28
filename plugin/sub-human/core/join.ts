@@ -20,6 +20,14 @@ export function openedCode(answer: string): string | null {
   return answer.startsWith(OPENED) ? (/^[a-z]+-\d{4}/.exec(answer.slice(OPENED.length))?.[0] ?? null) : null;
 }
 
+/** What an invite's line is sent in: how to install sub-human, then the line, each to type on its own (R30). */
+export const inviteText = (line: string): string => [
+  'In Claude Code, type these one at a time. The first two install sub-human, best in a new session; skip them if you have it.',
+  '/plugin marketplace add tatimblin/sub-human',
+  '/plugin install sub-human@sub-human',
+  `/room join ${line}`,
+].join('\n');
+
 export const NAME: RegExp = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 /** Names that would read as a verb or as the room itself. */
 export const RESERVED: ReadonlySet<string> = new Set(['room', 'all', 'claude', 'system', 'host', ...VERBS]);

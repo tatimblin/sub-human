@@ -150,11 +150,11 @@ test('news reaches the command only where hooks modules are off: one line saying
   });
 });
 
-test('invite: one line for NAME by the pathway asked, else the default; only from a session in a room', async () => {
+test('invite: how to install, then one line for NAME by the pathway asked, else the default; only from a session in a room (R30)', async () => {
   const { fake, alice, code } = await room();
   const r = await runCommand('invite carol', alice);
   assert.equal(r.kind, 'say');
-  assert.match(r.text, new RegExp(`^Send carol this line .*\n/room join ssh://devbox/${code}\\?port=7420#0+$`));
+  assert.match(r.text, new RegExp(`^Send carol this\\. .*\n.*type these one at a time.*\n/plugin marketplace add tatimblin/sub-human\n/plugin install sub-human@sub-human\n/room join ssh://devbox/${code}\\?port=7420#0+$`));
   await runCommand('invite carol --ssh', alice);
   assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')), [`invite ${code} carol public alice`, `invite ${code} carol ssh alice`]);
   assert.equal((await runCommand('invite', alice)).kind, 'refused');
