@@ -2,6 +2,14 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.22: an answer of several lines is several lines
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **`/room doctor`, `who`, `tasks` and `help` came out as one long line, their lines joined by `�`.** Claude Code draws
+  one line at a time for a plugin and shows a line break inside it as `�`. Each line is now drawn on its own.
+
 ## 1.0.21: an ssh that fails says why
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
