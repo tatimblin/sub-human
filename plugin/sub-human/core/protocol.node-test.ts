@@ -81,6 +81,7 @@ test('negotiate: the highest shared version and the shared caps; on a skew, the 
   assert.deepEqual(negotiate(peer(4, 3), peer(2, 1)), { ok: false, update: 'them' });
   assert.deepEqual(negotiate(peer(3, 1), peer(2, 5)), { ok: false, update: 'them' }, 'an impossible hello');
   assert.deepEqual(negotiate(peer(2, 5), peer(3, 1)), { ok: false, update: 'me' });
-  assert.match(skewLine('me', 'tristan'), /Your sub-human .*tristan.*\/plugin update sub-human/);
-  assert.match(skewLine('them', 'jess'), /^jess runs an older sub-human/);
+  // the command Claude Code's docs give for one plugin, by its marketplace too
+  assert.match(skewLine('me', 'tristan'), /^Your sub-human .*tristan: run `claude plugin update sub-human@sub-human` in a terminal/);
+  assert.match(skewLine('them', 'jess'), /^jess runs an older sub-human: ask them to run `claude plugin update sub-human@sub-human`/);
 });

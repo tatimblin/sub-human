@@ -113,7 +113,7 @@ export function readCall(input: unknown, room: InRoom, state: RoomState | null, 
   switch (i.output.op) {
     case 'brief': return ok({ text: `${frame('The catch-up')}\n${brief(state, { code: room.code })}` });
     case 'since': {
-      const lines = newsLines(since, state, room.code).slice(1);
+      const lines = newsLines(since, state, room.code, LIMITS.text).slice(1);
       return ok({ text: lines.length ? `${frame('What changed since you last read')}\n${lines.join('\n')}` : `Nothing new in ${room.code} since you last read it.` });
     }
     case 'plan': {
