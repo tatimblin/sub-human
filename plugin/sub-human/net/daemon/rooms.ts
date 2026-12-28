@@ -44,6 +44,8 @@ export interface Links {
   forget(code: string): Promise<void>;
   /** Such a room's member name for this machine: the one its host let it in as. */
   name?(code: string): string | undefined;
+  /** Whether such a room's host answers now. */
+  online?(code: string): boolean;
 }
 /** No links: every room is hosted here. */
 export const NO_LINKS: Links = {
@@ -367,13 +369,14 @@ export class Rooms {
   }
 
   /**
-   * A bare /room, on one chain so two first opens make one room: open.ts picks the room; `joined` only when the
+   * A bare /room, on one chain so two first opens make one room: core/join.ts picks the room; `joined` only when the
    * name isn't a member; then an idle presence here (which makes the room open), the pointer and the cwd's last room.
    */
   private async join(req: Extract<RoomRequest, { op: 'join' }>): Promise<Result<Answers['join']>> {
-    const rooms = new Map<string, RoomState>();
+    const rooms = new Map<string, RoomState>(), away = new Set<string>();
     for (const code of await this.codes()) {
       if (this.links.hosts(code)) {
+        if (!this.links.online?.(code)) away.add(code);
         const s = await this.links.state(code); // a room hosted elsewhere, as its copy here stands
         if (s) rooms.set(code, s);
         continue;
@@ -382,7 +385,7 @@ export class Rooms {
       if (room.ok) rooms.set(code, fold(room.value.snap, [], await room.value.store.docs()));
     }
     const last = await this.pointers.last(req.cwd);
-    const p = pick({ rooms, name: req.name, random: this.o.random, ...(req.code !== undefined && { asked: req.code }), ...(last !== null && { last }) });
+    const p = pick({ rooms, away, name: req.name, random: this.o.random, ...(req.code !== undefined && { asked: req.code }), ...(last !== null && { last }) });
     if (!p.ok) return p;
     if ('rooms' in p.value) return ok({ rooms: p.value.rooms });
     const { code, fresh } = p.value;

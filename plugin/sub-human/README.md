@@ -46,8 +46,10 @@ you do it.
 /room leave             leave the room; your session keeps going
 ```
 
-- `/room ROOM` joins that room by its code (`vole-8126`); `NAME` and `ROOM` may come in either order. With
-  several rooms open, a bare `/room` lists them.
+- `/room ROOM` joins that room by its code (`vole-8126`); `NAME` and `ROOM` may come in either order. A
+  bare `/room` joins the room open on this machine, so everyone who types it lands together; with none open, it goes
+  back to the room this folder last used, or opens one. With several open, it takes the one this folder last used, or
+  lists them.
 - `/room news` opens what each colleague changed and found since you last looked, and clears the count. "Last
   looked" is yours, not the session's: a new session the next morning, on any of your machines, opens where you left
   off.

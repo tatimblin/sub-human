@@ -2,6 +2,19 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.26: /room joins the room that's open
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Changed
+- **A bare `/room` joins the room open on this machine before the one this folder last used.** Two people typing `/room`
+  in different folders could land in two rooms, each folder going back to its own. Now they meet in the open one. With
+  none open, a folder still goes back to its last room; with several open, it takes its last one, or lists them.
+- A room on another machine counts as open only while its host answers, so a host that is away never takes the place of
+  this folder's own room.
+
+If you keep a room per project open at the same time, `/room ROOM` names the one you want.
+
 ## 1.0.24: an older Claude Code is told to update
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

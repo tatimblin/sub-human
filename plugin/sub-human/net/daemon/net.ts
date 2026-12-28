@@ -88,6 +88,7 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
     state: code => set?.state(code) ?? Promise.resolve(null),
     forget: async code => { await set?.forget(code); },
     name: code => set?.name(code),
+    online: code => set?.status(code)?.phase === 'online',
   };
   return {
     links,

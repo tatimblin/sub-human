@@ -333,6 +333,29 @@ test('a join that fails after Let in is the link\'s one stopped answer; the bare
   assert.deepEqual((await hostLog(h)).at(-1), 'joined');
 });
 
+test('a bare /room: a room hosted elsewhere is the open one while its host answers; with the host away, this cwd\'s last room comes first (R1, R34)', async t => {
+  const h = await twoHomes(t);
+  const bare = (id: string, cwd: string) => h.joiner.ok({ op: 'join', id, cwd, name: 'bob', leave: crypto.randomUUID() });
+  const own = await bare('s1', '/w/own'); // bob's own room, before he joins alice's
+  assert.ok('code' in own && own.opened);
+  await h.joiner.ok({ op: 'retire', id: 's1' });
+  await joinBob(h);
+  await h.host.ok({ op: 'put_doc', code: CODE, kind: 'presence', name: 'alice', doc: { name: 'alice', state: 'idle', at: 1 } });
+  await until('alice here in the copy', async () => (await (await copy(h)).docs()).presence.some(p => p.name === 'alice' && p.state === 'idle') || null);
+  const online = await bare('s2', '/w/own');
+  assert.ok('code' in online && online.code === CODE, JSON.stringify(online));
+  await h.joiner.ok({ op: 'retire', id: 's2' });
+  await h.joiner.ok({ op: 'join', id: 's3', cwd: '/w/own', name: 'bob', leave: crypto.randomUUID(), code: own.code });
+  await h.joiner.ok({ op: 'retire', id: 's3' });
+  await h.hostNet.stop();
+  await until('the host gone', async () => ((await h.joiner.ok({ op: 'link', code: CODE }))?.phase !== 'online') || null);
+  const away = await bare('s4', '/w/own');
+  assert.ok('code' in away && away.code === own.code, `alice's copy still shows her here: ${JSON.stringify(away)}`);
+  await h.joiner.ok({ op: 'retire', id: 's4' });
+  const elsewhere = await bare('s5', '/w/new');
+  assert.ok('code' in elsewhere && elsewhere.code === CODE, 'a cwd with no last room still finds the away room');
+});
+
 test('the last session here to leave drops the link and the copy; the line\'s room can be joined again; another session in it keeps the link (R3)', async t => {
   const h = await twoHomes(t);
   await joinBob(h);
