@@ -1,6 +1,6 @@
-// `/room [NAME] [ROOM]` (R1), as NAME, else SUB_HUMAN_NAME, else the git name: the room named, else the room this
-// cwd last used while a member, else the one room open here, else a new one; several open, it lists them and joins
-// none. The daemon decides (net/daemon/open.ts).
+// `/room [NAME] [ROOM]` (R1), as NAME, else SUB_HUMAN_NAME, else the git name: the room named, else the one
+// room open here, else the room this cwd last used while a member, else a new one; several open, it takes the one this
+// cwd last used, or lists them and joins none. The daemon decides (core/join.ts pick).
 import { CODE } from '../core/api.js';
 import { OPENED, nameFrom } from '../core/join.js';
 import type { Ctx, Verb } from './types.js';

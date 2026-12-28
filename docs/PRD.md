@@ -86,8 +86,8 @@ Priority: **P0** = v2.0 ships with it; **P1** = v2.0 if cheap, else v2.1; **P2**
 
 ### 6.1 Rooms and membership
 - **R1 (P0)** **A room is not tied to a repo or directory.** Members may be in different repos (front end and back end), or in none.
-  - `/room` with no arguments joins the one room open on this machine, or opens one if none is open.
-  - If several rooms are open, it asks which.
+  - `/room` with no arguments joins the one room open on this machine. If none is open, it goes back to the room this folder last used, or opens one.
+  - If several rooms are open, it takes the one this folder last used, else asks which.
   - `/room ROOM` names one; an invite line joins from another machine.
   - The default name is the git name; `/room NAME` picks another.
   - Each member's activity (R12) carries their repo and branch, so others know where it happened.

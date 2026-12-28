@@ -12,10 +12,10 @@
 //   put_doc  {code, kind, name, doc}   → null         a member's presence, activity, focus or read document
 //   put_blob {code, text}              → {hash}       plan text, stored by its hash
 //   join     {id, cwd, name, code?, repo?, branch?, leave} → {code, title, opened, others} | {rooms}  a bare
-//                                                     /room, on one chain: the room asked for, else the room this
-//                                                     cwd last used while NAME is a member, else the one open room (a
-//                                                     member present), else a new one; several open: {rooms}, and no
-//                                                     join. `joined` only when NAME isn't a member; then presence idle,
+//                                                     /room, on one chain: the room asked for, else the one open
+//                                                     room (a member present), else the room this cwd last used while
+//                                                     NAME is a member, else a new one; several open: this cwd's last
+//                                                     among them, else {rooms}, and no join. `joined` only when NAME isn't a member; then presence idle,
 //                                                     and the pointer <home>/sessions/ID.json with the lowest NAME.CODE
 //                                                     title no pointer here holds
 //   leave    {id}                      → null         /room leave: `left` (under the pointer's leave id) and presence
