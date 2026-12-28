@@ -10,12 +10,13 @@ import * as v from '../../vendor/valibot.mjs';
 import { openFsStore } from '../../store/fs-store.js';
 import { fold } from '../../core/fold.js';
 import { nameFrom } from '../../core/join.js';
-import { fileKey, roomDir } from '../../home.js';
+import { fileKey, linkFile, roomDir } from '../../home.js';
 import { connect, generateKeyPair } from '../../net/channel.js';
 import { mac, parse } from '../../net/invite.js';
 import { pipe } from '../../net/pathways/pipe.js';
 import type { ToLink } from '../../core/protocol.js';
-import { decodeToLink } from '../../core/protocol.js';
+import { MIN_VERSION, VERSION, decodeToLink, hello } from '../../core/protocol.js';
+import { SKEWED } from '../../core/link-engine.js';
 import { CODE, dialHost, hostRoom, joinBob, linkIs, nextAsk, rawLink, twoHomes } from '../support/two-homes.js';
 import type { Homes } from '../support/two-homes.js';
 import type { Ask } from '../../core/api.js';
@@ -39,12 +40,11 @@ async function hostLog(h: Homes): Promise<{ kinds: string[]; members: string[] }
 const linksOf = v.object({ links: v.array(v.object({ name: v.string(), kicked: v.boolean() })) });
 const hostLinks = async (h: Homes): Promise<string[]> =>
   v.parse(linksOf, JSON.parse(await fs.readFile(`${h.host.home}/host.json`, 'utf8'))).links.map(l => `${l.name}:${l.kicked}`);
-/** A dial of `line` by hand from a new machine key, as `name` on `machine`, saying it takes a name it is given or not. */
-async function dialAs(h: Homes, line: string, name: string, machine: string, named = true): Promise<{ got: ToLink[]; closed: Promise<void> }> {
+/** A dial of `line` by hand from a new machine key (or `me`), as `name` on `machine`, saying it takes a name it is given or not, and `speaks`. */
+async function dialAs(h: Homes, line: string, name: string, machine: string, named = true, speaks: { version?: number; min?: number } = {}, me = generateKeyPair()): Promise<{ got: ToLink[]; closed: Promise<void> }> {
   const inv = parse(line);
   assert.ok(inv.ok);
-  const me = generateKeyPair();
-  const payload = Buffer.from(JSON.stringify({ code: CODE, name, machine, mac: mac(inv.value, me.pub).toString('base64url'), ...(named && { caps: ['named'] }) }));
+  const payload = Buffer.from(JSON.stringify({ code: CODE, name, machine, mac: mac(inv.value, me.pub).toString('base64url'), ...(named && { caps: ['named'] }), ...speaks }));
   const ch = await connect(await pipe((st, src) => { h.hostNet.accept(st, src); })(inv.value.via, CODE), { s: me, rs: inv.value.hostKey, payload });
   const got: ToLink[] = [];
   ch.onMessage(b => { const m = decodeToLink(b.toString('utf8')); if (m.ok && m.value) got.push(m.value); });
@@ -199,6 +199,66 @@ test('a joiner too old to take another name is refused with the reason, and no c
   assert.ok(no.t === 'refused');
   assert.equal(no.reason, `alice is already in ${CODE} from another machine; update sub-human or join under another name`);
   assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+});
+
+/** The lines the host's person is told, as their session's pings bring them. */
+const toldHost = async (h: Homes): Promise<readonly string[]> => (await h.host.ok({ op: 'ping', session: 'sa', code: CODE, name: 'alice' }))?.told ?? [];
+
+test('a joiner whose version can\'t talk to the host\'s is found before the card: both are told who updates, once, and the line still works after (R33)', async t => {
+  const h = await twoHomes(t);
+  await hostRoom(h);
+  const line = await invite(h, 'bob');
+  const me = generateKeyPair();
+  const run = '`claude plugin update sub-human@sub-human`';
+  const cases = [
+    { speaks: { version: MIN_VERSION - 1, min: 1 }, joiner: `Your sub-human is too old to talk to the host: run ${run}`, host: `bob wasn't let in (${CODE}). bob runs an older sub-human: ask them to run ${run}` },
+    { speaks: { version: VERSION + 2, min: VERSION + 1 }, joiner: `the host runs an older sub-human: ask them to run ${run}`, host: `bob wasn't let in (${CODE}). Your sub-human is too old to talk to bob: run ${run}` },
+  ];
+  for (const c of cases) {
+    for (const again of [false, true]) {
+      const d = await dialAs(h, line, 'bob', 'mB', true, c.speaks, me);
+      const no = await until('the refusal', () => Promise.resolve(d.got.find(m => m.t === 'refused') ?? null));
+      assert.ok(no.t === 'refused' && no.reason.startsWith(c.joiner), no.t === 'refused' ? no.reason : '');
+      const told = await toldHost(h);
+      assert.equal(told.length, again ? 0 : 1, 'a machine dialling on is one line');
+      assert.ok(again || told[0]?.startsWith(c.host), told[0]);
+    }
+  }
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, [], 'no card for any of them');
+  // updated, the same machine gets in on the same line
+  await dialAs(h, line, 'bob', 'mB', true, { version: VERSION, min: MIN_VERSION }, me);
+  assert.deepEqual([(await nextAsk(h)).kind], ['admit']);
+});
+
+test('a joiner from before versions were said at the knock still gets its card, which says it is older; one of today\'s doesn\'t (R33)', async t => {
+  const h = await twoHomes(t);
+  await hostRoom(h);
+  await dialAs(h, await invite(h, 'bob'), 'bob', 'mB');
+  assert.equal((await nextAsk(h)).older, true);
+  await h.joiner.ok({ op: 'dial', line: await invite(h, 'carol'), name: 'carol' });
+  const now = await nextAsk(h);
+  assert.deepEqual([now.name, now.older], ['carol', undefined]);
+});
+
+test('a member whose version falls behind the host\'s: the host is told once; their link dials again after a restart, one removed doesn\'t (R33)', async t => {
+  const h = await bobIn(t);
+  for (const n of [1, 0]) {
+    const r = await rawLink(h);
+    r.send({ ...hello('bob', 'mB'), version: MIN_VERSION - 1, min: 1 });
+    assert.deepEqual(await r.next('bye'), { t: 'bye', reason: 'skew' });
+    const told = await toldHost(h);
+    assert.equal(told.length, n);
+    assert.ok(!n || told[0]?.startsWith(`bob can't connect (${CODE}). bob runs an older sub-human`), told[0]);
+  }
+  // the link's file as a skew leaves it, then a removal: what a daemon started after the update reads
+  const file = linkFile(h.joiner.home, await fileKey(CODE));
+  const saved = v.parse(v.looseObject({}), JSON.parse(await fs.readFile(file, 'utf8')));
+  await fs.writeFile(file, JSON.stringify({ ...saved, stopped: 'the host removed you from this room' }));
+  await h.joinNet.start();
+  assert.equal((await h.joiner.ok({ op: 'link', code: CODE }))?.phase, 'stopped');
+  await fs.writeFile(file, JSON.stringify({ ...saved, stopped: SKEWED }));
+  await h.joinNet.start();
+  await linkIs(h, 'online');
 });
 
 test('a known machine with a new invite under a new name gets the card; Let in replaces its record and it writes as the new name only (R30, R37)', async t => {
