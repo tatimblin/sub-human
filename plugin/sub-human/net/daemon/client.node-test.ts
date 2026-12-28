@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { err } from '../../core/result.js';
-import { API_VERSION, socketFile } from '../../core/api.js';
+import { API_VERSION, NOT_RUNNING, socketFile } from '../../core/api.js';
 import { call, ensure } from './client.js';
 import { must } from '../../test/support/must.js';
 import { DAEMON, RESOLVE, gone, home, joined, pidOf, stop, until } from '../../test/support/daemon.js';
@@ -36,6 +36,19 @@ test('ensure starts the daemon when nothing answers, and finds the running one a
   assert.notEqual(first.value.pid, process.pid);
   assert.deepEqual(await ensure(h), first);
   await stop(first.value.pid);
+});
+
+test('call tells a daemon that isn\'t running, or is gone and left its socket, from one that runs and is silent', async () => {
+  const h = await home();
+  assert.deepEqual(await call(h, { op: 'status' }), err(NOT_RUNNING));
+  const bound = spawn(process.execPath, ['-e', `require('node:net').createServer(() => undefined).listen(${JSON.stringify(socketFile(h))}, () => { console.log('up'); })`], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise(res => { bound.stdout.once('data', res); });
+  assert.deepEqual(await call(h, { op: 'status' }, 200), err('sub-human did not answer; nothing was done'));
+  const ended = new Promise(res => { bound.once('exit', res); });
+  bound.kill('SIGKILL');
+  await ended;
+  await fs.access(socketFile(h)); // still there, with nothing behind it
+  assert.deepEqual(await call(h, { op: 'status' }), err(NOT_RUNNING));
 });
 
 test('a write the home refuses (ENOSYS) is one line, and the daemon exits', async () => {

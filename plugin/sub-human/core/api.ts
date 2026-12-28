@@ -74,6 +74,8 @@ export const API_VERSION = 10;
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
 
+/** What a request says when no daemon runs in the home, as before the first /room there; one that runs and is silent says otherwise. */
+export const NOT_RUNNING = 'sub-human isn\'t running; nothing was done';
 export function socketFile(home: string): string { return `${home}/daemon.sock`; }
 /** The longest socket path every platform binds, in bytes (macOS's sun_path holds 104 with its NUL). */
 export const SOCKET_MAX = 103;
