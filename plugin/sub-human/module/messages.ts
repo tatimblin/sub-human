@@ -11,6 +11,7 @@
 // bob's Claude: why`, which never echoes the text. SUB_HUMAN_CC_OFF=messages leaves every send to Claude Code, said once.
 import type { On, SessionSendResult } from 'claude-code';
 import { readAnswer } from '../core/api.js';
+import { asks } from '../core/deliver.js';
 import { markLabel, oneLine, why } from '../core/text.js';
 import type { RoomState } from '../core/entries.js';
 import { secretIn } from '../core/secrets.js';
@@ -37,9 +38,12 @@ export function registerMessages(on: On): void {
       if (name === room.name) return refused("that is this session's own name");
       const rule = secretIn(e.text);
       if (rule) return refused(`the text looks like it holds a secret (${rule}); send it without the secret`);
+      const at = await $.clock.now();
       const q = request({ op: 'message', code: room.code, to: name, from: room.name, text: e.text }, room.home);
       const r = readAnswer('message', await $.http.fetch(q.url, q));
       if (!r.ok) return refused(r.error);
+      // the answer may come as a post, which wakes my Claude only while it has a question open (R10)
+      if (asks(e.text)) session.asked = { at, to: name, direct: true };
       say(() => sentLine(name, e.text, r.value !== null));
       return { isDelivered: true };
     } catch (x) {
