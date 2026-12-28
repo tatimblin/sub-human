@@ -10,7 +10,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { FsStore } from './fs-store.js';
 import { openFsStore } from './fs-store.js';
 import { writeAtomic } from './atomic.js';
-import { parseTail } from './store.js';
+import { MirrorStore } from './mirror-store.js';
+import { nextSnapshot, parseTail } from './store.js';
 import { post } from '../test/store-contract.js';
 import { must } from '../test/support/must.js';
 import { docFile, fileKey, lockFile, logFile, roomDir, snapshotFile, tailFile } from '../home.js';
@@ -211,6 +212,28 @@ test('the tail: a document write renews its docs stamp at the head, and an appen
   const second = await tail();
   assert.equal(second.seq, 2);
   assert.notEqual(second.docs, first.docs);
+});
+
+test('a copy that starts at its host\'s snapshot reads as the host\'s does, by any reader here, and its new lines keep the docs stamp (R28)', async () => {
+  const host = await store(await home());
+  for (const text of ['a', 'b', 'c', 'd']) assert.ok((await host.append(post('ann', text))).ok);
+  const all = await host.read(0);
+  assert.ok(all.ok);
+  const h = await home();
+  const none = { append: () => Promise.resolve({ ok: true as const, value: null }), putDoc: () => Promise.resolve(), putBlob: () => Promise.resolve() };
+  const copy = new MirrorStore(room(h), none);
+  const here = await store(h);
+  const snap = nextSnapshot(null, all.value.slice(0, 2));
+  await copy.reset(snap);
+  assert.deepEqual(await here.catchup(), { ok: true, value: { snapshot: snap, lines: [] } });
+  assert.ok((await copy.extend(all.value.slice(2, 3))).ok);
+  await copy.hostDoc('presence', 'ann', { name: 'ann', state: 'idle', at: 1 });
+  const docs = async (): Promise<string | undefined> => { const t = parseTail(await fs.readFile(tailFile(room(h)), 'utf8')); return t.ok ? t.value.docs : undefined; };
+  const stamp = must(await docs(), 'a docs stamp');
+  assert.ok((await copy.extend(all.value.slice(3))).ok);
+  assert.equal(await docs(), stamp, 'a line after a document leaves its stamp for the next poll to see');
+  assert.deepEqual(await here.catchup(), { ok: true, value: { snapshot: snap, lines: all.value.slice(2) } });
+  assert.deepEqual(await here.head(), await host.head());
 });
 
 test('a torn last line is skipped by readers and dropped by the next append', async () => {

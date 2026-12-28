@@ -16,15 +16,15 @@ import type { DocKind, DocKinds, LogLine, RoomState } from '../core/entries.js';
 import { fold, takeSnapshot } from '../core/fold.js';
 import type { Me } from '../core/deliver.js';
 import { askerTag, enqueue, terms, waitsFrom } from '../core/deliver.js';
-import { parseDoc } from '../core/schema.js';
+import { parseDoc, parseSnapshot } from '../core/schema.js';
 import { PING_MS, decodePointer, hostAway, readAnswer, sessionFile } from '../core/api.js';
 import { readConfig } from '../config.js';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
-import { blobFile, docDir, fileKey, homeDir, logFile, roomDir, tailFile } from '../home.js';
+import { blobFile, docDir, fileKey, homeDir, logFile, roomDir, snapshotFile, tailFile } from '../home.js';
 import { parseTail } from '../store/store.js';
 import type { Absorbed } from './follow-lines.js';
-import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, returned, unreadPlans } from './follow-lines.js';
+import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, returned, startOf, unreadPlans } from './follow-lines.js';
 import { request } from './bridge.js';
 import type { InRoom } from './session.js';
 import { feed, forget, fresh, joined, off, once, session } from './session.js';
@@ -72,9 +72,11 @@ export function registerFollow(on: On): void {
     };
     const readLog = async (room: InRoom, to: number): Promise<Result<readonly LogLine[]>> => {
       const out: LogLine[] = [];
-      while (c.head.seq < to) {
+      while (c.offset === 0 || c.head.seq < to) {
         const text = await $.fs.read(logFile(room.dir), { offset: c.offset, length: READ_MAX }).catch(() => null);
-        if (text === null) return err(`can't read room ${room.code}'s log; its updates wait until it can.`);
+        const start = text !== null && c.offset === 0 ? startOf(text, c.head) : c.head;
+        if (start) c.head = start;
+        if (text === null || !start) return err(`can't read room ${room.code}'s log; its updates wait until it can.`);
         const r = await linesAfter(text, c.head);
         if (!r.ok) {
           stopped = true; // a fork: this session follows the room no more
@@ -91,6 +93,11 @@ export function registerFollow(on: On): void {
       const text = await $.fs.read(tailFile(room.dir)).catch(() => null);
       if (text === null || text === c.tail) return; // an idle poll is this one small read
       const tail = parseTail(text);
+      const first = c.state === null;
+      // where a copy of a room hosted elsewhere starts (startOf); read before the log, which a new one always follows
+      const snap = first ? parseSnapshot((await $.fs.read(snapshotFile(room.dir)).catch(() => null)) ?? '') : null;
+      const from = snap?.ok ? snap.value : null;
+      if (first && c.offset === 0) c.head = { seq: from?.state.seq ?? 0, hash: from?.state.hash ?? '' };
       const lines = await readLog(room, tail.ok ? tail.value.seq : 0);
       if (!lines.ok) {
         if (stopped) timer?.cancel();
@@ -103,8 +110,7 @@ export function registerFollow(on: On): void {
       const activity = docs ? await readDocs(room, 'activity') : [];
       if (docs) { await readDocs(room, 'presence'); await readDocs(room, 'focus'); await readDocs(room, 'read'); }
       session.mine = activity.find(d => d.doc.name === room.name)?.doc ?? session.mine;
-      const first = c.state === null;
-      const folded = { ...(c.state ?? { wakes: [], draws: [], bursts: {} }), room: fold(c.state && takeSnapshot(c.state.room), lines.value, docsOf(c.held)) };
+      const folded = { ...(c.state ?? { wakes: [], draws: [], bursts: {} }), room: fold(c.state ? takeSnapshot(c.state.room) : from, lines.value, docsOf(c.held)) };
       c.state = folded;
       if (first) { // the waits this session's asks left open, after a restart or resume (R21a)
         const tag = await askerTag(await $.session.id());

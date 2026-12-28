@@ -122,6 +122,20 @@ test('a log that can\'t be read is one line, at session start too, and updates f
   await $.session.end(END)
 })
 
+test('a copy that starts at its host\'s snapshot, as a long room\'s does, is read from there and followed (R28)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await room.as('bob').task({ act: 'add', title: 'before I joined' })
+  await room.copied()
+  await $.session.start(START) // no line after the snapshot yet
+  await room.settled(clock)
+  expect(await room.line($)).toContain('bob')
+  await room.as('bob').finding('alice, look')
+  await room.poll(clock)
+  expect(room.logs).toEqual(["bob's Claude: alice, look"])
+  await $.session.end(END)
+})
+
 test('a log that no longer chains is one line, and following stops', async ($, on) => {
   const clock = mock.clock(on)
   const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })

@@ -19,7 +19,7 @@ export interface Head { readonly seq: number; readonly hash: string }
 export interface Catchup { readonly snapshot: Snapshot | null; readonly lines: readonly LogLine[] }
 /**
  * The small file a follower polls instead of the log: the head, when it moved, and `docs`, a stamp renewed on every
- * document write, so an idle follower reads the documents only when one changed. Only FsStore writes it.
+ * document write, so an idle follower reads the documents only when one changed. Only FsStore writes it, a copy's too.
  */
 export interface Tail extends Head { readonly at: number; readonly docs?: string }
 
@@ -58,6 +58,12 @@ const chained = v.looseObject({ seq: v.number(), prev: v.string() });
 function chainOf(line: string): { seq: number; prev: string } | null {
   const r = parseJson(chained, line);
   return r.ok ? r.value : null;
+}
+
+/** Where a log stands just before `line`: a copy's first line follows its host's snapshot, not entry 1. */
+export function headBefore(line: string): Head | null {
+  const c = chainOf(line);
+  return c && { seq: c.seq - 1, hash: c.prev };
 }
 
 /** The head of complete raw lines (the last line's seq and hash). */

@@ -18,6 +18,7 @@ import { CODE, dialHost, hostRoom, joinBob, linkIs, nextAsk, twoHomes } from '..
 import type { Homes } from '../support/two-homes.js';
 import { home, post, started, until } from '../support/daemon.js';
 import { call } from '../../net/daemon/client.js';
+import { fsRooms } from '../../commands/context.js';
 import { makeNet } from '../../net/daemon/net.js';
 import { must } from '../support/must.js';
 
@@ -177,6 +178,10 @@ test('a late joiner syncs from the snapshot and the lines after it, not the whol
   assert.ok(up.value.lines.length < 30, 'only the lines after the snapshot');
   const below = await c.read(0);
   assert.ok(!below.ok && /starts after entry/.test(below.error));
+  // what the commands read the same files with
+  const seen = await fsRooms(h.joiner.home).state(CODE);
+  assert.ok(seen.ok, seen.ok ? '' : seen.error);
+  assert.deepEqual(seen.value.members.map(m => m.name), ['alice']);
 });
 
 test('a wrong host key fails at the handshake, before anything is sent', async t => {

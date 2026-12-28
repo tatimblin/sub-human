@@ -6,10 +6,11 @@ import { MemoryStore } from '../test/support/memory-store.js';
 import type { Me, State } from '../core/deliver.js';
 import type { Entry, LogLine } from '../core/entries.js';
 import { NO_DOCS } from '../core/entries.js';
-import { fold } from '../core/fold.js';
+import { EMPTY, fold } from '../core/fold.js';
+import { nextSnapshot, verifyLines } from '../store/store.js';
 import { WAKES_PER_HOUR } from '../core/deliver.js';
 import { newsLines } from './status.js';
-import { DRAWN_MAX, absorb, freshCursor, toDraw, linesAfter, planTerms, unreadPlans } from './follow-lines.js';
+import { DRAWN_MAX, absorb, freshCursor, toDraw, linesAfter, planTerms, startOf, unreadPlans } from './follow-lines.js';
 
 const START: Head = { seq: 0, hash: '' };
 
@@ -63,6 +64,27 @@ test('a line that does not follow the head is a fork (R36)', async () => {
   assert.ok(!r.ok && /^fork: .*entry 2/.test(r.error));
   const skipped = await linesAfter(`${lines[2]}\n`, first.value.head);
   assert.ok(!skipped.ok && /^fork/.test(skipped.error));
+});
+
+test('startOf: a copy\'s log is read from its host\'s snapshot, before its first line or after it; the host\'s own from entry 1 (R28)', async () => {
+  const lines = await log('one', 'two', 'three', 'four'); // entries 1 to 5
+  const all = await verifyLines(lines, 0);
+  assert.ok(all.ok);
+  const snapAt = (seq: number) => nextSnapshot(null, all.value.slice(0, seq)).state;
+  const text = (from: number) => lines.slice(from).map(l => `${l}\n`).join('');
+  // [the lines the copy leaves out, its snapshot's seq, where the read starts]
+  for (const [out, snap, start] of [[0, 0, 0], [0, 3, 0], [2, 2, 2], [2, 4, 2], [5, 5, 5]] as const) {
+    const from = startOf(text(out), snapAt(snap));
+    assert.equal(from?.seq, start, `${out} left out, snapshot at ${snap}`);
+    const r = await linesAfter(text(out), from);
+    assert.ok(r.ok, r.ok ? '' : r.error);
+    const whole = fold(null, all.value, NO_DOCS);
+    assert.deepEqual(fold(nextSnapshot(null, all.value.slice(0, snap)), r.value.lines, NO_DOCS), whole);
+  }
+  assert.equal(startOf(text(3), snapAt(1)), null, 'started over since the snapshot was read: again at the next poll');
+  const off = startOf(text(2), { ...snapAt(2), hash: 'f'.repeat(64) });
+  assert.ok(off && !(await linesAfter(text(2), off)).ok, 'a first line off the snapshot\'s chain is a fork');
+  assert.deepEqual(startOf('', EMPTY), EMPTY);
 });
 
 test('a tampered line breaks the chain at the line after it', async () => {

@@ -140,7 +140,7 @@ plugin/sub-human/
     cc/              contract.json (every Claude Code fact relied on) and its probe
   store/
     store.ts         RoomStore interface, line placing and chain checks
-    fs-store.ts      host: log, documents, plan blobs, the tail file; lock.ts (open 'wx'), atomic.ts (crash-safe write)
+    fs-store.ts      a room's files, the host's and a copy's: log, documents, plan blobs, the tail file; lock.ts (open 'wx'), atomic.ts (crash-safe write)
     mirror-store.ts  a room hosted elsewhere: the host's snapshot plus its lines, every write sent to the host
     outbox.ts        a link's kept writes on disk, `outbox/<n>.json` in the room's folder
   module/          the hooks module (Claude Code edge); no Node, relative imports only
@@ -216,7 +216,7 @@ plugin/sub-human/
 
 **Folding.** `RoomState = fold(snapshot, log after it, docs)` is the only reader logic. Every view is a function of `RoomState`: the status line, `/room news`, the catch-up, `who`, delivery and the task list. There are no other caches.
 
-**The snapshot** (`snapshot.json`, P0) is written by the host every N entries, at a known `seq`. A joiner or a reconnecting mirror fetches the snapshot plus the entries after it, never the whole log.
+**The snapshot** (`snapshot.json`, P0) is written by the host every N entries, at a known `seq`. A joiner or a reconnecting mirror fetches the snapshot plus the entries after it, never the whole log. So a copy's log may start after entry 1: `FsStore`, which reads and writes both, takes its start from the first line, and the module's first read does the same (`startOf` in `follow-lines.ts`).
 
 ## 5. Processes
 

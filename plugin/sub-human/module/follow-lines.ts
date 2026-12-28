@@ -11,7 +11,7 @@ import { parseJson } from '../core/schema.js';
 import type { Result } from '../core/result.js';
 import { ok } from '../core/result.js';
 import type { Head } from '../store/store.js';
-import { lineHash, verifyLines } from '../store/store.js';
+import { headBefore, lineHash, verifyLines } from '../store/store.js';
 
 /** The documents follow has read, by file name, with the mtime it read them at. */
 export type Held = { [K in DocKind]: Map<string, { mtime: number; doc: DocKinds[K] }> };
@@ -28,6 +28,19 @@ export async function linesAfter(text: string, head: Head): Promise<Result<{ lin
   const last = raws.at(-1);
   const h = last === undefined ? head : { seq: head.seq + raws.length, hash: await lineHash(last) };
   return ok({ lines: [...r.value], head: h, bytes: new TextEncoder().encode(done).length });
+}
+
+/**
+ * Where a room's log starts, from its first read and the head of its snapshot: before the first line, which in a copy of
+ * a room hosted elsewhere follows the snapshot its host sent (store/mirror-store.ts), or at the snapshot while no line is
+ * there. Null for a log that starts after the snapshot: the copy was started over in between, so it is read again.
+ */
+export function startOf(text: string, snap: Head): Head | null {
+  const end = text.indexOf('\n');
+  const at = end < 0 ? snap : headBefore(text.slice(0, end));
+  if (!at) return snap;
+  if (at.seq === snap.seq) return snap; // a first line off the snapshot's chain is a fork
+  return at.seq < snap.seq ? at : null;
 }
 
 const Stamp = v.looseObject({ docs: v.optional(v.string()) });
