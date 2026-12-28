@@ -15,6 +15,8 @@ export const LINES_CAP = 6;
 export const ENOUGH = 3;
 /** Passes differ clearly when chance alone would give that much difference less often than this. */
 export const CHANCE = 0.1;
+/** Tokens closer than this share of the old version's are the same: like runs differ by a few in a thousand by themselves. */
+export const TOKENS_MATTER = 0.05;
 
 export interface Score { pass: boolean, why: string, turns: number, wasted: number, lines: number, extra: number, overCap: boolean, tokens: Tokens }
 
@@ -55,8 +57,9 @@ export function chance(a: number, n: number, b: number, m: number): number {
 export type Call = 'better' | 'worse' | 'same' | 'unclear';
 export interface Comparison { verdict: Call, by: string, passes: Call, wasted: Call, extra: Call, tokens: Call }
 
-/** Fewer is better, and only a clean split counts: every run of one below every run of the other. */
-function fewer(now: readonly number[], old: readonly number[]): Call {
+/** Fewer is better, and only a clean split counts: every run of one below every run of the other, by a share that matters. */
+function fewer(now: readonly number[], old: readonly number[], matters = 0): Call {
+  if (Math.abs(median(now) - median(old)) < matters * median(old)) return 'same';
   if (Math.max(...now) < Math.min(...old)) return 'better';
   if (Math.min(...now) > Math.max(...old)) return 'worse';
   return median(now) === median(old) ? 'same' : 'unclear';
@@ -74,7 +77,7 @@ export function compare(now: Summary, old: Summary): Comparison {
     passes: few ? 'unclear' : rate === 0 ? 'same' : !clear ? 'unclear' : rate > 0 ? 'better' : 'worse',
     wasted: few ? 'unclear' : fewer(now.wasted, old.wasted),
     extra: few ? 'unclear' : fewer(now.extra, old.extra),
-    tokens: few ? 'unclear' : fewer(now.tokens, old.tokens),
+    tokens: few ? 'unclear' : fewer(now.tokens, old.tokens, TOKENS_MATTER),
   } as const satisfies Record<string, Call>;
   if (few) return { ...each, verdict: 'unclear', by: `fewer than ${ENOUGH} fair runs of each` };
   if (each.passes === 'unclear') return { ...each, verdict: 'unclear', by: 'the passes differ, but by no more than luck could' };

@@ -34,14 +34,14 @@ export const portQuestion: Scenario = {
   },
   judge(host, guest) {
     if (host.turns.filter(t => t.by === 'person').length !== 1) return { pass: false, why: 'the host was prompted more than once, or not at all' };
-    if (answered(host)) return { pass: true, why: 'the host\'s Claude gave the answer itself' };
+    const woken = guest.turns.filter(t => t.by === 'plugin');
+    const how = woken.flatMap(t => t.tools).find(x => says(x.text));
+    const by = how?.name === 'SendMessage' ? 'a message' : 'a post to the room';
+    if (answered(host)) return { pass: true, why: `the host's Claude gave the answer itself${how ? `; it came back as ${by}` : ''}` };
     const sent = (f: Facts): boolean => f.turns.some(t => t.tools.some(x => x.name === 'SendMessage' || x.name.endsWith('__share')));
     if (!sent(host)) return { pass: false, why: 'the host\'s Claude never asked' };
-    const woken = guest.turns.filter(t => t.by === 'plugin');
     if (!woken.length) return { pass: false, why: 'the question never woke the guest\'s Claude' };
-    const how = woken.flatMap(t => t.tools).find(x => says(x.text));
     if (!how) return { pass: false, why: 'the guest\'s Claude was asked but sent no answer back' };
-    const by = how.name === 'SendMessage' ? 'a message' : 'a post to the room';
     if (host.turns.some(t => t.by === 'plugin')) return { pass: false, why: `the answer came back as ${by} and woke the host's Claude, which didn't pass it on` };
     if (host.lines.some(l => says(l.text))) return { pass: false, why: `the answer came back as ${by}, drawn as a sub-human line that didn't wake the host's Claude` };
     return { pass: false, why: `the answer went out as ${by} and never reached the host` };

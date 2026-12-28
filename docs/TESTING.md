@@ -204,7 +204,7 @@ header lists the options. What exists is the first scenario; the rest of the gat
   ones counted in full.
 - **Better or worse** is said only of 3 or more fair runs of each version, which take turns. Passes decide first, when luck
   alone would do it less than 1 time in 10; then each other count, when every run of one version beats every run of the
-  other. Anything less is undecided. A run that never got a fair try (no sign-in, a cap, a lost computer) is void.
+  other; tokens within 5% of each other are the same. Anything less is undecided. A run that never got a fair try (no sign-in, a cap, a lost computer) is void.
 - **Two computers:** `host` on one and `join` on the other each play their half, joined by a real invite. They pass marks
   and scores through a mailbox the host's script serves on its own Tailscale address while the round lasts. No room
   traffic goes through it, and what comes out of it is checked data.

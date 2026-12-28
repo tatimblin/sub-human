@@ -67,6 +67,8 @@ const MSG = 'SendMessage', POST = 'mcp__sub-human__share';
 test('port-question passes only when the host\'s own Claude says the port with no further prompt', () => {
   const good = score(portQuestion, read(...asks, wake('port 4015'), says('h3', 'It listens on port 4015.')), read(...replies(MSG)));
   assert.deepEqual([good.pass, good.wasted, good.extra, good.turns, good.lines], [true, 0, 0, 4, 2]);
+  assert.match(good.why, /gave the answer itself; it came back as a message$/);
+  assert.match(score(portQuestion, read(...asks, wake('port 4015'), says('h3', '4015')), read(...replies(POST))).why, /as a post to the room$/);
   const nudged = score(portQuestion, read(...asks, person('well?'), says('h3', '4015')), read(...replies(MSG)));
   assert.equal(nudged.pass, false);
   const wrong = score(portQuestion, read(...asks, wake('port'), says('h3', 'It is 40150.')), read(...replies(MSG)));
@@ -112,8 +114,15 @@ test('compare: with equal passes, the next count decides when every run of one b
   assert.deepEqual(by({ wasted: [0, 0, 0] }, { wasted: [1, 2, 1] }), ['better', 'wasted turns']);
   assert.deepEqual(by({ wasted: [0, 1, 0] }, { wasted: [1, 2, 1] }), ['same', 'no count differs clearly']);
   assert.deepEqual(by({ extra: [2, 2, 2], tokens: [1, 1, 1] }, {}), ['worse', 'extra lines']);
-  assert.deepEqual(by({ tokens: [90, 95, 99] }, {}), ['better', 'tokens']);
+  assert.deepEqual(by({ tokens: [90, 92, 94] }, {}), ['better', 'tokens']);
   assert.deepEqual(by({}, {}), ['same', 'no count differs clearly']);
+});
+
+test('compare: tokens a few in a thousand apart are the same, however cleanly they split', () => {
+  // the first live round: every run passed, and 1.1.3 was called worse than 1.1.2 for 0.25% more tokens
+  const c = compare(sum(3, 3, { tokens: [396_100, 395_400, 396_000] }), sum(3, 3, { tokens: [395_100, 395_000, 395_300] }));
+  assert.deepEqual([c.verdict, c.tokens], ['same', 'same']);
+  assert.equal(compare(sum(3, 3, { tokens: [430_000, 431_000, 429_000] }), sum(3, 3, { tokens: [395_000, 395_000, 395_000] })).tokens, 'worse');
 });
 
 test('chance: Fisher\'s one-sided test', () => {
