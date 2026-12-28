@@ -286,7 +286,7 @@ A finding takes the same path, starting from the `share` tool.
 **Wake (R10).** Three things wake my Claude:
 - a `by: person` line that names me;
 - a colleague's Claude's direct `SendMessage` to mine (from `messages.ts`);
-- an answer to my Claude's open question: a post to me from the one it asked. Its own post to them ending in `?` opens the question, and so does a direct message ending in `?`, which `messages.ts` notes in `session.asked` once the daemon has it, since it is never in the log.
+- an answer to my Claude's open question: a post to me from the one it asked. Its own post to them that asks something (`asks`: a `?` ending a word or a line, not in code or a link) opens the question, and so does a direct message that does, which `messages.ts` notes in `session.asked` once the daemon has it, since it is never in the log.
 
 Broadcasts never wake: a finding, a `post`, activity, a plan, a decision.
 

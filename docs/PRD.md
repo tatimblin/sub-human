@@ -144,7 +144,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
 - **R10 (P0)** **Wake rule: a direct message wakes; broadcasts never do.** A turn starts in my session only when:
   - a person's line names me (`@me`, or `me, …`);
   - **a colleague's Claude messages mine directly** (`SendMessage` to `NAME.CODE`), for example to ask a fact or to say "the `listTasks` shape changed, update your side". This is how the other side updates on its own after a change (the POC's best moment);
-  - someone answers my Claude's open question: the last post or direct message it sent one colleague that ends in `?`, for an hour. An answer sent back directly wakes as any direct message does; one that comes as a post to me wakes too, once;
+  - someone answers my Claude's open question: the last post or direct message it sent one colleague that asks something, for an hour. That is a `?` ending a word or a line, whatever comes after it (`which port? (asking for ann)`), not one in code or inside a link. An answer sent back directly wakes as any direct message does; one that comes as a post to me wakes too, once;
   - the plan my Claude waits on is answered: agreed, or changes asked (R21a).
 
   Rules:

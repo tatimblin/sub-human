@@ -67,8 +67,12 @@ export interface State {
  * which is never in the log, so `at` is this machine's clock and can't be compared with the host's on an entry.
  */
 export interface Asked { readonly at: number; readonly to: string; readonly until?: number; readonly direct?: true }
-/** Whether a text my Claude sends to one colleague is a question, whose answer it waits for (R10). */
-export const asks = (text: string): boolean => text.trim().endsWith('?');
+/**
+ * Whether a text my Claude sends to one colleague asks something, whose answer it waits for (R10): a `?` that ends a
+ * word, whatever follows it ("which port? (asking for ann)"), or that ends a line. One in code or inside a link doesn't.
+ */
+export const asks = (text: string): boolean =>
+  /\S\?[?!]*["'”’)\]*_]*(?=\s|$)|\?\s*$/m.test(text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, 'code'));
 
 export interface Wait { readonly name: string; readonly version: number }
 
@@ -131,7 +135,7 @@ function onEntry(e: Entry, me: Me, s: State, now: number, budget: number): Deliv
   // an answer's note reaches the plan's author word for word (R22): a block of its own, never one clipped line
   const noted = (what: string, note: string | undefined): Verdict => (note ? item(`${what}. Their note, word for word:\n${note}`, 2, true, { block: true }) : item(what, 2));
   if (e.from === me.name && e.kind !== 'decision') {
-    // my Claude's question: a post addressed to someone that ends in `?`
+    // my Claude's question: a post addressed to someone that asks something
     return e.kind === 'post' && e.by === 'claude' && e.to !== undefined && asks(e.text) ? { verdict: NONE, state: { ...s, asked: { at: e.at, to: e.to } } } : keep(NONE);
   }
   const room = s.room;

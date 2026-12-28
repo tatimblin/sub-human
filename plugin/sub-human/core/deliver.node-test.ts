@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { By, Draft, Entry, Member, Plan, RoomState, SentPlan, Task } from './entries.js';
 import type { Delivered, Input, Item, Me, State, Verdict } from './deliver.js';
-import { BURST_MS, CONTEXT_TOKENS, askerTag, context, deliver, DRAWS_PER_HOUR, edits, enqueue, RECENT_MS, runs, terms, tokens, WAKE_TEXT, WAKE_TOKENS, WAKES_PER_HOUR, waitsFrom } from './deliver.js';
+import { BURST_MS, CONTEXT_TOKENS, askerTag, context, asks, deliver, DRAWS_PER_HOUR, edits, enqueue, RECENT_MS, runs, terms, tokens, WAKE_TEXT, WAKE_TOKENS, WAKES_PER_HOUR, waitsFrom } from './deliver.js';
 
 const NOW = 10_000_000;
 const CODE = 'vole-8126';
@@ -61,8 +61,8 @@ test('the three wakes: a person\'s line naming me, a direct message, an answer t
   const answer = entry(post('bob', 'claude', '3000', 'ann'));
   assert.deepEqual(run([ask, answer]), ['none', 'wake']);
   assert.deepEqual(run([answer]), ['context']);
-  // no question: not addressed, not ending in `?`, my person's own, or answered by someone else
-  for (const q of [post('ann', 'claude', 'which port?'), post('ann', 'claude', 'which port? tell me', 'bob'), post('ann', 'person', 'which port?', 'bob')]) {
+  // no question: not addressed, asking nothing, my person's own, or answered by someone else
+  for (const q of [post('ann', 'claude', 'which port?'), post('ann', 'claude', 'tell me which port', 'bob'), post('ann', 'person', 'which port?', 'bob')]) {
     assert.deepEqual(run([entry(q), answer]), ['none', 'context'], q.kind === 'post' ? q.text : '');
   }
   assert.deepEqual(run([ask, entry(post('cat', 'claude', '3000', 'ann'))]), ['none', 'context'], 'only the one asked answers');
@@ -78,6 +78,17 @@ test('the three wakes: a person\'s line naming me, a direct message, an answer t
   assert.equal(kind(deliver(entry(post('cat', 'claude', '3000', 'ann')), me(), direct, NOW + 10)), 'context', 'only the one asked answers');
   // a question asked an hour ago has closed
   assert.deepEqual(run([ask, answer], me(), start(), 3_600_000), ['none', 'context']);
+});
+
+test('asks: a question mark that ends a word, whatever follows; never one in code or inside a link (R10)', () => {
+  for (const q of ['Which port does the staging server listen on? (asking for tristan)', 'which port?', 'which port? ', 'which port? tell me', 'quel port ?',
+    '(which port?)', 'is it "4015"?!', 'which port?\n\nAlice needs it.', 'does `GET /items` still return an array?', 'is it `4015`?', 'is it https://x.example/docs?']) {
+    assert.ok(asks(q), q);
+  }
+  for (const no of ['tell me which port', 'see https://x.example/items?page=2 for it', 'x.example/items?page=2 moved', 'it is `ok ? a : b` now', 'the type is `port?`',
+    '```ts\nconst p = port ?\n  a : b; // sure?\n```\nis the new line', 'port?: number is optional now', 'ok ? a : b is the rule', '']) {
+    assert.ok(!asks(no), no);
+  }
 });
 
 test('a wake is a datamarked block with its lines and nothing else the person would see, and draws one line (R10, R11)', () => {

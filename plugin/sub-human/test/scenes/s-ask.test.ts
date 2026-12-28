@@ -62,7 +62,7 @@ test('an answer that comes as a post to me, not a message, wakes my Claude too; 
   expect(room.submitted).toEqual([]) // context for my next prompt, as any post to me
 
   await $.turn.start(turnStart('t2'))
-  await $.session.send({ to: `bob.${room.code}`, text: 'which port does the staging server listen on?', origin })
+  await $.session.send({ to: `bob.${room.code}`, text: 'Which port does the staging server listen on? (asking for alice)', origin })
   await $.turn.complete(turnEnd('t2'))
   await bob.post('4015', { to: 'alice', by: 'claude' })
   for (let i = 0; i < 3; i++) await room.poll(clock)
