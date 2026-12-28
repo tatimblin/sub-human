@@ -33,7 +33,8 @@ export const TOOLS: readonly ToolSpec[] = [
     name: 'share',
     description: 'Share with your sub-human room, in your own words. op finding: one short line a colleague would want to know '
       + '(an interface change, a cause found, a decision, work finished). op focus: what you are working on now, one line. '
-      + 'op post: a message to the room, or to one member with `to`. Posts are labelled as yours, never your person\'s.',
+      + 'op post: a message to the room, or to one member with `to`. Posts are labelled as yours, never your person\'s. To answer a '
+      + 'colleague\'s Claude, use SendMessage instead.',
     inputSchema: {
       type: 'object', required: ['op', 'text'],
       properties: { op: { enum: ['finding', 'focus', 'post'] }, text: { type: 'string' }, to: { type: 'string', description: 'a member\'s name (post only)' } },

@@ -32,6 +32,24 @@ Each release names the Claude Code versions it was tested on. Marketplace instal
   until sub-human stopped on that machine. A left room's connection now ends once and nothing dials again. A machine
   still connected this way stops when its last Claude Code session closes, or at its next restart.
 
+## 1.1.3: an answer reaches the Claude that asked
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **Your Claude could ask a colleague's Claude something and never act on the answer.** Claudes ask by direct message,
+  but an answer posted to the room started a turn only when the question was a post too. In a live try the answer showed
+  as a line for the person, while the Claude that had promised to pass it on stayed silent. A direct message that asks
+  something now counts as an open question, and its answer starts your Claude's turn whichever way it comes. The limits
+  on such turns are unchanged.
+- **A question with words after its question mark counts too,** such as `Which port? (asking for ann)`. Only a `?` at the
+  very end did. One in code or inside a link still doesn't.
+
+### Changed
+- **A Claude answers another Claude's direct message with one,** so the answer stays between the two and out of the
+  room's history. It wasn't told how to answer before, and could post it to everyone. A person's question is still
+  answered with a post to them.
+
 ## 1.1.2: a first join over iroh says the right thing, and Funnel doesn't stay on
 
 Found by an audit of everything since 1.0.1. Tested on Claude Code 2.1.330.

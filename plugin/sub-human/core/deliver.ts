@@ -53,14 +53,26 @@ export interface State {
   readonly draws: readonly number[];
   /** A burst's key (`from:NAME`, `q:AT`) → when it last woke or rode along. */
   readonly bursts: Readonly<Record<string, number>>;
-  /** My Claude's open question: when, to whom, and until when its answers ride along once one woke. */
-  readonly asked?: { readonly at: number; readonly to: string; readonly until?: number };
+  /** My Claude's open question, the newest: a post of its own, or a direct message (module/messages.ts). */
+  readonly asked?: Asked | undefined;
   /**
    * The plan versions this session's person asked people to agree on (R21a): its Claude waits on each one's answer.
    * The caller adds them as it asks (module/plans.ts), or rebuilds them from the log after a restart (`waitsFrom`).
    */
   readonly waiting?: readonly Wait[];
 }
+
+/**
+ * When my Claude asked, whom, and until when its answers ride along once one woke. `direct`: it asked by SendMessage,
+ * which is never in the log, so `at` is this machine's clock and can't be compared with the host's on an entry.
+ */
+export interface Asked { readonly at: number; readonly to: string; readonly until?: number; readonly direct?: true }
+/**
+ * Whether a text my Claude sends to one colleague asks something, whose answer it waits for (R10): a `?` that ends a
+ * word, whatever follows it ("which port? (asking for ann)"), or that ends a line. One in code or inside a link doesn't.
+ */
+export const asks = (text: string): boolean =>
+  /\S\?[?!]*["'”’)\]*_]*(?=\s|$)|\?\s*$/m.test(text.replace(/```[\s\S]*?(?:```|$)|`[^`\n]*`/g, 'code'));
 
 export interface Wait { readonly name: string; readonly version: number }
 
@@ -123,16 +135,15 @@ function onEntry(e: Entry, me: Me, s: State, now: number, budget: number): Deliv
   // an answer's note reaches the plan's author word for word (R22): a block of its own, never one clipped line
   const noted = (what: string, note: string | undefined): Verdict => (note ? item(`${what}. Their note, word for word:\n${note}`, 2, true, { block: true }) : item(what, 2));
   if (e.from === me.name && e.kind !== 'decision') {
-    // my Claude's question: a post addressed to someone that ends in `?`
-    const asks = e.kind === 'post' && e.by === 'claude' && e.to !== undefined && e.text.trim().endsWith('?');
-    return asks ? { verdict: NONE, state: { ...s, asked: { at: e.at, to: e.to } } } : keep(NONE);
+    // my Claude's question: a post addressed to someone that asks something
+    return e.kind === 'post' && e.by === 'claude' && e.to !== undefined && asks(e.text) ? { verdict: NONE, state: { ...s, asked: { at: e.at, to: e.to } } } : keep(NONE);
   }
   const room = s.room;
   switch (e.kind) {
     case 'post': {
       const toMe = names(e.text, e.to, me.name);
       const open = s.asked;
-      if (toMe && open && e.from === open.to && e.at > open.at) {
+      if (toMe && open && e.from === open.to && (open.direct || e.at > open.at)) {
         const r = wake(s, me.code, now, budget, `q:${open.at}`, { label: who, text: e.text, verb: 'answered' });
         return r.verdict.kind === 'wake' ? { ...r, state: { ...r.state, asked: { ...open, until: now + BURST_MS } } } : r;
       }

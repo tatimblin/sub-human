@@ -1,6 +1,6 @@
 // What this session's module knows of its room: one object every part reads and writes as plain data (a `$` never
 // leaves the hook that holds it, so the parts share this instead). follow.ts fills it; nothing here does I/O.
-import type { Input, Item, Me, Wait } from '../core/deliver.js';
+import type { Asked, Input, Item, Me, Wait } from '../core/deliver.js';
 import type { ActivityDoc, RoomState } from '../core/entries.js';
 import type { Gated } from '../config.js';
 import type { LinkStatus, Pointer, Request } from '../core/api.js';
@@ -35,6 +35,8 @@ export interface RoomScope {
   shown: string;
   /** The plan versions this session's person asked people to agree on (R21a): plans.ts adds, deliver ends them. */
   waiting: readonly Wait[];
+  /** My Claude's open question (R10): deliver opens one for a post, messages.ts for a direct message; deliver ends it. */
+  asked: Asked | undefined;
   /** Wake prompts deliver decided on, waiting for wake.ts to submit once the session is idle (R10). */
   wakes: readonly string[];
   /** The room's host can't be reached (R34): its link is host_away or offline. */
@@ -54,7 +56,7 @@ export interface RoomScope {
   };
 }
 const roomScope = (): RoomScope => ({
-  state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], wakes: [], away: false, down: false, hosted: false,
+  state: null, queue: [], mine: null, held: 0, feed: [], fed: 0, read: { news: 0, since: 0 }, mark: 0, back: null, shown: '', waiting: [], asked: undefined, wakes: [], away: false, down: false, hosted: false,
   plans: { stored: new Map(), skip: new Map(), dismissed: new Map(), told: new Set() },
 });
 /** What this session's module knows, shared by every part as plain data: its room's part, and what outlives a room. */

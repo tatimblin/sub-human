@@ -14,7 +14,7 @@ import { why } from '../core/text.js';
 import { mechanics } from '../core/mechanics.js';
 import type { DocKind, DocKinds, LogLine, RoomState } from '../core/entries.js';
 import { fold, takeSnapshot } from '../core/fold.js';
-import type { Me } from '../core/deliver.js';
+import type { Me, State } from '../core/deliver.js';
 import { askerTag, enqueue, terms, waitsFrom } from '../core/deliver.js';
 import { parseDoc, parseSnapshot } from '../core/schema.js';
 import { PING_MS, decodePointer, hostAway, readAnswer, sessionFile } from '../core/api.js';
@@ -117,14 +117,21 @@ export function registerFollow(on: On): void {
       } else {
         for (const h of unreadPlans(folded.room, room.name, c.terms)) c.terms.set(h, terms((await $.fs.read(blobFile(room.dir, h)).catch(() => null)) ?? ''));
         const now = await $.clock.now();
-        const a = absorb({ ...folded, waiting: session.waiting }, lines.value, activity, me(room, folded.room), now);
-        session.waiting = a.state.waiting ?? [];
+        const a = reached(folded, room, now, lines.value, activity);
         take(a, !a.wakeLines.length || await woken());
       }
       session.state = c.state.room;
       shown(room);
     };
     const me = (room: InRoom, r: RoomState): Me => ({ name: room.name, code: room.code, touched: session.touched, terms: planTerms(r, c.terms) });
+    // what Claude waits on is the session's, since other parts add to it (plans.ts, messages.ts): in and out in one go
+    type Args = Parameters<typeof absorb>;
+    const reached = (s: State, room: InRoom, now: number, lines: Args[1], activity: Args[2], messages?: Args[5]): Absorbed => {
+      const a = absorb({ ...s, waiting: session.waiting, asked: session.asked }, lines, activity, me(room, s.room), now, messages);
+      session.waiting = a.state.waiting ?? [];
+      session.asked = a.state.asked;
+      return a;
+    };
     // a wake's own line is drawn only where wake.ts submits none: a session nobody watches, or wakes turned off
     const woken = async (): Promise<boolean> =>
       e.isInteractive && !off(session, 'wake') && (await $.session.surfaces().catch(() => [])).length > 0;
@@ -155,7 +162,7 @@ export function registerFollow(on: On): void {
       const messages = r?.ok ? r.value.messages.filter(m => m.code === room.code) : [];
       const st = c.state; // read again: the room may have changed during the fetch
       if (!messages.length || !st) return;
-      const a = absorb(st, [], [], me(room, st.room), await $.clock.now(), messages);
+      const a = reached(st, room, await $.clock.now(), [], [], messages);
       take(a, !a.wakeLines.length || await woken());
       shown(room);
     };
