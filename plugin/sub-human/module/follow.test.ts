@@ -157,12 +157,10 @@ test('after a log that no longer chained, the next room this session joins is fo
   const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
   await $.session.start(START)
   await room.settled(clock)
-  const whole = room.store.room.lines[1] ?? ''
-  room.store.room.lines[1] = whole.replace('"bob"', '"eve"')
+  room.store.room.lines[1] = (room.store.room.lines[1] ?? '').replace('"machine":"', '"machine":"new-') // rewritten under me, and whole again from the next entry on
   await room.as('bob').finding('one')
   await room.poll(clock)
   expect(room.logs.filter(l => l.includes('stopped following'))).toHaveLength(1)
-  room.store.room.lines[1] = whole
   room.pointer(null) // left
   await $.command.run(slash(''))
   await room.poll(clock)
