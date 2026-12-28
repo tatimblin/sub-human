@@ -145,6 +145,7 @@ export function absorb(
   const wakes: string[] = [];
   const wakeLines: Drawn[] = [];
   const kept: Input[] = [];
+  const waiting: Input[] = []; // messages that started no turn: news and `read since` have them too
   let woken = false;
   for (const input of inputs) {
     const d = deliver(input, me, s, now);
@@ -154,6 +155,7 @@ export function absorb(
     woken ||= input.kind === 'message' && held(input.at, now) && d.verdict.kind === 'wake';
     const v = d.verdict;
     if (v.kind === 'context') items.push(v.item);
+    if (v.kind === 'context' && input.kind === 'message') waiting.push(input);
     if (v.kind === 'wake') {
       wakes.push(v.text);
       (v.always ? drawn : wakeLines).push({ line: v.line, value: 2, at: now }); // a plan's answer is the person's news too
@@ -168,7 +170,7 @@ export function absorb(
   const at = (i: Input): number => (i.kind === 'entry' ? i.entry.at : Number.MAX_SAFE_INTEGER); // an edit is as of now
   const others = inputs.filter(i => (i.kind === 'edits' ? i.from !== me.name
     : i.kind === 'entry' && i.entry.from !== me.name && (i.entry.kind === 'joined' || i.entry.kind === 'left')));
-  const feed = [...others, ...news.items.map(entry => ({ kind: 'entry', entry }) satisfies Input), ...kept.filter(i => i.kind === 'message')]
+  const feed = [...others, ...news.items.map(entry => ({ kind: 'entry', entry }) satisfies Input), ...waiting, ...kept.filter(i => i.kind === 'message')]
     .sort((a, b) => at(a) - at(b));
   return { state: s, items, drawn, wakes, wakeLines, feed, held: kept.length };
 }

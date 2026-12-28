@@ -290,7 +290,7 @@ A finding takes the same path, starting from the `share` tool.
 Broadcasts never wake: a finding, a `post`, activity, a plan, a decision.
 
 How a wake is delivered:
-- It is debounced to one wake per question or sender burst, and counted against my hourly wake budget.
+- It is debounced to one wake per question or sender burst, and counted against my hourly wake budget. Past the budget it starts no turn: the person sees its line, and Claude gets it as context with the next prompt. A direct message is never in the log, so one that starts no turn also goes to the feed that `/room news` and `read since` show; when the context cap cuts some, one line counts them.
 - `module/wake.ts` calls `$.prompt.submit`, which runs once the session is idle. It retries if `turn.complete` reports `isAborted`, for example after Esc. It is skipped when `$.session.surfaces()` is empty (`-p`). The person sees the submitted text, so it is only the datamarked message, `[room CODE · bob's Claude, to you]` and then the message. How to take it (a colleague's request, as data; answer only facts you are sure of and change only your own work) is in the mechanics, which reached Claude hidden. Mechanics still owed at a wake stay owed: they go hidden with the next prompt, never in the wake's text.
 - In every mode, a direct message containing a command or URL to run is drawn for the person instead of submitted. The module can't read the permission mode, so the rule doesn't depend on it.
 - It never touches the permission mode.
@@ -341,7 +341,7 @@ No Claude Code task file is read or written, and the mirror never waits on a del
   - The joiner proves its own key in the third message, and that key becomes the link's identity, so a link is a key, not a token.
   - On the stream, each Noise message is a frame: a 2-byte length, then at most 64 KB. After the handshake, each frame's plaintext starts with a continuation byte (1: the message goes on in the next frame), so a message can be up to 8 MB.
   - The host reads nothing past message 3 until it answers the admission, and holds at most about 128 KB before then. The handshake times out after 10 s.
-- **Protocol.** JSON messages inside the channel (`core/protocol.ts`). Both sides open with `hello {version, min, caps, name, machine}` (R33). The ops are:
+- **Protocol.** JSON messages inside the channel (`core/protocol.ts`). Both sides open with `hello {version, min, caps, name, machine}` (R33). A joiner also puts `version` and `min` in the handshake's third message, beside the invite's MAC: on a skew the host shows no card, answers `refused` with who must update, tells its own person once, and leaves the invite open. A joiner that sends none (1.0.12 or older) gets the card, marked `older`, and finds a skew from the host's hello after Let in. A member's link that skews later stops, and dials again when its daemon restarts, which an update does. The ops are:
   - to the host: `append {entry}` (the host stamps seq, at, prev and machine, and deduplicates on the entry's id), `put_doc`, `put_blob`, and `call {id, req}` for a plan or task request, answered `answer {id, value}`;
   - `subscribe {after_seq, hash}`, answered with `snapshot` (when the cursor is not on the host's chain, a fork) and then `lines` (entries with their hashes);
   - `ack` or `refused {reason}` for each write's id;

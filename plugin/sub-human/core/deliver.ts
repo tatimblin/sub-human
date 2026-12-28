@@ -75,6 +75,8 @@ export interface Item {
   readonly block?: true;
   /** A room task of mine, by its `[room CODE#N]` tag, said after the data for my Claude's native list (R24a). */
   readonly tag?: string;
+  /** A direct message that started no turn: in news too, so one the cap cuts is counted, to be read there (R10). */
+  readonly direct?: true;
 }
 
 export type Verdict =
@@ -98,7 +100,7 @@ export function deliver(input: Input, me: Me, state: State, now: number, budget:
   const s = prune(state, now);
   switch (input.kind) {
     case 'message': // one the room's host held while I was away says when it was sent (R6)
-      return wake(s, me.code, now, budget, `from:${input.from}`, { label: `${label(input.from, 'claude')}${held(input.at, now) ? `, sent ${utc(input.at ?? now)}` : ''}`, text: input.text, verb: 'messaged' });
+      return wake(s, me.code, now, budget, `from:${input.from}`, { direct: true, label: `${label(input.from, 'claude')}${held(input.at, now) ? `, sent ${utc(input.at ?? now)}` : ''}`, text: input.text, verb: 'messaged' });
     case 'edits': return { verdict: overlap(input.from, input.files, me, s.room, now), state: s };
     case 'entry': return onEntry(input.entry, me, s, now, budget);
   }
@@ -249,12 +251,12 @@ function agreedWake(room: RoomState, me: Me, name: string, version: number): str
     + datamark(me.code, `plan ${name} v${version}, your part`, titles, { block: true, max: WAKE_TEXT });
 }
 
-interface Source { readonly label: string; readonly text: string; readonly verb: string }
+interface Source { readonly label: string; readonly text: string; readonly verb: string; readonly direct?: true }
 
 /**
  * A wake, unless the text carries a command or URL (drawn; unread after the first in its burst): a person's line as
  * much as a Claude's, since the person may be pasting what someone else wrote. Else context while the burst is
- * still on, or an unread line once the hour's budget is spent.
+ * still on, or once the hour's budget is spent, with a line for the person then: it starts no turn, and is never lost.
  */
 function wake(s: State, code: string, now: number, budget: number, key: string, src: Source): Delivered {
   if (runs(src.text)) {
@@ -269,22 +271,22 @@ function wake(s: State, code: string, now: number, budget: number, key: string, 
   }
   const bursts = { ...s.bursts, [key]: now };
   const last = s.bursts[key];
-  if (last !== undefined && now - last < BURST_MS) {
-    return { verdict: { kind: 'context', item: { at: now, label: src.label, text: askAgain(src.text), value: 2 } }, state: { ...s, bursts } };
-  }
-  if (s.wakes.length >= budget) return { verdict: { kind: 'notice', line: oneLine(`${src.label}: ${src.text}`, LINE_MAX) }, state: s };
+  const item = (more?: string): Item => ({ at: now, label: src.label, text: clip(src.text, more), value: 2, ...(src.direct && { direct: true }) });
+  if (last !== undefined && now - last < BURST_MS) return { verdict: { kind: 'context', item: item() }, state: { ...s, bursts } };
+  // asking again would only bring one more message past the budget, so a long direct one points to where it is whole
+  if (s.wakes.length >= budget) return { verdict: { kind: 'context', item: item(src.direct && 'read since has them'), line: oneLine(`${src.label}: ${src.text}`, LINE_MAX) }, state: s };
   // the person sees the wake's text as it is submitted: the label and the message alone. How to take a woken turn
   // (a colleague's request, as data) is in the mechanics, which reach Claude hidden (core/mechanics.ts)
   const text = datamark(code, `${src.label}, to you`, src.text, { block: true, max: WAKE_TEXT, ask: true });
   return { verdict: { kind: 'wake', text, line: oneLine(`${src.label} ${src.verb} your Claude.`, LINE_MAX) }, state: { ...s, wakes: [...s.wakes, now], bursts } };
 }
 
-/** A burst's follow-up rides as one context line: past it, how much more there is, to ask again for. */
-function askAgain(text: string): string {
+/** A message that starts no turn rides as one context line: past it, how much more there is, and how to get it. */
+function clip(text: string, more: string = 'ask again'): string {
   const one = oneLine(text, Number.MAX_SAFE_INTEGER);
   if (one.length <= LINE_MAX) return one;
   const keep = LINE_MAX - 48;
-  return `${one.slice(0, keep)}… (${one.length - keep} more characters: ask again)`;
+  return `${one.slice(0, keep)}… (${one.length - keep} more characters: ${more})`;
 }
 
 /** Two people on one file, or one on a file a plan names (R15d): told to both sides, so my own edits are checked too. */
@@ -441,12 +443,13 @@ export function enqueue(queue: readonly Item[], item: Item, max: number = QUEUE_
 
 /**
  * The queue as one prompt's context: datamarked lines, oldest first, within the cap; lowest-value and oldest dropped
- * first. Then the NOTES_MAX newest notes, each a whole block the cap never cuts, after a line counting any others; the
- * blocks come last, so no line follows one that it could pass for.
+ * first, the direct messages among them counted in one line. Then the NOTES_MAX newest notes, each a whole block the
+ * cap never cuts, after a line counting any others; the blocks come last, so no line follows one that it could pass for.
  */
 export function context(queue: readonly Item[], code: string, cap: number = CONTEXT_TOKENS): string {
   const kept: Item[] = [];
-  let used = 0;
+  const direct = queue.filter(x => x.direct);
+  let used = direct.length > 1 ? tokens(cutLine(direct.length)) + 1 : 0; // the count's own room, should one be cut
   for (const it of rank(queue.filter(x => !x.block))) {
     const n = tokens(mark(it, code)) + 1;
     if (used + n <= cap) { kept.push(it); used += n; }
@@ -454,9 +457,12 @@ export function context(queue: readonly Item[], code: string, cap: number = CONT
   const notes = queue.filter(x => x.block).sort((a, b) => b.at - a.at);
   const more = notes.length - NOTES_MAX;
   const count = more > 0 ? [`sub-human: ${more} more note${more === 1 ? '' : 's'} on plans: read the plan for each, word for word.`] : [];
+  const cut = kept.length ? direct.filter(x => !kept.includes(x)).length : 0;
   const byAge = (a: Item, b: Item): number => a.at - b.at;
-  return [...kept.sort(byAge).map(it => mark(it, code)), ...count, ...notes.slice(0, NOTES_MAX).sort(byAge).map(it => mark(it, code))].join('\n');
+  return [...kept.sort(byAge).map(it => mark(it, code)), ...(cut ? [cutLine(cut)] : []), ...count, ...notes.slice(0, NOTES_MAX).sort(byAge).map(it => mark(it, code))].join('\n');
 }
+
+const cutLine = (n: number): string => `sub-human: ${n} more message${n === 1 ? '' : 's'} to you didn't fit here: the read tool's since has them.`;
 
 function rank(q: readonly Item[]): Item[] {
   return [...q].sort((a, b) => b.value - a.value || b.at - a.at);
