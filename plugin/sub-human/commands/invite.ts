@@ -1,9 +1,9 @@
-// `/room invite NAME [--public|--tailnet|--ssh]` (R30): one line for NAME to type on their machine, by Tailscale
+// `/room invite NAME [--public|--tailnet|--ssh]` (R30): one line for NAME to type on their machine, with how to install sub-human, by Tailscale
 // Funnel (public, the default unless SUB_HUMAN_INVITE says otherwise), Serve (tailnet only) or the joiner's own ssh
 // login. The line works once, for a short while, and the host is asked to let them in when they type it.
 import type { Pathway } from '../core/api.js';
 import { INVITE_TTL_MS } from '../core/host-rules.js';
-import { nameFrom } from '../core/join.js';
+import { inviteText, nameFrom } from '../core/join.js';
 import type { Verb } from './types.js';
 import { refused, say } from './types.js';
 
@@ -19,5 +19,5 @@ export const invite: Verb = async (args, ctx) => {
   if (name === null || flags.length > 1 || via === undefined) return refused('No invite was made. Type /room invite NAME, with --public, --tailnet or --ssh.');
   const r = await ctx.daemon.invite(mine.code, mine.name, name, via);
   if (!r.ok) return refused(`No invite was made: ${r.error}`);
-  return say(`Send ${name} this line to type in Claude Code; it works once, for ${INVITE_TTL_MS / 60_000} minutes, and you'll be asked to let them in:\n/room join ${r.value.line}`);
+  return say(`Send ${name} this. It works once, for ${INVITE_TTL_MS / 60_000} minutes, and you'll be asked to let them in:\n${inviteText(r.value.line)}`);
 };

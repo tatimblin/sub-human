@@ -9,6 +9,7 @@ import type { LinkStatus } from '../core/api.js'
 import type { Room } from '../test/support/seed-room.js'
 import { END, START, expandReply, seedRoom, slash } from '../test/support/seed-room.js'
 import { typed } from '../test/support/plan-cards.js'
+import { inviteText } from '../core/join.js'
 import { clockTime } from './band.js'
 
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 140, scroll: { offset: 0, bodyRows: 9 }, view: {} } as const
@@ -130,12 +131,12 @@ test('a way pressed asks whom for, then invites as /room invite does: a refusal 
   await $.session.end(END)
 })
 
-test('copy puts the line to type on the clipboard of the surface pressed; no log line or context carries its secret', async ($, on) => {
+test('copy puts what to send, how to install and the line, on the clipboard of the surface pressed; no log line or context carries its secret', async ($, on) => {
   const { clock, room, band, copied } = await alone($, on)
   ready(room, clock)
   await band.press({ key: 'ssh' })
   await band.press({ key: 'copy' })
-  expect(copied).toEqual([{ text: `/room join ${LINE}`, surface: 'terminal' }])
+  expect(copied).toEqual([{ text: inviteText(LINE), surface: 'terminal' }])
   const sent = await $.prompt.submit(typed('who is here?'))
   await polls(room, clock)
   expect(JSON.stringify([room.logs, room.debug, sent, room.submitted])).not.toContain(WORD)

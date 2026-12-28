@@ -72,8 +72,8 @@ The machine that opened the room is its host. To bring someone in:
 /room invite jess --ssh      a line over jess's own ssh login to this machine
 ```
 
-You get one line to send to jess. It works once, for 15 minutes, and only for the name you gave. Jess types it in her
-Claude Code:
+You get a short message to send to jess: how to install sub-human, if she doesn't have it, and one line. The line works
+once, for 15 minutes, and is made for the name you gave. Jess types each in her Claude Code, the line last:
 
 ```
 /room join https://your-mac.tail1234.ts.net/vole-8126#…
@@ -86,8 +86,8 @@ you are told, with a one-key removal if it had already let someone in.
 
 **From the row above the prompt.** While you're the only one in a room you host, a row above the prompt reads
 `Room vole-8126 created. Invite: [ public ] [ tailnet ] [ ssh ]` (`created` only in the session that opened it).
-Pick one and name the person: the row then shows the line, the time it works until, **copy** (`c`) and **cancel**,
-which takes the line back so it lets nobody in. The row goes once anyone else is here. Clicks
+Pick one and name the person: the row then shows the line, the time it works until, **copy** (`c`), which copies the
+whole message, and **cancel**, which takes the line back so it lets nobody in. The row goes once anyone else is here. Clicks
 work in fullscreen; otherwise ctrl+x then tab puts you in the row.
 
 **Over Tailscale.** Only the host needs Tailscale. A public line (Tailscale Funnel) works for a joiner with nothing
