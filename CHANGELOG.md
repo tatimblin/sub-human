@@ -2,6 +2,15 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.21: an ssh that fails says why
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **Joining over ssh could fail without ssh's own reason.** When ssh gives up it can close its input before it says
+  why, and the join then ended with "Premature close" or "write EPIPE". It now always ends with what ssh said, such as
+  `Could not resolve hostname` or `Permission denied`.
+
 ## 1.0.11: messages wait for a colleague who is away
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

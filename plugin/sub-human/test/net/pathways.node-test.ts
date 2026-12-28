@@ -48,6 +48,16 @@ test('ssh: an unreachable host is one line naming why', async t => {
   assert.ok(!r.ok && /Connection refused/.test(r.error) && !r.error.includes('\n'), r.ok ? '' : r.error);
 });
 
+test('ssh: one that closes its input before it has said why is still told in ssh\'s own words', async () => {
+  const bin = await scratch();
+  await fs.writeFile(path.join(bin, 'ssh'), '#!/bin/sh\nexec 0<&-\nsleep 0.1\necho "ssh: connect to host devbox port 22: Connection refused" >&2\nexit 255\n', { mode: 0o755 });
+  const s = await dialSsh({ kind: 'ssh', host: 'devbox', user: null, sshPort: null, port: 1 }, { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` });
+  const failed = new Promise<Error>(res => { s.on('error', res); });
+  s.write('a');
+  setTimeout(() => { s.write('b'); }, 30);
+  assert.match((await failed).message, /^ssh to devbox failed: .*Connection refused$/);
+});
+
 async function ts(state: object = {}, extra: Record<string, string> = {}): Promise<{ env: Record<string, string | undefined>; log: string; state: string }> {
   const dir = await scratch();
   const [log, st] = [path.join(dir, 'ts.log'), path.join(dir, 'serve.json')];
