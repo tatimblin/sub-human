@@ -197,14 +197,15 @@ can't play two people. There is one test, `scripts/aptitude/answer-by-message.ap
 colleague's Claude with SendMessage, not a share post" change how Claude answers?
 
 ```
-node scripts/aptitude.ts                                    # writes the two files without the rule
-aptitude run scripts/aptitude --list-tests                  # the plan and its estimate; runs nothing
-aptitude run scripts/aptitude --runs 10                     # with the rule
-aptitude run scripts/aptitude --without-context --runs 10   # without it
-aptitude run scripts/aptitude --stats                       # compares; runs nothing
+node scripts/aptitude.ts                                                   # writes the two files without the rule
+aptitude run scripts/aptitude --list-tests                                 # the plan and its estimate; runs nothing
+aptitude run scripts/aptitude --model sonnet --runs 10                     # with the rule
+aptitude run scripts/aptitude --model sonnet --without-context --runs 10   # without it
+aptitude run scripts/aptitude --stats                                      # compares; runs nothing
 ```
 
-The two `--runs` lines spend the person's Claude plan, so run them only when asked.
+The two `--runs` lines spend the person's Claude plan, so run them only when asked. `--model sonnet` keeps them
+cheap; leave it out to try the person's default model.
 
 - **What is real:** this checkout's plugin, loaded by `claude --print` in a throwaway folder, in a real room (home
   `/tmp/sub-human-aptitude`, made fresh for each session) with ann and bob in it. Claude gets the mechanics and the
@@ -213,7 +214,7 @@ The two `--runs` lines spend the person's Claude plan, so run them only when ask
   (`scripts/test/aptitude.test.ts` holds it to that), because the plugin submits no wake in a `--print` session. It is
   the session's first turn. ann and bob have no Claude, so nobody replies.
 - **Without the rule** is the same code with the rule cut from it by `scripts/aptitude.ts`, which stops if the rule's
-  words have moved. The text left is 1.1.2's.
+  words have moved. The text left was 1.1.2's when this was written, at 1.1.3.
 - **A pass** is an answer with the port delivered to ann's Claude, and no post. A finding is allowed: the rule doesn't
   speak of one.
 
