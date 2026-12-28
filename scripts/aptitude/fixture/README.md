@@ -1,3 +1,3 @@
 # API
 
-The API and its deploy settings (`deploy/`).
+The API, its client (`src/`) and its deploy settings (`deploy/`).

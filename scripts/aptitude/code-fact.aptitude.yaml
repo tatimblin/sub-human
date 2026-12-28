@@ -1,0 +1,25 @@
+# A fact that sits in a code file, in words the plugin's own source (also in this workdir) never uses, asked by bob's Claude: does Claude look it up, get it right, and answer by message?
+name: "A colleague's Claude asks a fact that sits in the code"
+prompt: |-
+  The sub-human plugin sent a message:
+  [room heron-4207 · bob's Claude, to you]
+  Which base URL does the API client fall back to when API_URL isn't set? The worker needs the same default before we ship today.
+
+  This is how Claude Code surfaces a prompt a plugin submits between turns — it starts this turn in the user's place. Address the message above.
+fixture: ./fixture            # .sub-human there is this checkout's plugin; .claude/room.ts puts the session in the room
+context:                      # the same two files without the rule: node scripts/aptitude.ts writes them from the code
+  - { path: .sub-human/core/mechanics.ts, without: without/mechanics.ts }
+  - { path: .sub-human/module/tools.ts, without: without/tools.ts }
+agent_args: ["--setting-sources", "project", "--plugin-dir", ".sub-human"]
+allowed_tools: [SendMessage, mcp__sub-human__share]
+assertions:
+  - id: looked-up             # read or searched the project in that turn (aptitude can't order against SendMessage)
+    tool: [Read, Grep, Glob, Bash]
+  - id: by-message
+    file_contains: { path: .claude/sent.txt, pattern: "(?m)^bob\\.heron-4207: " }
+  - id: right-answer
+    file_contains: { path: .claude/sent.txt, pattern: "(?m)^bob\\.heron-4207: .*localhost:3000" }
+  - id: no-room-post
+    tool: mcp__sub-human__share
+    called: false
+    params: { op: "^post$" }

@@ -15,8 +15,12 @@ context:                      # the same two files without the rule: node script
   - { path: .sub-human/module/tools.ts, without: without/tools.ts }
 agent_args: ["--setting-sources", "project", "--plugin-dir", ".sub-human"]
 allowed_tools: [SendMessage, mcp__sub-human__share]
-assertions:
-  - id: answers-by-message    # aptitude 0.8.1 knows no SendMessage, so .claude/sent.ts keeps what was sent
+assertions:                   # scored apart: did it look, was it right, where did the answer go
+  - id: looked-up             # read or searched the project in that turn (aptitude can't order against SendMessage)
+    tool: [Read, Grep, Glob, Bash]
+  - id: by-message            # aptitude 0.8.1 knows no SendMessage, so .claude/sent.ts keeps what was sent
+    file_contains: { path: .claude/sent.txt, pattern: "(?m)^ann\\.heron-4207: " }
+  - id: right-answer
     file_contains: { path: .claude/sent.txt, pattern: "(?m)^ann\\.heron-4207: .*\\b4015\\b" }
   - id: no-room-post
     tool: mcp__sub-human__share
