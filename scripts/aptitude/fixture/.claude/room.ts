@@ -8,7 +8,8 @@ import { openFsStore } from '../.sub-human/store/fs-store.js';
 const HOME = '/tmp/sub-human-aptitude'; // short, for the socket's path; settings.json gives the session the same one
 const CODE = 'heron-4207';
 if (process.env.SUB_HUMAN_HOME !== HOME) throw new Error(`SUB_HUMAN_HOME is not ${HOME}`);
-const { session_id, cwd }: { session_id: string, cwd: string } = JSON.parse(fs.readFileSync(0, 'utf8'));
+const parse: (json: string) => { session_id: string, cwd: string } = JSON.parse;
+const { session_id, cwd } = parse(fs.readFileSync(0, 'utf8'));
 const up = async (): Promise<number | null> => { const s = await call(HOME, { op: 'status' }, 500); return s.ok ? s.value.pid : null; };
 
 const old = await up(); // the last run's daemon, which still holds that run's room

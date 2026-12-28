@@ -2,5 +2,6 @@
 import fs from 'node:fs';
 
 interface Sent { tool_input: { to: string, message: unknown }, tool_response: { success: boolean } }
-const { tool_input: { to, message }, tool_response }: Sent = JSON.parse(fs.readFileSync(0, 'utf8'));
+const parse: (json: string) => Sent = JSON.parse;
+const { tool_input: { to, message }, tool_response } = parse(fs.readFileSync(0, 'utf8'));
 if (tool_response.success) fs.appendFileSync(`${import.meta.dirname}/sent.txt`, `${to}: ${String(message).replace(/\s+/g, ' ')}\n`);

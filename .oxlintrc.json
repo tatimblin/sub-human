@@ -13,7 +13,8 @@
     "typings/**",
     "docs/**",
     "plugin/sub-human/vendor/**",
-    "plugin/sub-human/test/fixtures/**"
+    "plugin/sub-human/test/fixtures/**",
+    "scripts/aptitude/fixture/.sub-human"
   ],
   "overrides": [
     {
