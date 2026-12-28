@@ -397,7 +397,7 @@ test('a sent plan I am also asked to agree on is one card, the review, never an 
 })
 
 test('plan tool: edit is compare-and-swap; a stale base is refused with the current text, as data and no error (R17)', async ($, on) => {
-  const { clock, room, start } = await inRoom($, on)
+  const { clock, room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
   await start()
   expect(await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 0, text: '# Notes\none' }))).toEqual({ result: `Stored plan notes v1 in ${room.code}.` })
   await room.as('bob').planAct({ act: 'edit', name: 'notes', base: 1, text: '# Notes\none\ntwo' })
@@ -405,7 +405,8 @@ test('plan tool: edit is compare-and-swap; a stale base is refused with the curr
   expect(await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 1, text: '# Notes\none\nthree' }))).toEqual({
     result: `Plan notes was not stored: it is at v2, not v1; merge your edit into v2 and edit on base 2.\n[room ${room.code} · plan notes v2, the current text]\n# Notes\none\ntwo`,
   })
-  expect(await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['bob'] }))).toEqual({ result: 'Asked bob to agree on notes v2; each answers in their own session.' })
+  expect(await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['carol'] }))).toEqual({ result: 'Asked carol to agree on notes v2; each answers in their own session.' })
+  expect((await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['bob'] }))).deny).toBe(`Nothing was done in ${room.code}: Nobody was asked: name the people to ask, other than bob, who wrote it.`)
   expect(await $.tool.run(planTool({ op: 'send', name: 'notes', to: 'bob' }))).toEqual({ result: 'Sent plan notes v2 to bob.' })
   expect((await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['zed'] }))).deny).toBe(`Nothing was done in ${room.code}: Nobody was asked: zed is not in the room.`)
   const secret = await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 2, text: `key ${'AKIA' + 'ZQ4X2M7W3K6P5R2T'}` }))
