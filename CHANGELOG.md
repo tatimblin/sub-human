@@ -2,6 +2,15 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.0.31: an invite nobody answered still works
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.
+
+### Fixed
+- **An invite used while you're away from your screen isn't spent any more.** If nobody answered the Let in card within
+  five minutes, or your machine stopped meanwhile, the invite was dead and the joiner needed a new one. Now they're told
+  "the host didn't answer. Type the same line again later", and it works until it expires. **Refuse** still ends it.
+
 ## 1.0.30: one press invites someone
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

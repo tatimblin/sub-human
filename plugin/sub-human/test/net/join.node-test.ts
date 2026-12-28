@@ -241,6 +241,25 @@ test('an invite works for a day, through a restart of the host; after that, whoe
   assert.match(await why(late.line) ?? '', /did not let this machine in/, 'its record goes in the end');
 });
 
+test('a knock nobody answers, or a host that stops meanwhile, leaves the invite working; a Refuse ends it (R30)', async t => {
+  const h = await twoHomes(t, { hostOpts: { admitMs: 300 } });
+  await hostRoom(h);
+  const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'ssh' });
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  const late = await nextAsk(h);
+  assert.equal((await linkIs(h, 'stopped'))?.why, 'the host didn\'t answer. Type the same line again later');
+  assert.ok(!(await h.host.call({ op: 'admit', session: 'sa', code: CODE, id: late.id, answer: 'let_in' })).ok, 'a card answered too late lets nobody in');
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  await nextAsk(h);
+  await h.restartHost();
+  await linkIs(h, 'stopped');
+  await h.joiner.ok({ op: 'dial', line, name: 'bob' });
+  const ask = await nextAsk(h);
+  assert.equal(ask.kind, 'admit', 'no leak alert for the same line typed again');
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: ask.id, answer: 'let_in' });
+  await linkIs(h, 'online');
+});
+
 test('a name mismatch is on the card; Refuse kills the line (R30)', async t => {
   const h = await twoHomes(t);
   await hostRoom(h);

@@ -44,6 +44,7 @@ export interface NetOptions {
   readonly clock?: Clock;
   readonly timings?: Timings;
   readonly rates?: HostOptions['rates'];
+  readonly admitMs?: number;
 }
 
 /** Holds off sleep while links are live (R28): caffeinate on macOS, systemd-inhibit on Linux; nothing elsewhere. */
@@ -99,7 +100,7 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
       host = new Host({
         home: o.home, rooms, key, machine: o.machine, now: o.now, port: o.port ?? config.port,
         sshAddr: o.sshAddr ?? config.sshAddr ?? os.hostname(), expose: o.expose ?? ((mode, port) => expose(mode, port, env)),
-        awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}),
+        awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}), ...(o.admitMs !== undefined && { admitMs: o.admitMs }),
       });
       set = new LinkSet({ home: o.home, rooms, key, machine: o.machine, dial, phase, ...(o.clock ? { clock: o.clock } : {}), ...(o.timings ? { timings: o.timings } : {}) });
       await Promise.all([host.start(), set.start()]);

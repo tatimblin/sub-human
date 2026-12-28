@@ -289,7 +289,7 @@ These findings change the requirements as follows:
   - **A second dial of a pending or used line refuses both pending dials and alerts the host,** with a one-key kick ("someone else also used this invite"). That defends a leaked line.
   - Nothing is admitted without the host's answer, so the secret doesn't need hiding from models. It does still sit in transcripts, which is acceptable only because the line is single-use, expires after a day, and lets nobody in without the host.
   - There is no PIN and no second thing to pass along. The PIN path, its throttling and the hidden-prompt blocking are dropped.
-  - If the host doesn't answer within a few minutes, the joiner is told to ask again. A refused or expired line is dead. An invite's life isn't mentioned when it is made: a day is long enough not to matter, and someone who types an expired one is told it has expired and to ask for a new one. (15 minutes before 1.0.28: too short for someone who reads the message later.)
+  - If the host doesn't answer within a few minutes, the joiner is told so, and the same line works again later. A refused or expired line is dead. An invite's life isn't mentioned when it is made: a day is long enough not to matter, and someone who types an expired one is told it has expired and to ask for a new one. (15 minutes before 1.0.28: too short for someone who reads the message later.)
 - **R31 (P0)** `/room kick NAME` (host only) ends that person's access immediately and permanently for this room.
 - **R32 (P0)** Reconnect is handled by a pure, clock-injected state machine with backoff, heartbeat and sleep/network-change detection. While offline:
   - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);
