@@ -32,6 +32,8 @@ const PINS: Readonly<Record<string, { readonly tgz: string; readonly node: strin
 const ALPN = Buffer.from('sub-human/1');
 const FETCH_MS = 60_000;
 const READ_MAX = 64 * 1024;
+/** Connections that have not sent a byte yet: the host's own caps count one only from its first (net/host.ts). */
+const OPENING_MAX = 32;
 type Fetch = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 
 /** This machine as iroh's packages name it (glibc or musl on Linux), or null where none is built. */
@@ -54,7 +56,7 @@ const sha = (alg: string, b: Buffer, enc: 'hex' | 'base64'): string => crypto.cr
 /** The binding, fetched into the home on its first use; a failure is tried afresh next time. */
 let loading: Promise<Result<Iroh>> | null = null;
 export function binding(home: string, get: Fetch = fetch): Promise<Result<Iroh>> {
-  loading ??= load(home, get).then(r => { if (!r.ok) loading = null; return r; });
+  loading ??= load(home, get).catch((e: unknown): Result<Iroh> => err(`iroh could not be kept in ${home} (${asError(e).message})`)).then(r => { if (!r.ok) loading = null; return r; });
   return loading;
 }
 async function load(home: string, get: Fetch): Promise<Result<Iroh>> {
@@ -136,9 +138,9 @@ export async function open(home: string, key: KeyPair, accept: (stream: Duplex, 
   const secretKey = crypto.createHash('sha256').update('sub-human iroh key v1\0').update(key.priv).digest();
   let ep: Binding.Endpoint;
   try { ep = await I.Endpoint.bind({ secretKey, alpns: [] }); } catch (e) { return err(`iroh did not start (${asError(e).message})`); }
-  let serving = false;
+  let serving = false, opening = 0;
   const take = async (inc: Binding.Incoming): Promise<void> => {
-    if (!serving) { await inc.refuse(); return; }
+    if (opening++ >= OPENING_MAX || !serving) { await inc.refuse(); return; }
     const from = await inc.remoteAddr();
     const conn = await (await inc.accept()).connect();
     // the stream opens with the dial's first bytes; one that never sends any holds nothing
@@ -149,7 +151,7 @@ export async function open(home: string, key: KeyPair, accept: (stream: Duplex, 
     accept(streamOf(conn, bi), from.kind === 'ip' && from.addr ? perNet(from.addr.replace(/^\[?(.*?)\]?:\d+$/, '$1')) : `iroh:${conn.remoteId().toString()}`);
   };
   void (async () => {
-    for (let inc = await ep.acceptNext().catch(() => null); inc; inc = await ep.acceptNext().catch(() => null)) void take(inc).catch(() => undefined);
+    for (let inc = await ep.acceptNext().catch(() => null); inc; inc = await ep.acceptNext().catch(() => null)) void take(inc).catch(() => undefined).finally(() => { opening--; });
   })();
   return ok({
     id: ep.id().toString(),

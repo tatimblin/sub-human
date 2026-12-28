@@ -111,6 +111,23 @@ test('tailscale: turning one forward off leaves every other forward as it was', 
   assert.deepEqual((await logged(f.log)).at(-1), ['funnel', '--tls-terminated-tcp=443', 'off']);
 });
 
+test('tailscale: a Funnel whose invite expired while sub-human was off is turned off by its next run (R29a, R30)', async t => {
+  const f = await ts();
+  let clock = Date.now(), jump = 0;
+  const h = await twoHomes(t, {
+    hostRooms: () => { clock += jump; },
+    hostOpts: { now: () => clock, expose: (mode, port) => (mode === 'iroh' ? assert.fail('no iroh here') : expose(mode, port, f.env, NO_APP)) },
+  });
+  await hostRoom(h);
+  await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'public' });
+  jump = 25 * 3600_000; // expires between the stop and the start
+  await h.restartHost();
+  assert.deepEqual(Object.keys((await serveState(f.state)).TCP ?? {}), ['443'], 'an expired line is still told it expired');
+  jump = 0;
+  await h.restartHost();
+  assert.deepEqual((await serveState(f.state)).TCP, {});
+});
+
 test('tailscale: what it can\'t publish is one line, said without waiting, and nothing is published', async () => {
   // the last field: whether it may have tried a forward (Funnel off is found by trying)
   const rows: [string, 'public' | 'tailnet', object, Record<string, string>, RegExp, boolean][] = [

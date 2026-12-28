@@ -59,8 +59,8 @@ export interface HostOptions {
   /** Holds off sleep while a link is live (R28); answers the release. */
   readonly awake: () => () => void;
   readonly rates?: Partial<Record<Rated, number>>;
-  /** How long a card waits for an answer; ADMIT_MS unless a test says. */
-  readonly admitMs?: number;
+  /** How long a card waits for an answer, and a forward for its next try: ADMIT_MS and REPUBLISH_MS unless a test says. */
+  readonly admitMs?: number; readonly republishMs?: number;
 }
 
 const short = v.pipe(v.string(), v.maxLength(256));
@@ -94,6 +94,8 @@ const BYE_MS = 1000;
 /** How long a link has to say whether a session of its member took a message. */
 const RELAY_MS = 10_000;
 /** Told to whoever proves an expired line; the joiner's session puts "You did not join CODE:" before it. */
+/** How long until a kept forward that didn't come up at the start is tried again: doubling, to ten minutes. */
+const REPUBLISH_MS = 30_000, REPUBLISH_MAX_MS = 600_000;
 const EXPIRED = 'this invite has expired. Ask for a new one';
 const UNANSWERED = 'the host didn\'t answer. Type the same line again later';
 type Outgoing = ToLink | (() => Promise<ToLink | null>);
@@ -122,6 +124,7 @@ export class Host {
   /** The names being written into an admit, `code/name` → the machine: no other dial is given them meanwhile. */
   private readonly claimed = new Map<string, string>();
   private readonly forwards = new Map<string, Forward>();
+  private rising: Promise<Result<Forward>> = Promise.resolve(err('nothing yet'));
   /** The skews this host's person was told of, so a machine that keeps dialling is one line. */
   private readonly skews = new Set<string>();
   private release: (() => void) | null = null;
@@ -133,12 +136,26 @@ export class Host {
     const r = parseJson(stateSchema, await fs.readFile(this.file, 'utf8').catch(() => ''));
     // a line pending when this machine stopped was never answered: it works again
     if (r.ok) this.s = { ...r.value, invites: r.value.invites.map(i => (i.state === 'pending' ? { ...i, state: 'open' } : i)) };
-    if (!this.wanted()) return;
-    const port = await this.listen();
-    for (const mode of this.s.forwards) {
-      const f = await this.o.expose(mode, port);
+    // a forward kept for a line that expired while this machine was off comes back too: whoever types the line is told
+    // it expired, and stop() takes the forward down (a Funnel left up would outlive sub-human)
+    if (this.wanted() || this.s.forwards.length) await this.republish(await this.listen(), this.o.republishMs ?? REPUBLISH_MS);
+  }
+
+  /** Brings the kept forwards up; one that doesn't come up (no network yet, iroh being fetched) is tried again. */
+  private async republish(port: number, ms: number): Promise<void> {
+    for (const mode of this.s.forwards) await this.publish(mode, port);
+    if (this.s.forwards.every(m => this.forwards.has(m))) return;
+    setTimeout(() => { if (this.server) void this.republish(port, Math.min(ms * 2, REPUBLISH_MAX_MS)); }, ms).unref();
+  }
+  /** The forward for `mode`, brought up if it isn't: one at a time, so an invite and a retry never make two of one. */
+  private publish(mode: Published, port: number): Promise<Result<Forward>> {
+    const up = async (): Promise<Result<Forward>> => {
+      const had = this.forwards.get(mode), f = had ? ok(had) : await this.o.expose(mode, port);
       if (f.ok) this.forwards.set(mode, f.value);
-    }
+      return f;
+    };
+    this.rising = this.rising.then(up, up);
+    return this.rising;
   }
 
   /** Whether anyone may still come in: a link not kicked, or a line not yet used. */
@@ -154,7 +171,7 @@ export class Host {
     await Promise.all([...this.live].map(l => l.out));
     if (!this.wanted() && this.s.forwards.length) {
       await Promise.all([...this.forwards.values()].map(f => f.off().catch(() => undefined)));
-      await this.save(s => ({ ...s, forwards: [] }));
+      await this.save(s => ({ ...s, forwards: s.forwards.filter(m => !this.forwards.has(m)) })); // one never up is still to take down
     }
     this.forwards.clear();
     const s = this.server;
@@ -182,25 +199,19 @@ export class Host {
   async invite(req: { code: string; from: string; name: string; via: Pathway }): Promise<Result<{ line: string; id: string; expires: number }>> {
     const st = await this.o.rooms.state(req.code);
     if (!st.ok) return st;
-    if (!isMember(st.value, req.from)) return err(`${req.from} is not in ${req.code}; no invite was made`);
-    if (st.value.members.some(m => m.name === req.name && m.kicked)) return err(`${req.name} was removed from ${req.code}; no invite was made`);
+    if (!isMember(st.value, req.from)) return err(`${req.from} is not in ${req.code}`);
+    if (st.value.members.some(m => m.name === req.name && m.kicked)) return err(`${req.name} was removed from ${req.code}`);
     const port = await this.listen();
     let via: Address;
     if (req.via === 'ssh') {
       const a = sshAddress(this.o.sshAddr);
-      if (!a) return err(`"${this.o.sshAddr}" is not an ssh address; no invite was made. Set SUB_HUMAN_SSH_ADDR to [user@]host`);
+      if (!a) return err(`"${this.o.sshAddr}" is not an ssh address. Set SUB_HUMAN_SSH_ADDR to [user@]host`);
       via = { kind: 'ssh', ...a, port };
     } else {
-      let f = this.forwards.get(req.via);
-      if (!f) {
-        const r = await this.o.expose(req.via, port);
-        if (!r.ok) return r;
-        f = r.value;
-        this.forwards.set(req.via, f);
-        const mode = req.via;
-        await this.save(s => ({ ...s, forwards: [...new Set([...s.forwards, mode])] }));
-      }
-      via = req.via === 'iroh' ? { kind: 'iroh', id: f.origin } : { kind: 'https', origin: f.origin };
+      const mode = req.via, f = await this.publish(mode, port);
+      if (!f.ok) return f;
+      if (!this.s.forwards.includes(mode)) await this.save(s => ({ ...s, forwards: [...s.forwards, mode] }));
+      via = mode === 'iroh' ? { kind: 'iroh', id: f.value.origin } : { kind: 'https', origin: f.value.origin };
     }
     const now = this.o.now();
     const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via, now, ttlMs: INVITE_TTL_MS });
@@ -258,7 +269,6 @@ export class Host {
     return ok(null);
   }
 
-  /** A message to `to` over their live links; false when none is up. */
   /** A message to `to`'s machines over their links; true once a session of theirs on one took it (R6). */
   async relay(code: string, to: string, from: string, text: string): Promise<boolean> {
     const links = [...this.live].filter(l => l.link.code === code && l.link.name === to);

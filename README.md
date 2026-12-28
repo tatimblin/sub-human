@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/tatimblin/sub-human/actions/workflows/ci.yml/badge.svg)](https://github.com/tatimblin/sub-human/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version: 1.0.0](https://img.shields.io/badge/version-1.0.0-blue.svg)
+![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ftatimblin%2Fsub-human%2Fmaster%2Fplugin%2Fsub-human%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
 
 <picture>
   <source srcset="docs/media/sub-human-readme-loop.avif" type="image/avif">

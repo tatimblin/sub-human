@@ -1,4 +1,5 @@
 // `/room doctor`: one line per check, each `ok` or `fix` (with what to do).
+import type { Pathway } from '../core/api.js';
 import { NOT_RUNNING, SOCKET_MAX, socketFile } from '../core/api.js';
 import { parseContract } from '../core/cc/contract.js';
 import { CC_NEEDED } from './bare.js';
@@ -90,21 +91,23 @@ async function ssh(ctx: Ctx): Promise<Line> {
   const config = await ctx.run('sshd', ['-G'], ctx.cwd);
   const allow = config && /^allowtcpforwarding\s+(\S+)/im.exec(config)?.[1]?.toLowerCase();
   if (!allow) return ['ok', 'no sshd here to read; only an ssh invite needs one, on the machine that invites'];
-  return allow === 'yes' || allow === 'all' || allow === 'local'
-    ? ['ok', 'sshd allows TCP forwarding, so an ssh invite works']
-    : ['fix', `sshd has AllowTcpForwarding ${allow}, so an ssh invite can't connect; set it to yes in sshd_config, or invite by URL`];
+  if (allow === 'yes' || allow === 'all' || allow === 'local') return ['ok', 'sshd allows TCP forwarding, so an ssh invite works'];
+  return [needed(ctx, 'ssh'), `sshd has AllowTcpForwarding ${allow}; only an ssh invite needs it, set to yes in sshd_config`];
 }
 
-/** The default invite (a public URL) and a tailnet one need Tailscale running on the machine that invites (R29a). */
+/** `fix` when this machine's own invites go one of these ways; else `ok`, since nothing here needs it. */
+const needed = (ctx: Ctx, ...ways: readonly Pathway[]): 'ok' | 'fix' => (ways.includes(ctx.config.invite) ? 'fix' : 'ok');
+
+/** Only a public or a tailnet invite needs Tailscale, running on the machine that invites (R29a). */
 async function tailscale(ctx: Ctx): Promise<Line> {
   // loaded here only: the pathway brings the WebSocket code, which no other verb needs
   const { MAC_APP } = await import('../net/pathways/tailscale.js');
   const status = await ctx.run('tailscale', ['status', '--json'], ctx.cwd) ?? await ctx.run(MAC_APP, ['status', '--json'], ctx.cwd);
   const state = status && /"BackendState"\s*:\s*"(\w+)"/.exec(status)?.[1];
-  if (state === 'Running') return ['ok', 'Tailscale is running, so a URL invite works'];
-  return ['fix', state
-    ? `Tailscale is ${state}, not running: sign in to it to invite by URL, or use /room invite --iroh or --ssh`
-    : 'Tailscale isn\'t installed or doesn\'t answer: install it to invite by URL, or use /room invite --iroh or --ssh'];
+  if (state === 'Running') return ['ok', 'Tailscale is running, so a --public or --tailnet invite works'];
+  return [needed(ctx, 'public', 'tailnet'), state
+    ? `Tailscale is ${state}, not running; only a --public or --tailnet invite needs it`
+    : 'Tailscale isn\'t installed or doesn\'t answer; only a --public or --tailnet invite needs it'];
 }
 
 /** An iroh invite or join, the default, needs iroh's binary, which the first one fetches into the home (R29d). */

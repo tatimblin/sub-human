@@ -12,7 +12,6 @@ export const VERBS: readonly ['who', 'tasks', 'leave', 'kick', 'help', 'doctor',
   ['who', 'tasks', 'leave', 'kick', 'help', 'doctor', 'news', 'invite', 'join'];
 export type VerbName = (typeof VERBS)[number];
 
-/** A member name: one lowercase word, so `NAME.CODE` reads one way. */
 /** How the bare command's answer starts when it made a new room; the module reads the code after it. */
 export const OPENED = 'You opened room ';
 /** The room a /room answer says it just made, or null. */
@@ -33,6 +32,7 @@ export const inviteText = (line: string): string => [
   `/room join ${line}`,
 ].join('\n');
 
+/** A member name: one lowercase word, so `NAME.CODE` reads one way. */
 export const NAME: RegExp = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 /** Names that would read as a verb or as the room itself. */
 export const RESERVED: ReadonlySet<string> = new Set(['room', 'all', 'claude', 'system', 'host', ...VERBS]);

@@ -23,7 +23,7 @@ a room, members and their Claudes are trusted collaborators.
   refused before any record, card or state change. Nobody is let in without the host's **Let in** on a card that shows
   the joiner's name, machine and a check string both people compare. A second use of a line, even at the same moment
   as the first, refuses both dials and alerts the host.
-- **The channel.** Every connection, over Tailscale (Funnel or Serve) or ssh, runs Noise XK
+- **The channel.** Every connection, over iroh, Tailscale (Funnel or Serve) or ssh, runs Noise XK
   (`Noise_XK_25519_ChaChaPoly_SHA256`, on `node:crypto`, checked against the published test vectors in CI). Each
   joining machine proves a key of its own; that key is its access, and `/room kick NAME` ends it for good.
 - **Behind Funnel.** Each connection's real source comes from a PROXY v2 header and is limited per source (an IPv6
@@ -38,7 +38,9 @@ a room, members and their Claudes are trusted collaborators.
     direct after the invite's dial, and two cloud runners stayed on the relay.
   - **n0's discovery service** publishes each endpoint's current addresses under its id: its public IP, and the LAN,
     Tailscale and IPv6 addresses of its interfaces. Anyone holding an iroh line, or a joiner's id, can look those up.
-  - The host takes iroh connections only while an iroh line is open or a machine let in over iroh is still in a room.
+  - The host takes iroh connections from its first iroh invite on. sub-human stops taking them when it next stops with no
+    invite open and no machine let in, and takes them again on start only if one was; cancelling a line, or its
+    expiring, ends the line but not that. Connections that haven't sent anything yet are capped on their own.
     A direct connection is capped by its address, as Funnel's are. A relayed one shows only its endpoint id, which
     costs nothing to change, so the host's total cap is what holds there.
   - **The binary.** iroh's native binding is not shipped with the plugin. The first iroh invite or join fetches it
@@ -64,7 +66,9 @@ your Claude as one line or a marked block, with escape sequences, bidi overrides
 invite line sits in the transcript of the session it was typed in; it is single-use and expires after a day for that
 reason. A day is a long time for a line to be out: someone who gets hold of an unused one can knock with it until then
 (it was 15 minutes before 1.0.28). They still can't get in without the host's **Let in**, so compare the check string
-before you answer. While an unused public invite is out, the address it names stays reachable through Tailscale Funnel.
+before you answer. The address a public invite names stays reachable through Tailscale Funnel until sub-human next
+stops with no invite open and no machine let in; for a line that expires while sub-human isn't running, that is the end
+of its next run.
 
 ## Privacy
 

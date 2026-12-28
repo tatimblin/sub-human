@@ -365,7 +365,6 @@ export function terms(text: string): readonly string[] {
   return [...new Set(found.flatMap(t => (t && t.trim().length >= 3 ? [t.trim()] : [])))];
 }
 
-/** Whether a name a person or Claude addressed (`to`, `@name`, a leading `name,`) is mine. */
 /** Whether a line names me: addressed to me, starting `me,` or `me:`, or with `@me` in it. */
 export function names(text: string, to: string | undefined, me: string): boolean {
   if (to === me) return true;
@@ -400,7 +399,6 @@ export function runs(text: string): boolean {
   return URL.test(t) || CODE.test(t) || COMMAND.test(t);
 }
 
-/** A member as drawn: one line, no brackets, so a name can't close a label and open another. */
 /** A message older than a minute was held for me, not sent just now. */
 export const held = (at: number | undefined, now: number): boolean => at !== undefined && now - at > 60_000;
 /** `Tue 14:05 UTC` */
@@ -409,6 +407,7 @@ function utc(at: number): string {
   return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()] ?? ''} ${d.toISOString().slice(11, 16)} UTC`;
 }
 
+/** A member as drawn: one line, no brackets, so a name can't close a label and open another. */
 function label(from: string, by: By): string {
   return by === 'claude' ? `${markLabel(from, 64)}'s Claude` : markLabel(from, 64);
 }

@@ -35,7 +35,11 @@ async function inRoom($: Engine, on: On, o: { others?: string[]; world?: Paramet
   const clock = mock.clock(on)
   const w = planWorld(on, o.world)
   const room = await seedRoom(on, { me: 'alice', others: o.others ?? ['bob'], now: clock.now })
-  const start = async () => { await $.session.start({ ...START, isInteractive: o.interactive ?? true }); await room.settled(clock) }
+  const start = async () => {
+    const before = room.polls
+    await $.session.start({ ...START, isInteractive: o.interactive ?? true })
+    await room.settled(clock, before)
+  }
   return { clock, w, room, start }
 }
 
