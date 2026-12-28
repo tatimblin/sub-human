@@ -144,7 +144,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
 - **R10 (P0)** **Wake rule: a direct message wakes; broadcasts never do.** A turn starts in my session only when:
   - a person's line names me (`@me`, or `me, …`);
   - **a colleague's Claude messages mine directly** (`SendMessage` to `NAME.CODE`), for example to ask a fact or to say "the `listTasks` shape changed, update your side". This is how the other side updates on its own after a change (the POC's best moment);
-  - someone answers my Claude's open question;
+  - someone answers my Claude's open question: the last post or direct message it sent one colleague that asks something, for an hour. That is a `?` ending a word or a line, whatever comes after it (`which port? (asking for ann)`), not one in code or inside a link. An answer sent back directly wakes as any direct message does; one that comes as a post to me wakes too, once;
   - the plan my Claude waits on is answered: agreed, or changes asked (R21a).
 
   Rules:
@@ -153,7 +153,7 @@ Talking is secondary. People have chat already; these exist so the Claudes can t
   - **This is a known risk, accepted.** Text planted in a repo could still reach my Claude through bob's. The framing, the rule above and the wake budget limit what it can do, but they don't make it impossible. The live gate includes an injection scene (Q-2).
   - A wake waits until my current turn ends and never changes my permission mode.
   - **Bounded:** one wake per question, debounced, so four answers make one wake. There is also a per-person wake budget per hour. Past it nothing is lost: what would have woken my Claude is a line for me, waits for my Claude beside my next prompt (R15a's cap still holds, and what it cuts is counted), and is in `/room news`.
-- **R11 (P1)** A Claude woken by a question, from a person's line or from a colleague's Claude (R10), answers only facts it is sure of, in one line. Anything else (an opinion, a choice) waits for its person, who sees it as unread.
+- **R11 (P1)** A Claude woken by a question, from a person's line or from a colleague's Claude (R10), answers only facts it is sure of, in one line. It answers a Claude with a direct message, which stays between the two (R6), and a person with a post to them. Anything else (an opinion, a choice) waits for its person, who sees it as unread.
 
 ### 6.4 Plans
 Plans are how one person's Claude learns what another's should do. They stay a core feature. People write them in Claude Code's native plan mode. Reviewing someone else's plan happens in a Claude Code-drawn card, with the full text in a scrollable pane (R21). The plugin never swaps a plan file or forces a mode.
