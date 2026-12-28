@@ -42,6 +42,8 @@ function sent(k: Kept): ToHost {
   return q.op === 'append' ? { t: 'append', entry: q.draft } : q.op === 'message' ? { t: 'message', id: k.id, to: q.to, from: q.from, text: q.text } : { t: 'call', id: k.id, req: q };
 }
 
+/** A pathway that isn't ready on this machine yet, though it will be: its message says what to do, not the host. */
+export class NotYet extends Error {}
 /** A pathway's one job: a byte stream to the host the line names. */
 export type Dial = (via: Address, code: string) => Promise<Duplex>;
 /** The link's part of the clock. */
@@ -130,6 +132,7 @@ export class LinkSet {
       // a pathway's own failure first; a handshake nobody completes is someone without the line's key
       const why = stream?.errored ?? e;
       if (why instanceof NoiseError) return err('whoever answered is not the host the line names; nothing was sent. Ask the host for a new invite');
+      if (why instanceof NotYet) return err(why.message);
       // an iroh line that finds no way through: the other pathways are the host's to choose
       const other = via.kind === 'iroh' ? '. Ask the host for an invite made with --public, --tailnet or --ssh' : '';
       return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${other}`);

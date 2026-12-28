@@ -66,11 +66,11 @@ const serveSchema = v.object({
 export async function expose(mode: 'public' | 'tailnet', port: number, env: Env = process.env, macApp: string = MAC_APP): Promise<Result<Forward>> {
   const what = mode === 'public' ? 'funnel' : 'serve';
   const bin = findTailscale(env, macApp);
-  if (!bin) return err('Tailscale isn\'t installed here; no invite was made. Install it, or type /room invite --iroh or --ssh');
+  if (!bin) return err('Tailscale isn\'t installed here. Install it, or type /room invite --iroh or --ssh');
   const st = parseJson(selfSchema, (await run(bin, ['status', '--json'], env)).out);
   const dns = st.ok ? st.value.Self?.DNSName.replace(/\.$/, '').toLowerCase() : undefined;
   if (!dns || (st.ok && st.value.BackendState !== 'Running')) {
-    return err('Tailscale isn\'t running or logged in here; no invite was made. Start it and log in, or type /room invite --ssh');
+    return err('Tailscale isn\'t running or logged in here. Start it and log in, or type /room invite --iroh or --ssh');
   }
   const cfg = parseJson(serveSchema, (await run(bin, ['serve', 'status', '--json'], env)).out);
   const tcp = cfg.ok ? cfg.value.TCP ?? {} : {};
@@ -80,15 +80,15 @@ export async function expose(mode: 'public' | 'tailnet', port: number, env: Env 
   const off = (p: number) => async (): Promise<void> => { await run(bin, [what, `--tls-terminated-tcp=${p}`, 'off'], env); };
   const mine = PORTS.find(ours);
   if (mine !== undefined && tcp[mine]?.ProxyProtocol !== 2) {
-    return err(`Tailscale already forwards port ${mine} here without the PROXY header; no invite was made. Run tailscale ${what} --tls-terminated-tcp=${mine} off, then invite again`);
+    return err(`Tailscale already forwards port ${mine} here without the PROXY header. Run tailscale ${what} --tls-terminated-tcp=${mine} off, then invite again`);
   }
   if (mine !== undefined) return ok({ origin: origin(mine), off: off(mine) });
   const free = PORTS.find(p => !tcp[p]);
-  if (free === undefined) return err(`Tailscale's ports ${PORTS.join(', ')} all serve something else here; no invite was made. Free one, or type /room invite --iroh or --ssh`);
+  if (free === undefined) return err(`Tailscale's ports ${PORTS.join(', ')} all serve something else here. Free one, or type /room invite --iroh or --ssh`);
   const r = await run(bin, [what, '--bg', `--tls-terminated-tcp=${free}`, '--proxy-protocol=2', `tcp://127.0.0.1:${port}`], env);
   const url = ENABLE.exec(r.out)?.[0];
-  if (url) return err(`Tailscale ${mode === 'public' ? 'Funnel' : 'Serve'} isn't on for this tailnet; no invite was made. An admin turns it on at ${url}, then invite again`);
-  if (r.code !== 0) return err(`tailscale ${what} did not start (${r.out.trim().split('\n')[0] ?? `exit ${r.code}`}); no invite was made`);
+  if (url) return err(`Tailscale ${mode === 'public' ? 'Funnel' : 'Serve'} isn't on for this tailnet. An admin turns it on at ${url}, then invite again`);
+  if (r.code !== 0) return err(`tailscale ${what} did not start (${r.out.trim().split('\n')[0] ?? `exit ${r.code}`})`);
   return ok({ origin: origin(free), off: off(free) });
 }
 

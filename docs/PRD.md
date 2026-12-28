@@ -64,7 +64,7 @@ Existing options are:
 | Pair | Two developers on one feature, split across store and handler | Agree the interface once; ask the other's Claude about the code; know when the other side has landed |
 | Loose team | Coworkers on related branches in one repo | See who is touching what; get a heads-up when someone changes a shared file or interface |
 | Across repos | A front-end dev in the web repo and a back-end dev in the API repo | One room spanning both repos. The front-end Claude learns of an API change as it lands, and can ask the back-end Claude about an endpoint |
-| Friend on another machine | Joining from anywhere. Few people can ssh into a friend's machine | Open one URL the host sent and be in. Nothing to install beyond the plugin; only the host runs Tailscale (Funnel) |
+| Friend on another machine | Joining from anywhere. Few people can ssh into a friend's machine | Type the one line the host sent and be in. Nothing to install beyond the plugin, on either side (iroh) |
 | Coworker on a corporate network | Tailscale is blocked, but ssh to the host works | The same one-line join over their own ssh login |
 | Solo, two machines | One person on a laptop and a dev box | The same room across both. The second machine joins under its own name (`tristan2` if it asks for `tristan`), so each shows the other |
 | Non-code collaborators | Writing a doc, planning, research | Nothing in the flow assumes code ("Ready to code?", evidence on done) |
@@ -273,7 +273,7 @@ These findings change the requirements as follows:
   - A link is one QUIC connection with one stream carrying Noise's frames, as `ssh -W` does. Invites, Let in, kick and the protocol are unchanged.
   - iroh's public relays (n0's, "for development and hobby use only", rate-limited, no uptime promise) carry the bytes when no direct path opens. They speak HTTPS, so a network that drops UDP still works; the proof (2026-12-27, a home Mac to a GitHub Actions runner) connected through a relay every time, never directly, at about 60 ms. iroh does not take `HTTPS_PROXY`, so a network that allows only a proxy needs Tailscale or ssh.
   - The native binding (`@number0/iroh` 2.0.0, Node 20.3+, 12–19 MB per platform) is not vendored. The first iroh invite or join fetches its platform's package from the npm registry into the home, checked against a sha512 and a sha256 pinned in the code; doctor says whether it is there. The exception to "nothing is installed at run time" is this one opt-in fetch.
-  - The host takes iroh connections only while it has an iroh line open or a machine let in over iroh. Per-source caps use the address of a direct connection and the endpoint id of a relayed one; ids are free to make, so the total cap is what holds.
+  - The host takes iroh connections from its first iroh invite until it next stops with no invite open and nobody let in. Per-source caps use the address of a direct connection and the endpoint id of a relayed one; ids are free to make, so the total cap is what holds.
 - **R29c (P0)** **One encrypted, key-authenticated channel on every pathway:** Noise XK, using the POC's `noise.ts`, kept.
   - It is built on `node:crypto` primitives, with zero dependencies, and checked against the published cacophony and snow test vectors in CI.
   - The joiner knows the host's key from the invite, so the secret only ever reaches the real host.

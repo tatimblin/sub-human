@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { CODE, hostRoom, joinBob, linkIs, twoHomes } from '../support/two-homes.js';
-import { home } from '../support/daemon.js';
+import { home, until } from '../support/daemon.js';
+import { call } from '../../net/daemon/client.js';
 import { generateKeyPair } from '../../net/channel.js';
 import { format, parse } from '../../net/invite.js';
 import { pipe } from '../../net/pathways/pipe.js';
@@ -107,7 +109,7 @@ test('iroh: with no build here or no npm, the invite says why in one line, names
   const h = await twoHomes(t, { hostOpts: { iroh: () => Promise.resolve({ ok: false, error: 'iroh has no build for plan9 mips' }) } });
   await hostRoom(h);
   const r = await h.host.call({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
-  assert.equal(r.ok ? '' : r.error, 'iroh has no build for plan9 mips; no invite was made. Type /room invite --public, --tailnet or --ssh to invite another way');
+  assert.equal(r.ok ? '' : r.error, 'iroh has no build for plan9 mips. Type /room invite --public, --tailnet or --ssh to invite another way');
 });
 
 test('iroh: a join that finds no way to the host says so and asks for another way, in one line (R29d)', async t => {
@@ -119,6 +121,47 @@ test('iroh: a join that finds no way to the host says so and asks for another wa
   served.push(false); // the host's endpoint unreachable
   const r = await h.joiner.call({ op: 'dial', line, name: 'bob' });
   assert.equal(r.ok ? '' : r.error, 'the room\'s host could not be reached (iroh found no way there); nothing was sent. Ask the host for an invite made with --public, --tailnet or --ssh');
+});
+
+test('iroh: a join while iroh is still being fetched says to try the line again, inside its call, and knocks on nobody (R29d)', { timeout: 20_000 }, async t => {
+  const served: boolean[] = [];
+  const iroh = fakeIroh(served);
+  const slow: typeof iroh = async (k, a) => { await sleep(5_000); return iroh(k, a); };
+  const h = await twoHomes(t, { hostOpts: { iroh }, dial: null, joinOpts: { iroh: slow } });
+  await hostRoom(h);
+  const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
+  const r = await call(h.joiner.home, { op: 'dial', line, name: 'bob' }, 10_000);
+  assert.equal(r.ok ? '' : r.error, 'sub-human is fetching iroh (about 6 MB, once); try again in a minute');
+  await sleep(1_500);
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+  assert.ok((await call(h.joiner.home, { op: 'dial', line, name: 'bob' }, 10_000)).ok, 'the same line works once iroh is here');
+});
+
+test('iroh: a home it can\'t be written to is a refusal, tried afresh next time, and never keeps the daemon from stopping (R29d)', async t => {
+  let tries = 0;
+  const h = await twoHomes(t, { hostOpts: { iroh: () => { tries++; return Promise.reject(new Error('ENOSPC: no space left')); } } });
+  await hostRoom(h);
+  for (const n of [1, 2]) {
+    const r = await h.host.call({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
+    assert.match(r.ok ? '' : r.error, /^iroh did not start \(ENOSPC: no space left\)\. Type \/room invite --public/);
+    assert.equal(tries, n);
+  }
+  await h.restartHost();
+});
+
+test('iroh: a host whose endpoint doesn\'t come up at a restart is reachable once it does (R29d)', async t => {
+  const served: boolean[] = [];
+  const iroh = fakeIroh(served);
+  let down = false;
+  const flaky: typeof iroh = (k, a) => (down ? Promise.reject(new Error('no network')) : iroh(k, a));
+  const h = await twoHomes(t, { hostOpts: { iroh: flaky, republishMs: 50 }, dial: null, joinOpts: { iroh } });
+  await joinBob(h, 'iroh');
+  down = true;
+  await h.restartHost();
+  assert.deepEqual(served, [true]);
+  down = false;
+  await until('the endpoint served again', () => Promise.resolve(served.length === 2 ? true : null));
+  await linkIs(h, 'online');
 });
 
 test('iroh, live: two homes join over real iroh by the host\'s id, and the room comes back after the host restarts (R29d)', {
