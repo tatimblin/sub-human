@@ -193,7 +193,6 @@ class Link {
   private draining = false;
   private tries = 0;
   private retry: (() => void) | null = null;
-  private closed = false;
   private subscribing: number | null = null;
   private chain: Promise<void> = Promise.resolve();
   private pings = 0;
@@ -224,14 +223,12 @@ class Link {
     const tick = (): void => { this.run({ type: 'tick' }); this.ticking = this.clock.after(this.state.timings.tickMs, tick); };
     this.ticking = this.clock.after(this.state.timings.tickMs, tick);
   }
+  /** Through the engine, so a connection closed here is never taken for one that failed, and dialled again. */
   close(): void {
-    this.closed = true;
+    this.run({ type: 'stop' });
     this.ticking?.();
     this.retry?.();
     for (const c of this.callers.values()) c(ok(KEPT));
-    for (const t of this.timers.values()) t();
-    for (const c of this.conns.values()) c.close();
-    this.conns.clear();
     for (const w of this.waits.values()) w({ ...err(AWAY), again: true });
   }
 
@@ -284,12 +281,12 @@ class Link {
     if (this.draining) return;
     this.draining = true;
     try {
-      for (let k = this.kept[0]; k && !this.closed && this.status.phase === 'online' && !this.retry; k = this.kept[0]) {
+      for (let k = this.kept[0]; k && this.state.phase === 'online' && !this.retry; k = this.kept[0]) {
         if (this.clock.now() - k.at >= KEEP_MS) { await this.end(k, err(`its host was away for ${KEEP_MS / 86_400_000} days`)); continue; }
         const r = await this.wait(k.id, () => { this.send(sent(k)); });
         if (!r.again) { this.tries = 0; await this.end(k, r); continue; }
         this.callers.get(k.id)?.(ok(KEPT)); // its caller waits no longer: it goes when it can
-        if (this.closed) break;
+        if (this.state.phase !== 'online') break; // back, or closed: flush drains again
         this.retry = this.clock.after(retryIn(this.tries++, Math.random()), () => { this.retry = null; void this.drain(); });
       }
     } finally {
@@ -358,7 +355,6 @@ class Link {
   /** Kicked, refused or a skew: for good. The link file says so, so a restart does not dial again. */
   private async finish(why: string): Promise<void> {
     this.close();
-    this.status = { phase: 'stopped', why };
     await writeAtomic(linkFile(this.o.home, await fileKey(this.file.code)), JSON.stringify({ ...this.file, stopped: why }));
   }
 
@@ -386,7 +382,7 @@ class Link {
       case 'hello': {
         const a = negotiate(hello(this.file.name, this.o.machine), m);
         if (a.ok) this.run({ type: 'connected', conn });
-        else { this.run({ type: 'bye', conn, reason: 'skew' }); this.status = { phase: 'stopped', why: skewLine(a.update, 'the host') }; }
+        else this.run({ type: 'bye', conn, reason: 'skew', why: skewLine(a.update, 'the host') });
         return;
       }
       case 'ping': this.send({ t: 'pong', n: m.n }); return;
