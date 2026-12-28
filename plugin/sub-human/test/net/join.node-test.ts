@@ -10,6 +10,7 @@ import { openFsStore } from '../../store/fs-store.js';
 import { fileKey, roomDir } from '../../home.js';
 import { connect, generateKeyPair } from '../../net/channel.js';
 import { parse } from '../../net/invite.js';
+import { EXPIRED_KEPT_MS, INVITE_TTL_MS } from '../../core/host-rules.js';
 import { pipe } from '../../net/pathways/pipe.js';
 import { CODE, dialHost, hostRoom, joinBob, linkIs, nextAsk, twoHomes } from '../support/two-homes.js';
 import type { Homes } from '../support/two-homes.js';
@@ -213,6 +214,30 @@ test('a dial with neither a known key nor the MAC touches nothing: no ask, no re
   assert.ok(closed);
   assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
   assert.equal(await fs.readFile(`${h.host.home}/host.json`, 'utf8'), before);
+});
+
+test('an invite works for a day, through a restart of the host; after that, whoever types it is told it expired and nobody is asked (R30)', async t => {
+  let later = 0;
+  const h = await twoHomes(t, { hostOpts: { now: () => Date.now() + later } });
+  await hostRoom(h);
+  const invite = async () => (await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'ssh' }));
+  const [used, late, cancelled] = [await invite(), await invite(), await invite()];
+  await h.host.ok({ op: 'uninvite', code: CODE, from: 'alice', id: cancelled.id });
+  later = INVITE_TTL_MS - 60_000;
+  await h.restartHost();
+  await h.joiner.ok({ op: 'dial', line: used.line, name: 'bob' });
+  await h.host.ok({ op: 'admit', session: 'sa', code: CODE, id: (await nextAsk(h)).id, answer: 'refuse' });
+  await linkIs(h, 'stopped');
+  later = INVITE_TTL_MS + 60_000;
+  const why = async (line: string) => { await h.joiner.ok({ op: 'dial', line, name: 'bob' }); return (await linkIs(h, 'stopped'))?.why; };
+  assert.equal(await why(late.line), 'this invite has expired. Ask for a new one');
+  await invite(); // making another keeps the expired one's record, and no refused or cancelled one's
+  assert.equal(await why(late.line), 'this invite has expired. Ask for a new one');
+  for (const { line } of [used, cancelled]) assert.match(await why(line) ?? '', /did not let this machine in/, 'refused or cancelled is not expired');
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+  later = INVITE_TTL_MS + EXPIRED_KEPT_MS + 60_000;
+  await invite();
+  assert.match(await why(late.line) ?? '', /did not let this machine in/, 'its record goes in the end');
 });
 
 test('a name mismatch is on the card; Refuse kills the line (R30)', async t => {

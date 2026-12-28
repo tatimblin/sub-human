@@ -35,11 +35,6 @@ function whoOptions(room: RoomState, me: string): string[] {
   return before.length ? [...before, CANCEL] : [CANCEL, 'Not now'];
 }
 
-/** `7:42 PM` where the person is. */
-export function clockTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-}
-
 export function registerBand(on: On): void {
   let made: Made | null = null;
   let interactive = false;
@@ -91,7 +86,7 @@ export function registerBand(on: On): void {
       return Box({
         flexDirection: 'row', flexWrap: 'wrap', columnGap: 2,
         children: [
-          Text({ dimColor: true, children: [`Invite for ${it.name} until ${clockTime(it.expires)} · /room join ${it.line}`] }),
+          Text({ dimColor: true, children: [`Invite for ${it.name} · /room join ${it.line}`] }),
           Button({ key: 'copy', label: 'copy', hotkey: 'c', plain: true, onPress: copy, children: [Text({ color: ACCENT, children: ['[ copy ]'] })] }),
           Button({ key: 'cancel', label: 'cancel', plain: true, onPress: cancel, children: [Text({ color: ACCENT, children: ['[ cancel ]'] })] }),
         ],

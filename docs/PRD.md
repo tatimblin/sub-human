@@ -276,7 +276,7 @@ These findings change the requirements as follows:
   - It is a deliberate exception to C6, explained in Q2.
 - **R30 (P0)** **Invite and admission: one line, plus the host letting them in.**
   - `/room invite jess` gives the host one command to send, e.g. `/room join https://NODE.ts.net/ROOM#SECRET`. The line carries:
-    - a 128-bit, single-use, short-lived secret, sent only inside the Noise channel and compared in constant time;
+    - a 128-bit, single-use secret that expires after a day, sent only inside the Noise channel and compared in constant time;
     - the host's key, so it can't be guessed and only reaches the real host.
 
     It is our own code (about 20 lines), not `blind-pairing` (Q14).
@@ -284,9 +284,9 @@ These findings change the requirements as follows:
   - The invite is **bound to the expected name**. A joiner under another name is shown as a mismatch on the host's prompt.
   - The joiner types it and waits, and sees their own check string. The host gets one native prompt, **Let in / Refuse**, showing the joiner's name, machine and the same check string, so the two can compare.
   - **A second dial of a pending or used line refuses both pending dials and alerts the host,** with a one-key kick ("someone else also used this invite"). That defends a leaked line.
-  - Nothing is admitted without the host's answer, so the secret doesn't need hiding from models. It does still sit in transcripts, which is acceptable only because the line is single-use and short-lived.
+  - Nothing is admitted without the host's answer, so the secret doesn't need hiding from models. It does still sit in transcripts, which is acceptable only because the line is single-use, expires after a day, and lets nobody in without the host.
   - There is no PIN and no second thing to pass along. The PIN path, its throttling and the hidden-prompt blocking are dropped.
-  - If the host doesn't answer within a few minutes, the joiner is told to ask again. A refused or expired line is dead.
+  - If the host doesn't answer within a few minutes, the joiner is told to ask again. A refused or expired line is dead. An invite's life isn't mentioned when it is made: a day is long enough not to matter, and someone who types an expired one is told it has expired and to ask for a new one. (15 minutes before 1.0.28: too short for someone who reads the message later.)
 - **R31 (P0)** `/room kick NAME` (host only) ends that person's access immediately and permanently for this room.
 - **R32 (P0)** Reconnect is handled by a pure, clock-injected state machine with backoff, heartbeat and sleep/network-change detection. While offline:
   - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);

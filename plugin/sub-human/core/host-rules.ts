@@ -1,7 +1,10 @@
 // The host's limits as pure rules (R30, R37, R40): how long a line and a card last, the connection caps per source and
 // in all, the per-link write window, and how the addresses a line is made from are read. net/host.ts applies them.
 
-export const INVITE_TTL_MS: number = 15 * 60_000;
+/** A day, so an invite sent in the evening works in the morning. The host still lets each joiner in. */
+export const INVITE_TTL_MS: number = 24 * 3600_000;
+/** How long an expired line's record is kept, so whoever types it is told it expired; it lets nobody in. */
+export const EXPIRED_KEPT_MS: number = 30 * INVITE_TTL_MS;
 export const ADMIT_MS: number = 5 * 60_000;
 export const SOURCE_MAX: number = 8;
 /** Every ssh -W connection is the one source `local`, so it has a cap of its own, well under the total. */

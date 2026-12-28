@@ -70,7 +70,7 @@ test('verify: an open line\'s MAC is found; it binds the joiner key, the host ke
   assert.deepEqual(verify(m.subarray(1), hostKey, joinerKey, records, NOW), { kind: 'none' });
 });
 
-test('verify: a pending or used line dialled again is "again"; an expired or refused one is dead (R30)', () => {
+test('verify: a pending or used line dialled again is "again", a refused one dead, and one never used in its time expired (R30)', () => {
   const { line, record } = lineFor({ kind: 'https', origin: 'https://h.ts.net' });
   const p = parse(line);
   assert.ok(p.ok);
@@ -79,8 +79,9 @@ test('verify: a pending or used line dialled again is "again"; an expired or ref
   assert.equal(verify(m, hostKey, joinerKey, [as('pending')], NOW).kind, 'again');
   assert.equal(verify(m, hostKey, joinerKey, [as('used')], NOW).kind, 'again');
   assert.equal(verify(m, hostKey, joinerKey, [as('dead')], NOW).kind, 'dead');
+  assert.equal(verify(m, hostKey, joinerKey, [as('dead')], NOW + TTL).kind, 'dead', 'refused or taken back, it never says expired');
   assert.equal(verify(m, hostKey, joinerKey, [record], NOW + TTL - 1).kind, 'open');
-  assert.equal(verify(m, hostKey, joinerKey, [record], NOW + TTL).kind, 'dead');
+  assert.equal(verify(m, hostKey, joinerKey, [record], NOW + TTL).kind, 'expired');
 });
 
 test('parse never throws: a bad escape, a hex or exponent port, and 200k random mutations of a real line', () => {

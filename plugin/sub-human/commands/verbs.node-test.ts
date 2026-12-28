@@ -155,6 +155,7 @@ test('invite: how to install, then one line for NAME by the pathway asked, else 
   const r = await runCommand('invite carol', alice);
   assert.equal(r.kind, 'say');
   assert.match(r.text, new RegExp(`^Send carol this\\. .*\n.*type these one at a time.*\n/plugin marketplace add tatimblin/sub-human\n/plugin install sub-human@sub-human\n/room join ssh://devbox/${code}\\?port=7420#0+$`));
+  assert.doesNotMatch(r.text, /minute|hour|day|expire/, 'how long it lasts is said only once it has expired');
   await runCommand('invite carol --ssh', alice);
   assert.deepEqual(fake.calls.filter(c => c.startsWith('invite')), [`invite ${code} carol public alice`, `invite ${code} carol ssh alice`]);
   assert.equal((await runCommand('invite', alice)).kind, 'refused');
