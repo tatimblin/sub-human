@@ -18,7 +18,7 @@ export function rules(side: Side, installed: boolean): Mind {
     const invite = line?.slice(line.indexOf('/room join'));
     const decide = (): Act => {
       if (s.startsWith('(Claude Code is closed')) return act('open_claude', '');
-      if (card(s)) return act('press', 'enter');
+      if (card(s) || /enter to select/.test(s)) return act('press', 'enter');
       if (!ready) {
         if (!did('marketplace add')) return act('type', '/plugin marketplace add tatimblin/sub-human');
         ready = true;

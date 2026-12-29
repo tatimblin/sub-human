@@ -8,14 +8,14 @@ import { asked } from '../study/experiment.ts';
 import { keysIn, parseAct, typable } from '../study/person.ts';
 import type { Act } from '../study/person.ts';
 import { clean, friction, milestones, parseHalf, script } from '../study/recording.ts';
-import type { Half, Happening } from '../study/recording.ts';
+import type { Half, Happening, What } from '../study/recording.ts';
 import { rank, report, resultOf, sure } from '../study/report.ts';
 import { parseReading, quoted } from '../study/researcher.ts';
 import { added, card, longCode, selection, spot, still, stretch } from '../study/screen.ts';
 import { SITUATIONS, situation } from '../study/situations.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 's', thinks: 't', feels, does, what, until: '' });
-const at = (ms: number, side: 'host' | 'guest', what: object): Happening => ({ at: ms, side, ...what }) as Happening;
+const at = (ms: number, side: 'host' | 'guest', what: What): Happening => ({ at: ms, side, ...what });
 const half = (side: 'host' | 'guest', name: string, happenings: Happening[]): Half => ({ side, name, end: 'done', why: 'it works', happenings, turns: 1, tokens: 10, usd: { claude: 0.2, person: 0.1 }, broke: null });
 
 test('the usual order: every situation before any comes again, and then with another pair', () => {

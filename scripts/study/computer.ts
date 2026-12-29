@@ -42,16 +42,16 @@ function folder(dir: string): string {
 }
 
 /**
- * One study at a time on a computer: its folders and terminals have fixed names. What a killed one left running is
- * ended first; null when another is at work.
+ * Take these places at work, whose folders and terminals have fixed names, for one study at a time. What a killed one
+ * left running is ended first; null when another is at work there.
  */
-export function claim(): (() => void) | null {
-  const file = path.join(root(), 'at-work');
+export function claim(slots: readonly string[]): (() => void) | null {
+  const file = path.join(root(), `at-work-${slots[0] ?? ''}`);
   fs.mkdirSync(root(), { recursive: true, mode: 0o700 });
   const pid = fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0;
   if (pid > 1 && pid !== process.pid) { try { process.kill(pid, 0); return null; } catch { /* it is gone */ } }
   fs.writeFileSync(file, String(process.pid));
-  for (let slot = 1; slot <= 8; slot++) for (const side of ['host', 'guest']) spawnSync('tmux', ['-L', `study-${slot}-${side}`, 'kill-server'], { stdio: 'ignore' });
+  for (const slot of slots) for (const side of ['host', 'guest']) spawnSync('tmux', ['-L', `study-${slot}-${side}`, 'kill-server'], { stdio: 'ignore' });
   return () => { fs.rmSync(file, { force: true }); };
 }
 

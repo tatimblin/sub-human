@@ -34,7 +34,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { REPO } from './lib/paths.ts';
-import { parseJson } from './lib/io.ts';
+import { parseJson, readJson } from './lib/io.ts';
 import { claudeBin, versionOf } from './lib/claude-bin.ts';
 import { dial, memory, parseListen, serve } from './live/mailbox.ts';
 import type { Mailbox } from './live/mailbox.ts';
@@ -92,7 +92,7 @@ export function parseBatch(raw: unknown, from: number): Experiment[] | { error: 
 const say = (s: string): void => { process.stdout.write(`${s}\n`); };
 const fail = (why: string, code = 1): number => { process.stderr.write(`study: ${why}\n`); return code; };
 const folderOf = (dir: string, x: { id: number, situation: string }): string => path.join(dir, `${String(x.id).padStart(3, '0')}-${x.situation}`);
-const json = (f: string): unknown => { try { return parseJson(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const json = (f: string): unknown => readJson(f) ?? null;
 /** The folders of a study's experiments, in order. */
 const folders = (dir: string): string[] => (fs.existsSync(dir) ? fs.readdirSync(dir) : []).filter(f => /^\d{3}-/.test(f)).sort().map(f => path.join(dir, f));
 const studyHash = (): string => hashOf(path.join(REPO, 'scripts'), f => f === 'study.ts' || /^(?:study|live)\/(?!results\/).+\.ts$/.test(f));
@@ -161,8 +161,8 @@ async function main(argv: readonly string[]): Promise<number> {
     return 0;
   }
   if (command === 'sum') {
-    const results = folders(dir).map(d => json(path.join(d, 'result.json'))).filter(r => r !== null) as Result[];
-    const reads: Read[] = folders(dir).flatMap(d => (['a', 'b'] as const).flatMap(r => { const x = json(path.join(d, `reading-${r}.json`)); return x === null ? [] : [{ session: Number(path.basename(d).slice(0, 3)), ...(x as Omit<Read, 'session'>) }]; }));
+    const results = folders(dir).flatMap(d => { const r = readJson<Result>(path.join(d, 'result.json')); return r ? [r] : []; });
+    const reads: Read[] = folders(dir).flatMap(d => (['a', 'b'] as const).flatMap(r => { const x = readJson<Omit<Read, 'session'>>(path.join(d, `reading-${r}.json`)); return x ? [{ session: Number(path.basename(d).slice(0, 3)), ...x }] : []; }));
     const all = reads.flatMap(r => r.problems.map(p => ({ ...p, session: String(r.session) })));
     if (!all.length) return fail('no reading has found a problem yet; run read first');
     const sorted = await sort(asker, all, Object.entries(SITUATIONS).map(([n, s]) => `${n}: ${s.about}`));
@@ -174,7 +174,7 @@ async function main(argv: readonly string[]): Promise<number> {
 
   if (!hasTmux()) return fail('tmux isn\'t installed, and the sessions run in it');
   if (f.plugin === undefined) return fail('--plugin says which version to study: a commit, branch or tag, or a folder', 2);
-  const release = claim();
+  const release = claim(command === 'run' ? ['1', '2', '3', '4', '5', '6', '7', '8'] : [command]);
   if (!release) return fail('another study is at work on this computer');
   undo.add(release);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-study-'));
@@ -238,7 +238,7 @@ async function main(argv: readonly string[]): Promise<number> {
           const began = start(x), h = freshHome();
           await box.put(`go.${i}`, JSON.stringify(x));
           let mine: Half;
-          try { mine = await playSide(playing(x, '1', true), x, 'host', box, h.home); } finally { h.clear(); }
+          try { mine = await playSide(playing(x, command, true), x, 'host', box, h.home); } finally { h.clear(); }
           const theirs = parseHalf(parseJson(await gather(box, `half.${i}`)));
           keep(x, [mine, ...(theirs ? [theirs] : [])], began);
         }
@@ -262,7 +262,7 @@ async function main(argv: readonly string[]): Promise<number> {
           const x = one[0], h = freshHome();
           start(x);
           try {
-            const half = await playSide({ ...playing(x, '1', true), skew }, x, 'guest', box, h.home);
+            const half = await playSide({ ...playing(x, command, true), skew }, x, 'guest', box, h.home);
             await scatter(box, `half.${i}`, JSON.stringify(half));
             say(`${x.id} ${x.situation}: my side ${half.broke === null ? half.end : `broke: ${half.broke}`}`);
           } finally { h.clear(); }

@@ -22,7 +22,7 @@ import { mind } from './person.ts';
 import type { Mind, View } from './person.ts';
 import { PROJECTS } from './projects.ts';
 import { milestones } from './recording.ts';
-import type { Half, Happening } from './recording.ts';
+import type { Half, What } from './recording.ts';
 import { added, card, still, working } from './screen.ts';
 import { situation } from './situations.ts';
 import type { Card, SituationName } from './situations.ts';
@@ -99,7 +99,6 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
 
   let began = Date.now();
   const now = (): number => Date.now() - began;
-  type What = Happening extends infer H ? H extends Happening ? Omit<H, 'at' | 'side'> : never : never;
   const note = (what: What, at = now()): void => { half.happenings.push({ at, side, ...what }); };
   const chat: { from: string, text: string }[] = [];
   let heard = 0, sent = 0, drawn = 0, shown = '', was = '', carded = '', cut = false, told = false;

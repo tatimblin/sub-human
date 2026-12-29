@@ -19,6 +19,8 @@ export type Happening = { at: number, side: Side } & (
   | { kind: 'card', text: string }
   | { kind: 'note', text: string });
 
+/** A happening before it has a time and a side. */
+export type What = Happening extends infer H ? H extends Happening ? Omit<H, 'at' | 'side'> : never : never;
 export type End = 'done' | 'gave up' | 'ran out' | 'alone';
 /** One side of an experiment, as its computer hands it over. */
 export interface Half { side: Side, name: string, end: End, why: string, happenings: Happening[], turns: number, tokens: number, usd: { claude: number, person: number }, broke: string | null }
