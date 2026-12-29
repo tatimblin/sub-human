@@ -210,6 +210,30 @@ header lists the options. What exists is the first scenario; the rest of the gat
   traffic goes through it, and what comes out of it is checked data.
 - **`--rehearse`** runs all of it with a scripted model, free: it checks the script and the plugin's mechanics, not Claude.
 
+### User research (`node scripts/study.ts`)
+
+Scored runs ask whether a set thing works. A study asks what it is like to use sub-human, and finds what nobody thought
+to test. Its header lists the commands and options.
+
+- **An experiment** is one situation (`scripts/study/situations.ts`) played once: the first invite, an expired one, a link a
+  chat app cut, two terminals on one computer, a laptop that sleeps, coming back the next day, and more. Two people take
+  part, each a separate Claude with no tools that knows only its own card and sees only its own screen and a chat
+  (`person.ts`, `people.ts`). They type, press, click, copy, paste, wait and give up, and say what they think as they go.
+  Their Claude Code sessions and the plugin are real, and so are the clicks and copies.
+- **The moderator** is a script (`experiment.ts`): it sets the scene, keeps the clock and the limits, and never helps.
+- **Counted, not judged** (`recording.ts`): steps, commands, questions put to a person, seconds waiting, words of
+  sub-human's to read, dead ends, times they had to go and find out, and acts done while confused, annoyed or stuck.
+- **Researchers** (`researcher.ts`): two for each recording, each alone, told neither the version nor what the other found.
+  What they saw is kept apart from what they conclude; a note whose quote isn't in the recording is dropped by the script,
+  and so is a conclusion with no note left. `sum` sorts the problems into themes; the script counts the sessions.
+- **It leaves the computer alone:** throwaway projects and sub-human homes, a clipboard of its own, no settings, memory or
+  installed plugin of the person's read or written, and a list of what may be typed. One note stays: Claude Code
+  remembers in `~/.claude.json` that the study's few folders under `/tmp` are trusted. Installing sub-human needs a
+  Claude Code config of the study's own (`--profile`), signed in once.
+- **What it can't show:** a Claude playing a person is not a person. It finds what stands in the way; whether people want
+  sub-human, and how it feels to them, only people can say.
+- Recordings hold what was on someone's screen. They stay in the study's folder, outside the repo.
+
 ## 10. Budgets and conventions
 
 - The CI suite (layers 1–5) runs in under 60 s. There is no network beyond loopback, and no real Claude.

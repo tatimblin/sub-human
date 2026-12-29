@@ -104,11 +104,13 @@ export async function playHalf(o: Half): Promise<Ended> {
   }
 }
 
+/** What getting into the room needs to know; `names` when they aren't the live runs' own. */
+export type Entering = Pick<Half, 'side' | 'apart' | 'via' | 'guard'> & { names?: Readonly<Record<Side, string>> };
 type Tell = ReturnType<typeof marks>['tell'];
 type Hear = ReturnType<typeof marks>['hear'];
 
 /** The first thing `find` finds in the plugin's lines, or the plugin failed at `what`. */
-async function line<T>(o: Half, s: Session, find: (text: string) => T | null, what: string, ms = SETUP): Promise<T> {
+export async function line<T>(o: Entering, s: Session, find: (text: string) => T | null, what: string, ms = SETUP): Promise<T> {
   for (const until = Date.now() + ms; Date.now() < until; await sleep(400)) {
     o.guard();
     for (const l of s.facts().lines) { const got = find(l.text); if (got !== null) return got; }
@@ -117,11 +119,11 @@ async function line<T>(o: Half, s: Session, find: (text: string) => T | null, wh
   throw new Failed(`${what} on the ${o.side}${drew === undefined ? '; sub-human drew no line' : `; its last line: ${drew}`}`);
 }
 
-async function openRoom(o: Half, s: Session, tell: Tell, hear: Hear): Promise<void> {
-  await s.type('/room');
+export async function openRoom(o: Entering, s: Session, tell: Tell, hear: Hear): Promise<void> {
+  await s.type(o.names ? `/room ${o.names.host}` : '/room');
   const code = await line(o, s, l => CODE.exec(l)?.[0] ?? null, '/room opened no room');
   if (o.apart) {
-    await s.type(`/room invite ${NAMES.guest} --${o.via}`);
+    await s.type(`/room invite ${(o.names ?? NAMES).guest} --${o.via}`);
     await tell('invite', await line(o, s, inviteIn, '/room invite made no invite'));
     const check = await hear('check', SETUP * 2);
     let card: string | null = null;
@@ -133,17 +135,18 @@ async function openRoom(o: Half, s: Session, tell: Tell, hear: Hear): Promise<vo
   await hear('in', SETUP * 2);
 }
 
-async function joinRoom(o: Half, s: Session, tell: Tell, hear: Hear): Promise<void> {
+export async function joinRoom(o: Entering, s: Session, tell: Tell, hear: Hear): Promise<void> {
+  const name = (o.names ?? NAMES).guest;
   if (o.apart) {
     const invite = inviteIn(await hear('invite', SETUP * 2));
     if (invite === null) throw new Void('what the host sent is no invite');
-    await s.type(`/room join ${invite} ${NAMES.guest}`);
+    await s.type(`/room join ${invite} ${name}`);
     await tell('check', await line(o, s, l => checksIn(l, CODE.exec(invite)?.[0] ?? '')[0] ?? null, '/room join showed no check string'));
   } else {
     await hear('room', SETUP * 2);
-    await s.type(`/room ${NAMES.guest}`);
+    await s.type(`/room ${name}`);
   }
-  await line(o, s, l => (new RegExp(`in ${CODE.source} as ${NAMES.guest}\\b`).test(l) ? l : null), 'nobody joined');
+  await line(o, s, l => (new RegExp(`in ${CODE.source} as ${name}\\b`).test(l) ? l : null), 'nobody joined');
   await tell('in');
 }
 
