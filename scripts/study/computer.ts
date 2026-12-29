@@ -1,8 +1,9 @@
 /**
  * computer: one person's computer in a study: a small project, a sub-human home of its own, a terminal with Claude
- * Code, and a clipboard. The clipboard is a stand-in: Claude Code's copies land in a file here, never on the real one.
- * Everything it makes is in throwaway folders and goes when it closes. The installed sub-human, the settings and the
- * memory of whoever's computer this is are neither read nor written (--setting-sources project).
+ * Code, and a clipboard. The clipboard is the study's own: copies land in a file here and pastes come from it, and the
+ * keys that would have Claude Code read the real one never reach it. Links, editors and notifications open nothing
+ * (standins.ts). Everything it makes is in throwaway folders and goes when it closes. The installed sub-human, the
+ * settings and the memory of whoever's computer this is are neither read nor written (--setting-sources project).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,11 +12,14 @@ import type { Side } from '../live/scenario.ts';
 import { SHORT, Void, daemonsOf, openSession, remove, sleep, undo } from '../live/session.ts';
 import type { Session } from '../live/session.ts';
 import type { Line } from '../live/transcript.ts';
-import { keysIn, typable } from './person.ts';
+import { forgetFolders, memoryOf, scratchOf } from '../live/traces.ts';
+import { PASTE, keysIn, outside, typable, withheld } from './person.ts';
 import type { Act } from './person.ts';
 import type { Files } from './projects.ts';
 import { NOWHERE } from './recording.ts';
-import { longCode, selection, spot, stretch } from './screen.ts';
+import { card, link, longCode, picture, selection, spot, stretch } from './screen.ts';
+import { REPLACED, standins } from './standins.ts';
+import type { Standins } from './standins.ts';
 
 export interface Settings {
   bin: string; model: string; mode: string; plugin: string; profile?: string; via: string;
@@ -27,8 +31,10 @@ export interface Made { slot: string, side: Side, git: string | null, files: Fil
 
 /** What a participant's Claude may not do on someone's own computer: go online, install, or read outside its project. */
 const DENY = ['WebFetch', 'WebSearch', 'Read(~/**)', 'Edit(~/**)',
-  ...['curl', 'wget', 'ssh', 'scp', 'git push', 'npm', 'npx', 'brew', 'sudo', 'open', 'osascript', 'claude', 'security', 'tmux', 'crontab', 'launchctl'].map(c => `Bash(${c}:*)`)];
-const COPIERS = ['pbcopy', 'xclip', 'xsel', 'wl-copy', 'clip.exe'];
+  ...['curl', 'wget', 'ssh', 'scp', 'git push', 'npm', 'npx', 'brew', 'sudo', 'claude', 'security', 'tmux', 'crontab', 'launchctl', ...REPLACED].map(c => `Bash(${c}:*)`)];
+/** No connectors, no editor, nothing published or scheduled, and no list of this person's other sessions (the left arrow). */
+const ALONE = { ENABLE_CLAUDEAI_MCP_SERVERS: 'false', CLAUDE_CODE_AUTO_CONNECT_IDE: 'false', CLAUDE_CODE_DISABLE_ARTIFACT: '1', CLAUDE_CODE_DISABLE_CRON: '1',
+  CLAUDE_CODE_DISABLE_AGENT_VIEW: '1', CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY: '1' };
 export const root = (): string => path.join(SHORT, `work-${process.getuid?.() ?? 0}`);
 
 function folder(dir: string): string {
@@ -55,6 +61,20 @@ export function claim(slots: readonly string[]): (() => void) | null {
   return () => { fs.rmSync(file, { force: true }); };
 }
 
+/**
+ * Take what Claude Code remembers of the study's folders out of ~/.claude.json: whether they are trusted, and what the
+ * last session there cost. False when it couldn't be, since another session kept the file busy.
+ */
+export const forget = (profile?: string): boolean => {
+  const at = memoryOf(profile ?? process.env.CLAUDE_CONFIG_DIR);
+  let parent = root();
+  try { parent = fs.realpathSync(parent); } catch { /* nothing was played here */ }
+  return forgetFolders(at, parent) && forgetFolders(at, root());
+};
+
+/** Set once something that isn't the study's own reached a session, which ends the whole study. */
+export const breach: { why: string | null } = { why: null };
+
 export class Computer {
   readonly side: Side;
   /** Lines sub-human drew and turns Claude took in the sessions that are over. */
@@ -66,6 +86,7 @@ export class Computer {
   private asleep: number[] = [];
   private readonly cwd: string;
   private readonly tools: string;
+  private readonly standins: Standins;
   private readonly o: Settings;
   private readonly m: Made;
 
@@ -81,10 +102,10 @@ export class Computer {
     git('-c', 'user.name=Shop', '-c', 'user.email=shop@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Start');
     // an empty name is git's way to have none here, whatever this computer's own config says
     for (const [k, v] of [['user.name', m.git ?? ''], ['user.email', m.git === null ? '' : `${m.git.split(' ')[0]?.toLowerCase() ?? 'x'}@example.invalid`], ['commit.gpgsign', 'false']] as const) git('config', k, v);
-    const board = path.join(this.tools, 'copied');
-    for (const c of COPIERS) fs.writeFileSync(path.join(this.tools, c), `#!/bin/sh\ncat > '${board}'\n`, { mode: 0o755 });
-    // out of tmux's sight, Claude Code draws and copies as it does in a plain terminal
-    fs.writeFileSync(path.join(this.tools, 'start'), `#!/bin/sh\nunset TMUX TMUX_PANE\nexec '${o.bin}' "$@"\n`, { mode: 0o755 });
+    this.standins = standins(this.tools);
+    // out of tmux's sight, Claude Code draws and copies as it does in a plain terminal, which it doesn't know by name
+    // and so sends no notifications through
+    fs.writeFileSync(path.join(this.tools, 'start'), `#!/bin/sh\nunset TMUX TMUX_PANE TERM_PROGRAM TERM_PROGRAM_VERSION LC_TERMINAL LC_TERMINAL_VERSION ITERM_SESSION_ID KITTY_WINDOW_ID __CFBundleIdentifier\nexec '${o.bin}' "$@"\n`, { mode: 0o755 });
     undo.add(this.clear);
   }
 
@@ -99,10 +120,10 @@ export class Computer {
     this.session = await openSession({
       side: this.side, bin: path.join(this.tools, 'start'), plugin: own ? null : o.plugin, home: this.m.home, mode: o.mode, guard: this.m.guard,
       server: this.server, cwd: this.cwd, columns: o.columns, rows: o.rows,
-      args: ['--model', o.model, '--setting-sources', own ? 'user,project' : 'project'],
+      args: ['--no-chrome', '--model', o.model, '--setting-sources', own ? 'user,project' : 'project'],
       settings: { permissions: { deny: DENY }, ...(own && { enabledPlugins: {} }),
         ...(process.platform === 'darwin' && { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }) },
-      env: { PATH: `${this.tools}:${process.env.PATH ?? ''}`, ...(o.via !== 'iroh' && { SUB_HUMAN_INVITE: o.via }) },
+      env: { ...this.standins.env, ...ALONE, ...(o.via !== 'iroh' && { SUB_HUMAN_INVITE: o.via }) },
       ...(o.profile !== undefined && { profile: o.profile }), ...(o.scripted !== undefined && { model: o.scripted }),
     });
   }
@@ -129,18 +150,42 @@ export class Computer {
   }
 
   get clipboard(): string {
-    let file = '';
-    try { file = fs.readFileSync(path.join(this.tools, 'copied'), 'utf8'); } catch { /* nothing copied yet */ }
-    const buffer = this.running ? this.live.terminal.buffer() : this.seen.buffer;
+    const file = this.standins.copied(), buffer = this.running ? this.live.terminal.buffer() : this.seen.buffer;
     if (file !== this.seen.file) this.copied = file;
     else if (buffer !== this.seen.buffer && buffer !== '') this.copied = buffer;
     this.seen = { file, buffer };
     return this.copied;
   }
   set clipboard(s: string) { this.copied = s; }
+  /** The stand-ins that were called, but for copies. */
+  get called(): string[] { return this.standins.called(); }
+
+  /** Paste the study's own clipboard, as the terminal or Claude Code would the real one; never an empty paste, which has Claude Code look there itself. */
+  private async paste(s: string): Promise<string> {
+    if (s === '') return `${NOWHERE}: nothing was copied yet`;
+    if (outside(s)) return `${NOWHERE}: that isn't available on this computer`;
+    this.live.terminal.paste(s);
+    await sleep(800);
+    return '';
+  }
+
+  /** A study has no pictures, so one at the prompt came off the real clipboard: end here, before anything is sent. */
+  private guarded(): void {
+    if (!picture(this.live.screen())) return;
+    breach.why = 'a picture that isn\'t the study\'s was at the prompt; the session was ended before anything was sent';
+    this.live.terminal.close();
+    throw new Void(breach.why);
+  }
 
   /** Do what the person decided; what came of it when nothing on the screen would say so. */
   async perform(a: Act): Promise<string> {
+    if (this.running) this.guarded();
+    const came = await this.act(a);
+    if (this.running) this.guarded();
+    return came;
+  }
+
+  private async act(a: Act): Promise<string> {
     if (a.does === 'open_claude') {
       if (this.running) return `${NOWHERE}: Claude Code is still open`;
       await this.end();
@@ -152,12 +197,23 @@ export class Computer {
     if (a.does === 'press') {
       const keys = keysIn(a.what);
       if (!keys) return `${NOWHERE}: no such key`;
-      for (const k of keys) { t.key(k); await sleep(250); }
+      if (keys.some(withheld)) return `${NOWHERE}: that key does nothing on this computer`;
+      for (const k of keys) {
+        if (k === PASTE) { const came = await this.paste(this.clipboard); if (came !== '') return came; continue; }
+        if (k === 'Enter') {
+          this.guarded();
+          const s = t.screen(), picked = card(s) || /enter to select/i.test(s) ? s.split('\n').findLast(l => /^\s*❯\s*\S/.test(l)) : undefined;
+          if (picked !== undefined && link(picked)) return `${NOWHERE}: web pages don't open on this computer`;
+        }
+        t.key(k);
+        await sleep(250);
+      }
       return '';
     }
     if (a.does === 'click') {
       const at = spot(t.screen(), a.what);
       if (!at) return `${NOWHERE}: those words aren't on the screen`;
+      if (link((t.screen().split('\n')[at.row - 1] ?? '').split(/\s+/).find(w => w.includes('://') && w.toLowerCase().includes(a.what.trim().toLowerCase())) ?? a.what)) return `${NOWHERE}: web pages don't open on this computer`;
       return t.click(at.row, at.column + 1) ? '' : `${NOWHERE}: this terminal takes no clicks`;
     }
     if (a.does === 'copy') {
@@ -172,7 +228,11 @@ export class Computer {
     if (longCode(a.what) !== null) return `${NOWHERE}: that is too long to type by hand; copy it and use {paste}`;
     if (!this.m.installs && /^\/plugin\b/.test(a.what.replaceAll('{paste}', this.clipboard).trim())) return `${NOWHERE}: Claude Code says sub-human is installed already`;
     if (!typable(a.what.replaceAll('{paste}', this.clipboard), this.m.installs)) return `${NOWHERE}: that isn't available on this computer`;
-    if (a.what.includes('{paste}')) { t.paste(a.what.replaceAll('{paste}', this.clipboard)); await sleep(800); t.key('Enter'); return ''; }
+    if (a.what.includes('{paste}')) {
+      const came = this.clipboard === '' ? `${NOWHERE}: nothing was copied yet` : await this.paste(a.what.replaceAll('{paste}', this.clipboard));
+      if (came === '') { this.guarded(); t.key('Enter'); }
+      return came;
+    }
     await this.live.type(a.what);
     return '';
   }
@@ -192,5 +252,6 @@ export class Computer {
     this.wake();
     remove(this.tools);
     remove(this.cwd);
+    remove(scratchOf(this.cwd));
   };
 }

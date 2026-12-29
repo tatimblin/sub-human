@@ -21,7 +21,7 @@ import type { Who } from './people.ts';
 import { mind } from './person.ts';
 import type { Mind, View } from './person.ts';
 import { PROJECTS } from './projects.ts';
-import { milestones } from './recording.ts';
+import { joining, milestones } from './recording.ts';
 import type { Half, What } from './recording.ts';
 import { added, card, still, working } from './screen.ts';
 import { situation } from './situations.ts';
@@ -48,6 +48,8 @@ export interface Playing extends Settings {
 }
 
 const STEPS = 34, LOOK = 700, AGAIN = 5;
+/** How long a join that someone set off and turned away from is watched to its end. */
+const LATE = 90_000;
 const SETUP = 180_000;
 
 /** The question a card on the screen asks: the lines above its choices. */
@@ -105,6 +107,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
   const news: string[] = [];
   const fired = new Set<number>();
   let awake: Promise<void> | null = null, back = 0;
+  const midway = (): boolean => joining(half.happenings.flatMap(h => (h.kind === 'line' ? [h.text] : [])));
 
   /** Look at everything that may have changed, and write it down. */
   const look = async (): Promise<void> => {
@@ -166,7 +169,8 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
   } finally {
     await put('over', '1').catch(() => undefined);
     const f = pc.facts();
-    for (const l of f.lines.slice(drawn)) note({ kind: 'line', text: l.text });
+    // said after the last look at the screen, so a reader of the script would miss it
+    for (const l of f.lines.slice(drawn)) { note({ kind: 'line', text: l.text }); note({ kind: 'note', text: `sub-human said, at the very end: ${l.text}` }); }
     half.turns = f.turns; half.tokens = f.tokens;
     await pc.end();
     half.usd.claude = pc.facts().usd;
@@ -226,7 +230,9 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
         note({ kind: 'act', act, came: '' }, at);
         half.end = act.does === 'done' ? 'done' : 'gave up';
         half.why = act.what;
-        await put('idle', '1');
+        const early = act.does === 'done' && midway();
+        if (early) note({ kind: 'note', text: `${who.name} stopped here; sub-human was still getting them into the room` });
+        await put('idle', early ? '0' : '1');
         if (alone || act.does === 'give_up' || again >= AGAIN || !await stirred(until)) return;
         again++;
         half.end = 'ran out';
@@ -260,15 +266,22 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
 
   /** After "done": whether something new asks for this person again, before both are finished. */
   async function stirred(until: number): Promise<boolean> {
-    let calm = 0;
+    let calm = 0, open = midway();
+    const from = Date.now();
     while (Date.now() < until) {
       await sleep(LOOK);
       await look();
       o.guard();
+      // a join under way ends in the recording, whatever they believed when they stopped
+      if (open && (!midway() || Date.now() - from > LATE)) {
+        if (midway()) note({ kind: 'note', text: `${who.name} still wasn't in ${LATE / 1000} seconds later` });
+        open = false;
+        await put('idle', '1');
+      }
       if (news.length > 0) return true;
       if (carded !== '' && !working(pc.screen())) { news.push('Something on your screen asks you a question.'); return true; }
       if (await get('over') !== null) return false;
-      calm = await get('idle') === '1' && !working(pc.screen()) ? calm + 1 : 0;
+      calm = !open && await get('idle') === '1' && !working(pc.screen()) ? calm + 1 : 0;
       if (calm * LOOK > 8000) return false;
     }
     return false;

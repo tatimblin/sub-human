@@ -2,17 +2,22 @@
 // Claude Code and tmux: node scripts/study.ts run DIR --plugin REF --rehearse).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
+import { forgetFolders, forgetPrompts } from '../live/traces.ts';
 import { parseBatch, usual } from '../study.ts';
 import { asked } from '../study/experiment.ts';
-import { keysIn, parseAct, typable } from '../study/person.ts';
+import { PASTE, keysIn, outside, parseAct, typable, withheld } from '../study/person.ts';
 import type { Act } from '../study/person.ts';
-import { clean, friction, milestones, parseHalf, script } from '../study/recording.ts';
+import { clean, friction, joining, milestones, parseHalf, script, tooSoon } from '../study/recording.ts';
 import type { Half, Happening, What } from '../study/recording.ts';
 import { rank, report, resultOf, sure } from '../study/report.ts';
 import { parseReading, quoted } from '../study/researcher.ts';
-import { added, card, longCode, selection, spot, still, stretch } from '../study/screen.ts';
+import { added, card, link, longCode, picture, selection, spot, still, stretch } from '../study/screen.ts';
 import { SITUATIONS, isSituation, situation } from '../study/situations.ts';
+import { standins } from '../study/standins.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 's', thinks: 't', feels, does, what, until: '' });
 const at = (ms: number, side: 'host' | 'guest', what: What): Happening => ({ at: ms, side, ...what });
@@ -102,7 +107,7 @@ test('themes: sessions are counted from the notes, by both researchers or one, a
   assert.deepEqual(ranked.map(r => [r.title, r.sessions, r.both, r.cost, sure(r)]), [['big', [1, 2], 1, 5, 'low'], ['small', [3], 0, 1, 'low']]);
   const result = resultOf({ id: 1, situation: 'first-invite', host: 'ann', guest: 'bob' }, joined, { at: '', plugin: '1.1.3', hash: 'h', study: 's', claude: 'c', model: 'm', computers: 1 });
   assert.deepEqual([result.seconds, result.broke, Math.round(result.usd * 10)], [17, null, 6]);
-  assert.match(report([result], reads, { themes, next: [] }), /\| first-invite \| 1 \| 2 of 2 \| 0\.2 \|[^]*### 1\. big[^]*Seen in 2 of 1/);
+  assert.match(report([result], reads, { themes, next: [] }), /\| first-invite \| 1 \| 2 of 2 \| 0 \| 0\.2 \|[^]*### 1\. big[^]*Seen in 2 of 1/);
 });
 
 test('situations: each card gives a goal and never names a command but /room itself', () => {
@@ -110,4 +115,53 @@ test('situations: each card gives a goal and never names a command but /room its
     const { host, guest } = situation(name).cards;
     for (const c of [host, guest]) assert.ok(!/\/room \w|let in|check string|paste/i.test(c.goal), name);
   }
+});
+
+test('ways out: pasting is the study\'s own, and keys, mentions and pages that lead to the rest of the computer go nowhere', () => {
+  for (const key of ['ctrl+v', 'cmd+v', 'ctrl+shift+v', 'shift+insert', '^v', 'alt+v']) assert.deepEqual(keysIn(key), [PASTE], key);
+  assert.deepEqual(keysIn('ctrl+v enter'), [PASTE, 'Enter']);
+  assert.deepEqual(['ctrl+g', 'ctrl+r', 'ctrl+z', 'ctrl+x', 'ctrl+c'].map(k => withheld(keysIn(k)?.[0] ?? '')), [true, true, true, false, false]);
+  for (const s of ['look at @~/notes.md', '@/etc/hosts', '@../x', 'see /Users/me/a.png']) assert.ok(outside(s) && !typable(s, false), s);
+  for (const s of ['look at @README.md', 'add /orders to the api', 'ann@example.com']) assert.ok(!outside(s), s);
+  assert.ok(link('❯ Open homepage') && link('https://github.com/x/y') && !link('❯ 1. Let in') && !link('iroh://ab/vole-1#x'));
+  assert.ok(picture('❯ [Image #1] hello') && !picture('an image'));
+});
+
+test('stand-ins: copies land in the study\'s own file, reads come from it, and what would open something only leaves a note', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'standins-'));
+  try {
+    const s = standins(dir), run = (cmd: string, input = ''): { status: number | null, out: string } => { const r = spawnSync('/bin/sh', ['-c', cmd], { env: s.env, input, encoding: 'utf8' }); return { status: r.status, out: r.stdout }; };
+    for (const copy of ['pbcopy', 'xclip -selection clipboard', 'xsel --clipboard --input', 'wl-copy']) { run(copy, copy); assert.equal(s.copied(), copy); }
+    assert.deepEqual(s.called(), []);
+    for (const paste of ['pbpaste', 'xclip -selection clipboard -o', 'xsel --clipboard --output', 'wl-paste --no-newline']) assert.equal(run(paste).out, 'wl-copy', paste);
+    assert.equal(run('xclip -selection clipboard -t image/png -o').status, 1);
+    assert.equal(run('open https://example.com').status, 1);
+    assert.equal(run('osascript -e "the clipboard"').status, 1);
+    assert.ok(s.called().includes('open https://example.com') && run('$EDITOR x').status === 1);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
+
+test('finished too soon: a join is under way until sub-human says they are in or it says no, whatever someone believes', () => {
+  const tell = 'Tell the host: 1111-2222. Waiting to be let into vole-8126…', isIn = 'You\'re in vole-8126 as bob.';
+  assert.deepEqual([[], [tell], [tell, isIn], [tell, 'Nobody joined. It expired.'], [tell, isIn, tell]].map(joining), [false, true, false, false, true]);
+  assert.deepEqual(tooSoon(joined.flatMap(h => h.happenings)), []);
+  const early = joined.flatMap(h => h.happenings.map(x => (x.kind === 'act' && x.act.does === 'done' ? { ...x, at: 11_000 } : x)));
+  assert.deepEqual(tooSoon(early), ['guest']);
+  assert.deepEqual(tooSoon(early.filter(x => x.kind !== 'line')), ['guest']);
+});
+
+test('traces: only this session\'s prompts and this study\'s folders go; a busy file is left as it is', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'traces-'));
+  try {
+    const history = path.join(dir, 'history.jsonl'), config = path.join(dir, '.claude.json');
+    const mine = '{"display":"about session-1","sessionId":"other"}';
+    fs.writeFileSync(history, `${mine}\n{"display":"x","sessionId":"session-1"}\n`);
+    fs.writeFileSync(config, JSON.stringify({ theme: 'dark', projects: { '/tmp/work-1/1-host': {}, '/home/me': { a: 1 } } }), { mode: 0o600 });
+    assert.ok(forgetPrompts(dir, 'session-1') && forgetFolders(config, '/tmp/work-1'));
+    assert.equal(fs.readFileSync(history, 'utf8'), `${mine}\n`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(config, 'utf8')), { theme: 'dark', projects: { '/home/me': { a: 1 } } });
+    assert.equal(fs.statSync(config).mode & 0o777, 0o600);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['.claude.json', 'history.jsonl']);
+    assert.ok(forgetFolders(path.join(dir, 'none.json'), '/tmp/work-1'));
+  } finally { fs.rmSync(dir, { recursive: true }); }
 });

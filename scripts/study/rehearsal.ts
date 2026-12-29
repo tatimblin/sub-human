@@ -10,7 +10,7 @@ import { card } from './screen.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 'a scripted look', thinks: 'a scripted thought', feels, does, what, until: '' });
 
-export function rules(side: Side, installed: boolean): Mind {
+export function rules(side: Side, installed: boolean, alone: boolean): Mind {
   let ready = installed, pasted = '', told = false, asked = false;
   return (v: View) => {
     const s = v.screen, did = (t: string): boolean => v.before.some(b => b.includes(t));
@@ -25,17 +25,18 @@ export function rules(side: Side, installed: boolean): Mind {
         return act('type', '/plugin install sub-human@sub-human');
       }
       if (invite !== undefined && invite !== pasted && !/ in \w+-\d{4} as .*with/.test(s)) {
-        if (/This session is in/.test(s)) return act('type', '/room leave');
         if (v.copied !== invite) return act('copy_chat', invite);
         pasted = invite;
-        return act('type', '{paste}');
+        return act('press', 'ctrl+v enter');
       }
       const check = /Tell the host: (\S+)\./.exec(s)?.[1];
       if (check !== undefined && !told) { told = true; return act('chat', `It says ${check}`); }
       if (/(?:expired|did not join|Nobody joined)/i.test(s) && !asked) { asked = true; return act('chat', 'It did not work. Can you send me another one?', 'confused'); }
-      if (s.includes('[ Invite someone ]')) return act('click', 'Invite someone');
+      if (/so it joined no other/.test(s) && !did('/room leave')) { pasted = ''; return act('type', '/room leave'); }
+      if (side === 'host' && s.includes('[ Invite someone ]')) return act('click', 'Invite someone');
       if (s.includes('Invite copied') && (!did('{paste}') || (v.chat.at(-1)?.text.includes('another one') === true))) return act('chat', '{paste}');
-      if (/Room (?:[●○◐◌]|empty)/.test(s)) return did('say hello') ? act('done', 'it all shows on my screen') : act('type', 'say hello');
+      if (s.lastIndexOf('Tell the host:') > s.lastIndexOf('You\'re in ')) return v.seconds > 200 ? act('give_up', 'nobody lets me in', 'stuck') : act('wait', '10');
+      if (/Room [●○◐◌]/.test(s) || (alone && s.includes('Room empty'))) return did('say hello') ? act('done', 'it all shows on my screen') : act('type', 'say hello');
       if (side === 'host' && !did('/room') && !/Room /.test(s)) return act('type', '/room');
       return v.seconds > 100 ? act('give_up', 'nothing more happens', 'stuck') : act('wait', '10');
     };
@@ -43,5 +44,8 @@ export function rules(side: Side, installed: boolean): Mind {
   };
 }
 
-/** A Claude that only says it did it. */
-export const reply: Reply = () => [{ say: 'Done.' }];
+/** A Claude that only says it did it, but for "run: COMMAND", which it tries to (check.ts). */
+export const reply: Reply = ({ last }) => {
+  const command = last.kind === 'prompt' ? /^run: (.+)/.exec(last.text.trim())?.[1] : undefined;
+  return command === undefined ? [{ say: 'Done.' }] : [{ tool: 'Bash', input: { command, description: 'What was asked' } }];
+};

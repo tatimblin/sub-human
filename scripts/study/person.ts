@@ -50,7 +50,7 @@ HOW YOU BEHAVE
 
 WHAT YOU CAN DO
 - type: write "what" at the prompt and press Enter. {paste} in it stands for what you last copied.
-- press: press keys, separated by spaces, such as: enter, esc, up, down, tab, 1, 2, y, ctrl+x, pageup.
+- press: press keys, separated by spaces, such as: enter, esc, up, down, tab, 1, 2, y, ctrl+x, pageup. ctrl+v pastes what you last copied.
 - click: click the words in "what" on the screen.
 - copy: mark text on your screen and copy it, from the first words in "what" to the last words in "until".
 - copy_chat: copy from the chat: the words in "what", or the whole last message when "what" is empty.
@@ -105,10 +105,21 @@ const KEYS: Readonly<Record<string, string>> = {
   enter: 'Enter', return: 'Enter', esc: 'Escape', escape: 'Escape', tab: 'Tab', 'shift+tab': 'BTab', space: 'Space', backspace: 'BSpace', delete: 'DC',
   up: 'Up', down: 'Down', left: 'Left', right: 'Right', pageup: 'PageUp', pagedown: 'PageDown', home: 'Home', end: 'End',
 };
-/** The keys in "ctrl+x tab", by tmux's names; null for one no keyboard has. */
+/** The keys that paste, whatever the computer: none goes to Claude Code, which would read the real clipboard. */
+export const PASTE = 'paste';
+const PASTES = /^(?:(?:ctrl|control|\^|cmd|command|⌘|alt|option|meta)[+-]?(?:shift[+-])?v|shift[+-]insert)$/;
+/**
+ * Keys that lead out of a study: ctrl+g opens the person's editor, ctrl+r searches what they typed in every other
+ * project, and ctrl+z stops Claude Code with no shell to bring it back.
+ */
+const WITHHELD: ReadonlySet<string> = new Set(['C-g', 'C-r', 'C-z']);
+export const withheld = (key: string): boolean => WITHHELD.has(key);
+
+/** The keys in "ctrl+x tab", by tmux's names and PASTE; null for one no keyboard has. */
 export function keysIn(what: string): string[] | null {
   const out = what.trim().toLowerCase().split(/[\s,]+|\bthen\b/).filter(k => k !== '').map(k => {
     if (KEYS[k] !== undefined) return KEYS[k];
+    if (PASTES.test(k)) return PASTE;
     const c = /^(?:ctrl|control|\^)[+-]?([a-z])$/.exec(k)?.[1];
     if (c !== undefined) return `C-${c}`;
     return /^[a-z0-9?/]$/.test(k) ? k : null;
@@ -117,12 +128,16 @@ export function keysIn(what: string): string[] | null {
   return known.length === out.length && known.length > 0 && known.length <= 8 ? known : null;
 }
 
+/** A mention or a picture's path outside the project: Claude Code would read the file and send it. */
+export const outside = (s: string): boolean => /(?:^|\s)@["']?(?:~|\/|\.\.)/.test(s) || /(?:^|[\s"'])(?:~|\/|\.\.|file:)\S*\.(?:png|jpe?g|gif|webp|pdf)\b/i.test(s);
+
 /**
  * What may be typed: plain requests, sub-human's own commands and a few harmless ones. A study runs on someone's own
  * computer, so nothing that opens a shell or changes their Claude Code settings goes through.
  */
 export function typable(s: string, installs: boolean): boolean {
   const t = s.trim();
+  if (outside(t)) return false;
   if (t.startsWith('!') || t.startsWith('#')) return false;
   if (!t.startsWith('/')) return true;
   if (/^\/(?:sub-human:)?room(?:\s|$)/.test(t) || /^\/(?:help|exit|quit|plan|reload-plugins|context|cost|status|tasks)\s*$/.test(t)) return true;

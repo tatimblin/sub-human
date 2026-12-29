@@ -54,5 +54,11 @@ export function added(was: string, now: string): string[] {
   }).map(l => l.trimEnd());
 }
 
+/** Words that lead to a web page: an address, or a choice that opens one. */
+export const link = (words: string): boolean => /^\s*\S*https?:\/\/\S+\s*$/i.test(words) || /\bopen (?:the |its |plugin )?(?:homepage|home page|repository|repo|web ?page|website|link|in (?:the |your )?browser)\b/i.test(words);
+
+/** Claude Code shows a picture at its prompt as [Image #1]. */
+export const picture = (screen: string): boolean => /\[Image #\d+\]/.test(screen);
+
 /** Codes nobody types by hand: a run of 40 or more characters with no space. */
 export const longCode = (s: string): string | null => /\S{40,}/.exec(s)?.[0] ?? null;

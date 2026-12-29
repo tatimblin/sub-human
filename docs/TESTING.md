@@ -226,10 +226,20 @@ to test. Its header lists the commands and options.
 - **Researchers** (`researcher.ts`): two for each recording, each alone, told neither the version nor what the other found.
   What they saw is kept apart from what they conclude; a note whose quote isn't in the recording is dropped by the script,
   and so is a conclusion with no note left. `sum` sorts the problems into themes; the script counts the sessions.
-- **It leaves the computer alone:** throwaway projects and sub-human homes, a clipboard of its own, no settings, memory or
-  installed plugin of the person's read or written, and a list of what may be typed. One note stays: Claude Code
-  remembers in `~/.claude.json` that the study's few folders under `/tmp` are trusted. Installing sub-human needs a
-  Claude Code config of the study's own (`--profile`), signed in once.
+- **What people believe and what is so** are both kept: a join someone turned away from is watched to its end, and a
+  person who said they were finished before anyone was in is counted as too soon.
+- **It leaves the computer alone:** throwaway projects and sub-human homes, no settings, memory or installed plugin of the
+  person's read or written, and a list of what may be typed. The clipboard is the study's own. On a Mac, Claude Code can
+  read the real one with no program that could be replaced, when ctrl+v or an empty paste reaches it, so neither ever
+  does; the study pastes from its own. Links, editors and notifications meet programs that open nothing
+  (`standins.ts`), and the keys that lead to an editor, to prompts typed in other projects or to other sessions are
+  withheld. A picture at a prompt can only have come from outside, and ends the study before anything is sent.
+- **It takes its traces out again** (`scripts/live/traces.ts`): each session's record and its lines in Claude Code's
+  `history.jsonl`, and what `~/.claude.json` remembers of the study's folders, under the locks Claude Code itself uses.
+  Installing sub-human needs a Claude Code config of the study's own (`--profile`), signed in once.
+- **`check` before the first real session on a computer:** free, with the scripted model. It tries those ways out, plays
+  a first invite, looks for anything left behind and, on a Mac, asks macOS how often the clipboard was written, never what is
+  on it. `practice` runs it, then four real experiments and their readings under one cap, and stops where the check fails.
 - **What it can't show:** a Claude playing a person is not a person. It finds what stands in the way; whether people want
   sub-human, and how it feels to them, only people can say.
 - Recordings hold what was on someone's screen. They stay in the study's folder, outside the repo.

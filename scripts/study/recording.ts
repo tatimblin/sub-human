@@ -66,19 +66,37 @@ export function friction(h: Half): Friction {
 }
 
 const CODE = String.raw`[a-z]+-\d{4}`;
-const SIGNS: readonly [Milestone, (x: Happening) => boolean][] = [
+/** From "Tell the host" until sub-human says they are in, or that nothing came of it. */
+export function joining(lines: readonly string[]): boolean {
+  const asked = lines.findLastIndex(l => l.startsWith('Tell the host:'));
+  return asked >= 0 && !lines.slice(asked + 1).some(l => new RegExp(`\\bin ${CODE} as `).test(l) || isNo(l));
+}
+/** Who joins whom: the guest dials, except where two share a computer, and whoever opened the room second joins. */
+function joiner(all: readonly Happening[]): Side {
+  const lines = all.filter(x => x.kind === 'line'), dialled = lines.findLast(x => x.text.startsWith('Tell the host:'));
+  if (dialled) return dialled.side;
+  return lines.find(x => /\bopened room /.test(x.text))?.side === 'guest' && !lines.some(x => x.side === 'host' && /\bopened room /.test(x.text)) ? 'host' : 'guest';
+}
+
+const SIGNS: readonly [Milestone, (x: Happening, joins: Side) => boolean][] = [
   ['room', x => x.kind === 'line' && new RegExp(`(?:opened room ${CODE}|in ${CODE} as )`).test(x.text)],
   ['invite', x => (x.kind === 'line' && /\/room join \S+:\/\//.test(x.text)) || (x.kind === 'note' && x.text.startsWith('copied') && x.text.includes('/room join'))],
   ['sent', x => x.kind === 'chat' && x.side === 'host' && /:\/\/\S+#\S/.test(x.text)],
-  ['dialled', x => x.kind === 'line' && x.side === 'guest' && /^Tell the host:/.test(x.text)],
+  ['dialled', x => x.kind === 'line' && /^Tell the host:/.test(x.text)],
   ['asked', x => x.kind === 'card' && x.side === 'host' && /\bLet .* into /.test(x.text)],
-  ['in', x => x.kind === 'line' && x.side === 'guest' && new RegExp(`\\bin ${CODE} as `).test(x.text)],
+  ['in', (x, joins) => x.kind === 'line' && x.side === joins && new RegExp(`\\bin ${CODE} as `).test(x.text)],
 ];
 /** When each milestone first showed, in ms. */
 export function milestones(all: readonly Happening[]): Partial<Record<Milestone, number>> {
-  const out: Partial<Record<Milestone, number>> = { start: 0 };
-  for (const x of all.toSorted((a, b) => a.at - b.at)) for (const [m, is] of SIGNS) if (out[m] === undefined && is(x)) out[m] = x.at;
+  const out: Partial<Record<Milestone, number>> = { start: 0 }, joins = joiner(all);
+  for (const x of all.toSorted((a, b) => a.at - b.at)) for (const [m, is] of SIGNS) if (out[m] === undefined && is(x, joins)) out[m] = x.at;
   return out;
+}
+
+/** The sides that said they were finished while nobody was in yet: what they believed and what was so differ. */
+export function tooSoon(all: readonly Happening[]): Side[] {
+  const got = milestones(all).in ?? Infinity;
+  return (['host', 'guest'] as const).filter(s => all.some(x => x.side === s && x.kind === 'act' && x.act.does === 'done' && x.at < got));
 }
 
 const clock = (ms: number): string => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;

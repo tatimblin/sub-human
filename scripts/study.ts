@@ -4,6 +4,10 @@
  * by a Claude that knows only their own part, try to do something with the real plugin in real Claude Code sessions.
  * Everything is recorded; what they had to do is counted, and researchers read the recordings for what got in the way.
  *
+ *   node scripts/study.ts check DIR --plugin REF               try this computer first: a rehearsal, free, that ends with
+ *                                                              what isn't as it must be
+ *   node scripts/study.ts practice DIR --model MODEL --plugin REF   check, then four experiments and their readings, all
+ *                                                              under one cap; it stops where a check fails
  *   node scripts/study.ts run DIR --model MODEL --plugin REF      play experiments, both people on this computer
  *   node scripts/study.ts host DIR --listen ADDRESS[:PORT] ...    one person on each of two computers: host prints the
  *   node scripts/study.ts join DIR URL ...                        join; both take the same options as run
@@ -26,7 +30,8 @@
  *   --rehearse      the real Claude Code and plugin with scripted people and a scripted model: free, no sign-in
  *
  * It uses your own Claude plan. The Claude Code is the pinned one (scripts/lib/claude-bin.ts), or SUB_HUMAN_CLAUDE_BIN.
- * Needs tmux. Your settings, your memory, your clipboard and an installed sub-human are left alone.
+ * Needs tmux. Your settings, your memory, your clipboard and an installed sub-human are left alone, and what Claude
+ * Code remembers of the study's own sessions and folders is taken out again.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,7 +54,8 @@ import { playBoth, playSide } from './study/experiment.ts';
 import type { Experiment, Playing } from './study/experiment.ts';
 import { PEOPLE, isWho } from './study/people.ts';
 import type { Who } from './study/people.ts';
-import { claim } from './study/computer.ts';
+import { breach, claim, forget } from './study/computer.ts';
+import { clipboardWrites, leftovers, played, waysOut } from './study/check.ts';
 import { parseHalf, script } from './study/recording.ts';
 import type { Half } from './study/recording.ts';
 import { reply, rules } from './study/rehearsal.ts';
@@ -129,15 +135,16 @@ async function main(argv: readonly string[]): Promise<number> {
     for (const p of Object.values(PEOPLE)) say(`${p.name}: ${p.about}`);
     return 0;
   }
-  if (!['run', 'host', 'join', 'read', 'sum'].includes(command) || at === '') return fail('say what to do and in which folder: run, host, join, read or sum, then DIR', 2);
+  if (!['check', 'practice', 'run', 'host', 'join', 'read', 'sum'].includes(command) || at === '') return fail('say what to do and in which folder: check, practice, run, host, join, read or sum, then DIR', 2);
   const whole = (s: string | undefined, d: number, max: number): number | null => { const n = s === undefined ? d : Number(s); return Number.isInteger(n) && n >= 1 && n <= max ? n : null; };
   const sessions = whole(f.sessions, 16, 500), atOnce = whole(f['at-once'], command === 'read' ? 4 : 2, 8);
   if (sessions === null) return fail('--sessions takes a whole number from 1 to 500', 2);
   if (atOnce === null) return fail('--at-once takes a whole number from 1 to 8', 2);
   const cap = f['max-usd'] === 'none' ? null : Number(f['max-usd'] ?? 10);
   if (cap !== null && !(cap > 0)) return fail('--max-usd takes an amount above 0, or none', 2);
-  const rehearse = f.rehearse === true, model = f.model ?? (rehearse ? 'sonnet' : '');
+  const rehearse = f.rehearse === true || command === 'check', model = f.model ?? (rehearse ? 'sonnet' : '');
   if (model === '') return fail('--model names the model for every Claude in the study', 2);
+  if (command === 'practice') return practice(path.resolve(at), model, cap ?? 10, f);
   const claude = claudeBin();
   if ('error' in claude) return fail(claude.error);
   const dir = path.resolve(at);
@@ -158,6 +165,7 @@ async function main(argv: readonly string[]): Promise<number> {
       fs.writeFileSync(path.join(d, `reading-${r}.json`), `${JSON.stringify({ ...got_.reading, usd: got_.usd }, null, 1)}\n`);
       say(`${path.basename(d)} ${r}: ${got_.reading.problems.length} problems, ${got_.reading.dropped} notes dropped; $${meter.total().toFixed(2)}`);
     });
+    forget(profile);
     return 0;
   }
   if (command === 'sum') {
@@ -166,6 +174,7 @@ async function main(argv: readonly string[]): Promise<number> {
     const all = reads.flatMap(r => r.problems.map(p => ({ ...p, session: String(r.session) })));
     if (!all.length) return fail('no reading has found a problem yet; run read first');
     const sorted = await sort(asker, all, Object.entries(SITUATIONS).map(([n, s]) => `${n}: ${s.about}`));
+    forget(profile);
     fs.writeFileSync(path.join(dir, 'themes.json'), `${JSON.stringify(sorted, null, 1)}\n`);
     fs.writeFileSync(path.join(dir, 'report.md'), report(results, reads, sorted));
     say(path.join(dir, 'report.md'));
@@ -174,7 +183,7 @@ async function main(argv: readonly string[]): Promise<number> {
 
   if (!hasTmux()) return fail('tmux isn\'t installed, and the sessions run in it');
   if (f.plugin === undefined) return fail('--plugin says which version to study: a commit, branch or tag, or a folder', 2);
-  const release = claim(command === 'run' ? ['1', '2', '3', '4', '5', '6', '7', '8'] : [command]);
+  const release = claim(command === 'run' || command === 'check' ? ['1', '2', '3', '4', '5', '6', '7', '8'] : [command]);
   if (!release) return fail('another study is at work on this computer');
   undo.add(release);
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sub-human-study-'));
@@ -188,19 +197,19 @@ async function main(argv: readonly string[]): Promise<number> {
     if ('error' in v) return fail(v.error);
     const version = versionOf(claude.bin);
     say(`sub-human ${v.version} (${v.commit?.slice(0, 8) ?? 'a folder'}), Claude Code ${version ?? 'of some version'}, ${rehearse ? 'a rehearsal' : model}`);
-    const only = f.only?.split(',') ?? null;
-    const may = (s: SituationName): boolean => (only === null || only.includes(s)) && (profile !== undefined || rehearse || situation(s).installs === undefined) && (command === 'run' || (!situation(s).shared && !situation(s).alone));
+    const only = command === 'check' ? ['first-invite'] : f.only?.split(',') ?? null;
+    const may = (s: SituationName): boolean => (only === null || only.includes(s)) && (profile !== undefined || rehearse || situation(s).installs === undefined) && (command === 'run' || command === 'check' || (!situation(s).shared && !situation(s).alone));
     const last = Math.max(0, ...folders(dir).map(d => Number(path.basename(d).slice(0, 3))));
-    const plan = f.batch === undefined ? usual(sessions, may) : parseBatch(json(f.batch), last + 1);
+    const plan = f.batch === undefined ? usual(command === 'check' ? 1 : sessions, may) : parseBatch(json(f.batch), last + 1);
     if ('error' in plan) return fail(plan.error, 2);
-    const todo = plan.filter(x => !fs.existsSync(path.join(folderOf(dir, x), 'result.json')));
+    const todo = plan.filter(x => command === 'check' || !fs.existsSync(path.join(folderOf(dir, x), 'result.json')));
     const base = { bin: claude.bin, model, mode: rehearse ? 'default' : f.mode ?? 'auto', plugin: v.dir, via: f.via ?? 'iroh', columns: 110, rows: 40, page: pageOf(v), skew: 0,
       guard: meter.guard, ...(profile !== undefined && { profile }), ...(server && { scripted: server.url }) };
     const playing = (x: Experiment, slot: string, apart: boolean): Playing => ({ ...base, slot, apart, out: folderOf(dir, x), meter: usd => { meter.add(`${x.id}.${Math.random()}`, usd); },
-      ...(rehearse && { minds: { host: rules('host', situation(x.situation).installs !== 'host'), guest: rules('guest', situation(x.situation).installs !== 'guest') } }) });
+      ...(rehearse && { minds: { host: rules('host', situation(x.situation).installs !== 'host', situation(x.situation).alone === true), guest: rules('guest', situation(x.situation).installs !== 'guest', false) } }) });
     let broken = 0;
     const keep = (x: Experiment, halves: Half[], began: string): void => {
-      const d = folderOf(dir, x), r = resultOf(x, halves, { at: began, plugin: v.version, hash: v.hash, study: studyHash(), claude: version ?? '', model: rehearse ? 'rehearsal' : model, computers: command === 'run' ? 1 : 2 });
+      const d = folderOf(dir, x), r = resultOf(x, halves, { at: began, plugin: v.version, hash: v.hash, study: studyHash(), claude: version ?? '', model: rehearse ? 'rehearsal' : model, computers: command === 'host' ? 2 : 1 });
       fs.writeFileSync(path.join(d, 'recording.json'), JSON.stringify(halves));
       fs.writeFileSync(path.join(d, 'script.txt'), script(halves));
       fs.writeFileSync(path.join(d, 'result.json'), `${JSON.stringify(r, null, 1)}\n`);
@@ -209,8 +218,24 @@ async function main(argv: readonly string[]): Promise<number> {
       say(`${path.basename(d)}: ${r.broke !== null ? `BROKE, ${r.broke}` : r.sides.map(s => `${s.name} ${s.end} (${s.friction.steps} steps, ${s.friction.waited}s waiting)`).join(', ')}; ${Math.round(r.seconds / 60 * 10) / 10} min, $${r.usd.toFixed(2)}; $${meter.total().toFixed(2)} so far`);
     };
     const start = (x: Experiment): string => { remove(folderOf(dir, x)); fs.mkdirSync(folderOf(dir, x), { recursive: true }); return new Date().toISOString(); };
-    const stop = (): boolean => meter.over() || broken >= 4;
+    const stop = (): boolean => meter.over() || breach.why !== null || broken >= 4;
 
+    if (command === 'check') {
+      const before = clipboardWrites(), [x] = todo;
+      if (!x) return fail('there is nothing to rehearse');
+      const wrong = await waysOut(base, dir);
+      say(`the ways out of a session: ${wrong.length ? `${wrong.length} open` : 'shut'}`);
+      const began = start(x), halves = await playBoth(playing(x, '1', false), x, memory());
+      keep(x, halves, began);
+      const r = readJson<Result>(path.join(folderOf(dir, x), 'result.json'));
+      wrong.push(...(r ? played(r, halves, script(halves)) : ['the rehearsal left no result']), ...await leftovers('1'));
+      const after = clipboardWrites();
+      if (process.platform === 'darwin' && (before === null || after === null)) wrong.push('macOS didn\'t say whether the real clipboard was written');
+      else if (before !== after) wrong.push('the real clipboard was written meanwhile; if you copied something yourself, run this again');
+      for (const w of wrong) say(`NOT RIGHT: ${w}`);
+      say(wrong.length ? 'the check failed; no real Claude was started' : 'the check passed');
+      return wrong.length ? 1 : 0;
+    }
     if (command === 'run') {
       say(`${todo.length} experiments to play, ${atOnce} at once${meter.cap === null ? '' : `, up to $${meter.cap.toFixed(2)}`}`);
       await pool(todo, atOnce, async (x, slot) => {
@@ -269,13 +294,41 @@ async function main(argv: readonly string[]): Promise<number> {
         }
       }
     }
+    if (breach.why !== null) return fail(breach.why);
     if (broken >= 4) return fail('four experiments in a row broke; the last one\'s folder says why');
     say(meter.over() ? 'stopped at the cap' : 'all played');
     return 0;
   } catch (x) {
     if (x instanceof Void) return fail(x.message);
     throw x;
-  } finally { close(); server?.close(); undo.delete(clear); clear(); undo.delete(release); release(); }
+  } finally {
+    close();
+    server?.close();
+    if (!rehearse && !forget(profile)) say('Claude Code\'s own notes on the study\'s folders are still in its .claude.json, which another session kept busy');
+    undo.delete(clear);
+    clear();
+    undo.delete(release);
+    release();
+  }
+}
+
+/**
+ * The first real sessions on a computer, in one go: the free check, then four experiments and both readings of each,
+ * under one cap. It goes on only while everything before went right.
+ */
+async function practice(dir: string, model: string, cap: number, f: { plugin?: string | undefined, via?: string | undefined, mode?: string | undefined, profile?: string | undefined }): Promise<number> {
+  if (f.plugin === undefined) return fail('--plugin says which version to study: a commit, branch or tag, or a folder', 2);
+  const same = [...(f.via === undefined ? [] : ['--via', f.via]), ...(f.profile === undefined ? [] : ['--profile', f.profile])];
+  const checked = await main(['check', path.join(dir, 'check'), '--plugin', f.plugin, ...same]);
+  if (checked !== 0) return checked;
+  const plays = path.join(dir, 'sessions');
+  // part of the cap is kept for the readings; an experiment under way may still finish past its own part
+  const ran = await main(['run', plays, '--model', model, '--plugin', f.plugin, ...same, ...(f.mode === undefined ? [] : ['--mode', f.mode]),
+    '--only', 'first-invite,same-computer,first-question,cut-link', '--sessions', '4', '--max-usd', String(cap * 0.7)]);
+  if (ran !== 0) return ran;
+  const used = folders(plays).reduce((n, d) => n + Number(field(json(path.join(d, 'result.json')), 'usd') ?? 0), 0);
+  if (cap - used <= 0) return fail(`nothing of the cap is left for the readings: $${used.toFixed(2)} went to the sessions`);
+  return main(['read', plays, '--model', model, '--max-usd', String(cap - used), ...(f.profile === undefined ? [] : ['--profile', f.profile])]);
 }
 
 /** A mailbox takes 256 KB at a time; a recording can be longer. */

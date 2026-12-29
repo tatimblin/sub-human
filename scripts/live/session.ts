@@ -17,6 +17,7 @@ import { NAMES } from './scenario.ts';
 import type { Side } from './scenario.ts';
 import { openTerminal } from './terminal.ts';
 import type { Terminal } from './terminal.ts';
+import { forgetPrompts } from './traces.ts';
 import { facts, field, rows } from './transcript.ts';
 import type { Facts } from './transcript.ts';
 
@@ -142,7 +143,9 @@ export async function openSession(o: Opened): Promise<Session> {
       if (kept !== null) fs.copyFileSync(file, kept);
       fs.rmSync(file, { force: true });
       remove(file.replace(/\.jsonl$/, ''));
+      try { fs.rmdirSync(path.dirname(file)); } catch { /* another session's record is in it */ }
     }
+    if (o.model === undefined) forgetPrompts(config, id);
     for (const d of ['tasks', 'session-env', 'file-history']) remove(path.join(config, d, id));
     remove(own);
   };

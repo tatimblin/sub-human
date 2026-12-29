@@ -42,7 +42,7 @@ export function openTerminal(o: Started): Terminal {
   const tmux = (...args: string[]): { ok: boolean, out: string } => run(args);
   // the server starts with this env, so the session gets it; a dead pane stays, so its last words can be read
   const started = tmux('start-server', ';', 'set-option', '-g', 'remain-on-exit', 'on', ';',
-    'set-option', '-g', 'focus-events', 'on', ';', 'set-option', '-g', 'set-clipboard', 'on', ';',
+    'set-option', '-g', 'set-clipboard', 'on', ';',
     'new-session', '-d', '-s', 'live', '-x', String(o.columns ?? 180), '-y', String(o.rows ?? 50), '-c', o.cwd, '--', ...o.argv.map(literal));
   if (!started.ok) throw new Error(`tmux didn't start: ${started.out.trim()}`);
   const lines = (...range: string[]): string => tmux('capture-pane', '-p', '-J', '-t', 'live', ...range).out.split('\n').map(l => l.trimEnd()).join('\n');
