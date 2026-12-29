@@ -12,7 +12,7 @@ import type { Half, Happening, What } from '../study/recording.ts';
 import { rank, report, resultOf, sure } from '../study/report.ts';
 import { parseReading, quoted } from '../study/researcher.ts';
 import { added, card, longCode, selection, spot, still, stretch } from '../study/screen.ts';
-import { SITUATIONS, situation } from '../study/situations.ts';
+import { SITUATIONS, isSituation, situation } from '../study/situations.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 's', thinks: 't', feels, does, what, until: '' });
 const at = (ms: number, side: 'host' | 'guest', what: What): Happening => ({ at: ms, side, ...what });
@@ -106,7 +106,8 @@ test('themes: sessions are counted from the notes, by both researchers or one, a
 });
 
 test('situations: each card gives a goal and never names a command but /room itself', () => {
-  for (const [name, s] of Object.entries(SITUATIONS)) {
-    for (const c of Object.values(s.cards)) assert.ok(!/\/room \w|let in|check string|paste/i.test(c.goal), name);
+  for (const name of Object.keys(SITUATIONS).filter(isSituation)) {
+    const { host, guest } = situation(name).cards;
+    for (const c of [host, guest]) assert.ok(!/\/room \w|let in|check string|paste/i.test(c.goal), name);
   }
 });
