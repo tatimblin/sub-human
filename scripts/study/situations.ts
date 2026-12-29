@@ -127,6 +127,14 @@ export const SITUATIONS = {
       guest: { project: 'shop-api', knows: USED, goal: 'Have your Claude add an order of 12.40 for a customer called Theo, and see that the tests still pass. You are finished once that is done. You would rather not be interrupted.' },
     },
   },
+  'two-questions': {
+    about: 'asking a colleague\'s Claude something, and then one more thing right away',
+    starts: 'together', minutes: 9,
+    cards: {
+      host: { project: 'shop-web', knows: USED, goal: 'You need two facts about shop-api, which your colleague\'s Claude has open. Have your Claude find out which port it listens on in staging. As soon as you have that, have it find out which statuses an order can have. You are finished once you have both.' },
+      guest: { project: 'shop-api', knows: USED, goal: 'Have your Claude add an order of 12.40 for a customer called Theo, and see that the tests still pass. You are finished once that is done. You would rather not be interrupted.' },
+    },
+  },
   'side-by-side': {
     about: 'ordinary work in the same room, where one person\'s change matters to the other',
     starts: 'together', minutes: 12,

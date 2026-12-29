@@ -79,6 +79,28 @@ const SORTING = {
       situation: str('The situation to play again.'), change: str('Who plays it, or what about it to vary.'), question: str('What it would settle.') } } },
   },
 };
+/** One experiment a lead asks for, as a batch file has it; study.ts checks it like any other. */
+export type Wanted = Record<string, unknown>;
+const WANTED = {
+  type: 'object', additionalProperties: false, required: ['experiments'],
+  properties: { experiments: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['situation', 'host', 'guest', 'look', 'columns', 'question', 'hostGoal', 'guestGoal'], properties: {
+    situation: str('The name of a situation.'), host: str('Who plays the host, by their short name.'), guest: str('Who plays the guest, someone else.'),
+    look: { type: 'string', enum: ['classic', 'fullscreen'] }, columns: { type: 'integer', enum: [80, 110, 160] },
+    question: str('What the researchers are to look at, asked so that it doesn\'t suggest the answer.'),
+    hostGoal: str('Empty, or another goal for the host in their own words, for a case the situation doesn\'t cover. It says what they want, never how, and names no command.'),
+    guestGoal: str('The same for the guest, or empty.') } } } },
+};
+const PLANNER = `You are the lead of a small user research team studying sub-human, a Claude Code plugin that puts people, each with their own Claude, in a shared "room". You have the problems found so far. Choose the next sessions so that they settle the most: whether a costly problem seen once or twice comes back with other people, another way of drawing the screen or another width; what lies behind it; and what nobody has met yet because no session went there. Spread them: no more than three on one problem. Don't try to confirm what you believe; pick sessions that could show you wrong.`;
+
+export async function plan(o: Asker, n: number, sofar: string, situations: readonly string[], people: readonly string[]): Promise<{ wanted: Wanted[], usd: number }> {
+  const r = await ask(o, PLANNER, `CHOOSE ${n} SESSIONS\n\nTHE SITUATIONS\n${situations.join('\n')}\n\nTHE PEOPLE\n${people.join('\n')}\n\nHOW CLAUDE CODE DRAWS\nclassic: in place, the mouse does nothing and the terminal copies what is marked; fullscreen: over the whole terminal, clicks work and Claude Code copies.\n\nWHAT WAS FOUND SO FAR\n${sofar.slice(0, 60_000)}`, WANTED, 420_000);
+  const s = (x: unknown, k: string): string => text(field(x, k)).trim();
+  // a goal that spells out a command would hand people the answer
+  const goal = (g: string): string => (g.length > 500 || /(?:^|\s)\/\w/.test(g) ? '' : g);
+  return { usd: r.usd, wanted: list(field(r.value, 'experiments')).slice(0, n).map(x => ({ situation: s(x, 'situation'), host: s(x, 'host').toLowerCase(), guest: s(x, 'guest').toLowerCase(), look: s(x, 'look'), columns: field(x, 'columns'), question: s(x, 'question').slice(0, 400),
+    goals: { host: goal(s(x, 'hostGoal')), guest: goal(s(x, 'guestGoal')) } })) };
+}
+
 const SORTER = `You are the lead of a small user research team. Your researchers each read recordings of people using sub-human, a Claude Code plugin that puts people, each with their own Claude, in a shared "room", and listed problems. Sort the problems into themes: put together those a single change would fix, and keep apart those it wouldn't. Every problem id goes in one theme at most. The standard is products that just work, like a phone that is ready when you open the box: prefer removing a step to explaining it. Keep what protects people from strangers. Then say which sessions to run next, to settle what is still open.`;
 
 export async function sort(o: Asker, problems: readonly (Problem & { session: string })[], situations: readonly string[]): Promise<{ themes: Theme[], next: Next[], usd: number }> {

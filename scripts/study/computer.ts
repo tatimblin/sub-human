@@ -21,9 +21,13 @@ import { card, link, longCode, picture, selection, spot, stretch } from './scree
 import { REPLACED, standins } from './standins.ts';
 import type { Standins } from './standins.ts';
 
+export const LOOKS = ['classic', 'fullscreen'] as const;
+export type Look = (typeof LOOKS)[number];
 export interface Settings {
   bin: string; model: string; mode: string; plugin: string; profile?: string; via: string;
   columns: number; rows: number;
+  /** How Claude Code draws: in place, as it scrolls by (classic), or over the whole terminal, where it takes the mouse (fullscreen). */
+  look: Look;
   /** A rehearsal's scripted model. */
   scripted?: string;
 }
@@ -110,6 +114,7 @@ export class Computer {
   }
 
   get server(): string { return `study-${this.m.slot}-${this.side}`; }
+  get look(): Look { return this.o.look; }
   get running(): boolean { return this.session?.terminal.alive() ?? false; }
   get live(): Session { if (!this.session) throw new Void(`no Claude Code is open on the ${this.side}`); return this.session; }
 
@@ -121,7 +126,7 @@ export class Computer {
       side: this.side, bin: path.join(this.tools, 'start'), plugin: own ? null : o.plugin, home: this.m.home, mode: o.mode, guard: this.m.guard,
       server: this.server, cwd: this.cwd, columns: o.columns, rows: o.rows,
       args: ['--no-chrome', '--model', o.model, '--setting-sources', own ? 'user,project' : 'project'],
-      settings: { permissions: { deny: DENY }, ...(own && { enabledPlugins: {} }),
+      settings: { tui: o.look === 'fullscreen' ? 'fullscreen' : 'default', permissions: { deny: DENY }, ...(own && { enabledPlugins: {} }),
         ...(process.platform === 'darwin' && { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }) },
       env: { ...this.standins.env, ...ALONE, ...(o.via !== 'iroh' && { SUB_HUMAN_INVITE: o.via }) },
       ...(o.profile !== undefined && { profile: o.profile }), ...(o.scripted !== undefined && { model: o.scripted }),

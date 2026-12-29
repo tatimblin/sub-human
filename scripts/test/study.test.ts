@@ -7,15 +7,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { forgetFolders, forgetPrompts } from '../live/traces.ts';
-import { parseBatch, usual } from '../study.ts';
-import { asked } from '../study/experiment.ts';
+import { batches, parseBatch, usual } from '../study.ts';
+import { asked, howCopied } from '../study/experiment.ts';
 import { PASTE, keysIn, outside, parseAct, typable, withheld } from '../study/person.ts';
 import type { Act } from '../study/person.ts';
 import { clean, friction, joining, milestones, parseHalf, script, tooSoon } from '../study/recording.ts';
 import type { Half, Happening, What } from '../study/recording.ts';
 import { rank, report, resultOf, sure } from '../study/report.ts';
 import { parseReading, quoted } from '../study/researcher.ts';
-import { added, card, link, longCode, picture, selection, spot, still, stretch } from '../study/screen.ts';
+import { added, card, link, longCode, passage, picture, selection, spot, still, stretch } from '../study/screen.ts';
 import { SITUATIONS, isSituation, situation } from '../study/situations.ts';
 import { standins } from '../study/standins.ts';
 
@@ -24,9 +24,9 @@ const at = (ms: number, side: 'host' | 'guest', what: What): Happening => ({ at:
 const half = (side: 'host' | 'guest', name: string, happenings: Happening[]): Half => ({ side, name, end: 'done', why: 'it works', happenings, turns: 1, tokens: 10, usd: { claude: 0.2, person: 0.1 }, broke: null });
 
 test('the usual order: every situation before any comes again, and then with another pair', () => {
-  const all = usual(32, () => true), names = Object.keys(SITUATIONS);
-  assert.deepEqual(new Set(all.slice(0, 16).map(x => x.situation)), new Set(names));
-  assert.ok(all.slice(16).every((x, i) => x.situation === all[i]?.situation && x.host !== all[i].host));
+  const names = Object.keys(SITUATIONS), n = names.length, all = usual(2 * n, () => true);
+  assert.deepEqual(new Set(all.slice(0, n).map(x => x.situation)), new Set(names));
+  assert.ok(all.slice(n).every((x, i) => x.situation === all[i]?.situation && x.host !== all[i].host && x.look !== all[i].look && x.columns !== all[i].columns));
   assert.ok(usual(9, s => situation(s).installs === undefined).every(x => situation(x.situation).installs === undefined));
   assert.deepEqual(usual(3, () => false), []);
 });
@@ -45,6 +45,25 @@ test('screen: finding words, marking a stretch over lines, and what a terminal i
   assert.ok(m);
   assert.equal(selection(s, m), '/room join x://abc\n  def');
   assert.equal(longCode(`/room join ${'a'.repeat(50)}`), 'a'.repeat(50));
+});
+
+test('copying from a chat: marked by how it begins and ends, over line ends, as a chat app lets anyone', () => {
+  const word = 'a1'.repeat(38) + 'z', sent = `Join me: /room join iroh://${'ab'.repeat(32)}/crane-\n  6773#${word} when you can`;
+  const whole = `/room join iroh://${'ab'.repeat(32)}/crane-\n  6773#${word}`;
+  assert.equal(passage(sent, '/room join', word.slice(-12)), whole);
+  assert.equal(passage(sent, `/room join iroh://${'ab'.repeat(32)}/crane-6773#${word}`, ''), whole, 'typed as one line');
+  assert.equal(passage(sent, `/room join iroh://${'ab'.repeat(32)}/crane-6773#${word.replace('a1a1a1a1a1a1a1a1a1', 'a1a1')}`, ''), whole, 'a slip in the middle of a long link');
+  assert.equal(passage(sent, '/room join iroh:// … a1a1z', ''), whole);
+  assert.deepEqual([passage(sent, 'not there', ''), passage(sent, '/room join', 'nor this')], [null, null]);
+  assert.equal(howCopied('copy', 'classic', whole), 'marked on the screen, copied by the terminal; a line end is inside the link');
+  assert.equal(howCopied('press', 'classic', whole.replace('\n  ', '')), 'with sub-human\'s button');
+  assert.equal(howCopied('copy_chat', 'fullscreen', '/room join iroh://ab'), 'from the chat; the link isn\'t whole');
+});
+
+test('batches: every situation, then what was found, then both again; a small study still follows up', () => {
+  assert.deepEqual(batches(50, 15), [{ kind: 'all', size: 15 }, { kind: 'follow', size: 10 }, { kind: 'all', size: 15 }, { kind: 'follow', size: 10 }]);
+  for (const n of [1, 8, 33, 50, 60]) assert.equal(batches(n, 15).reduce((sum, b) => sum + b.size, 0), n);
+  assert.deepEqual(parseBatch([{ id: 31, situation: 'wrap-up', host: 'ann', guest: 'fay', look: 'fullscreen' }], 1), [{ id: 31, look: 'fullscreen', situation: 'wrap-up', host: 'ann', guest: 'fay' }]);
 });
 
 test('screen: a spinner and a clock are no change; new lines show once; a card is a list with one choice picked', () => {

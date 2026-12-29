@@ -9,7 +9,7 @@ import { median } from '../live/score.ts';
 
 export interface About { at: string, plugin: string, hash: string, study: string, claude: string, model: string, computers: 1 | 2 }
 export interface Result extends About {
-  id: number; situation: string; host: string; guest: string; mode?: string; columns?: number; question?: string;
+  id: number; situation: string; host: string; guest: string; mode?: string; columns?: number; look?: string; question?: string;
   /** early: they said they were finished before anyone was in; only where getting in was the point. */
   sides: { side: string, name: string, end: End, early: boolean, why: string, turns: number, tokens: number, friction: Friction }[];
   milestones: Partial<Record<Milestone, number>>; seconds: number; usd: number; broke: string | null;
@@ -54,13 +54,18 @@ export function report(results: readonly Result[], reads: readonly Read[], sorte
     return `| ${k} | ${mine.length} | ${sides.filter(s => s.end === 'done').length} of ${sides.length} | ${sides.filter(s => s.early).length} | ${mid(joined)} | ${of(x => x.steps)} | ${of(x => x.asks)} | ${of(x => x.waited)} | ${of(x => x.words)} | ${of(x => x.deadEnds)} | ${of(x => x.lookups)} | ${of(x => x.unhappy)} |`;
   });
   const ranked = rank(sorted.themes, reads);
+  /** Where a theme showed: by situation, and by how Claude Code draws, since the two don't behave alike. */
+  const where = (r: Ranked): string => {
+    const mine = fair.filter(x => r.sessions.includes(x.id)), by = (f: (x: Result) => string): string => [...new Set(mine.map(f))].map(k => `${k} ${mine.filter(x => f(x) === k).length} of ${fair.filter(x => f(x) === k).length}`).join(', ');
+    return `${by(x => x.situation)}; ${by(x => x.look ?? 'classic')}`;
+  };
   return [
     `# sub-human study: ${fair.length} experiments`, '',
     `Versions: ${[...new Set(fair.map(r => r.plugin))].join(', ')}. Model: ${[...new Set(fair.map(r => r.model))].join(', ')}. $${(results.reduce((n, r) => n + r.usd, 0) + reads.reduce((n, r) => n + r.usd, 0)).toFixed(2)} by Claude Code's estimate. ${results.length - fair.length} more broke and count for nothing.`, '',
     '## What people went through', '', 'Medians a person, except minutes to be in, a session. Too soon: people who said they were finished before anyone was in.', '',
     '| situation | sessions | finished | too soon | minutes to be in | steps | questions | seconds waiting | words to read | dead ends | had to find out | unhappy moments |', '|---|---|---|---|---|---|---|---|---|---|---|---|', ...rows, '',
     '## What to change', '',
-    ...ranked.flatMap((r, i) => [`### ${i + 1}. ${r.title}`, '', `- Seen in ${r.sessions.length} of ${fair.length} sessions (${r.sessions.join(', ')}), by both researchers in ${r.both}. Sure: ${sure(r)}. Cost: ${r.cost}. Area: ${r.area}.`, `- Change: ${r.change}`, `- Just works: ${r.ideal}`, `- Doubt: ${r.doubt}`, ...r.quotes.slice(0, 5).map(q => `- Session ${q.session}, ${q.side}: "${q.quote}"`), '']),
+    ...ranked.flatMap((r, i) => [`### ${i + 1}. ${r.title}`, '', `- Seen in ${r.sessions.length} of ${fair.length} sessions (${r.sessions.join(', ')}), by both researchers in ${r.both}. Sure: ${sure(r)}. Cost: ${r.cost}. Area: ${r.area}.`, `- Where: ${where(r)}.`, `- Change: ${r.change}`, `- Just works: ${r.ideal}`, `- Doubt: ${r.doubt}`, ...r.quotes.slice(0, 5).map(q => `- Session ${q.session}, ${q.side}: "${q.quote}"`), '']),
     '## What to play next', '', ...sorted.next.map(n => `- ${n.situation}: ${n.change}. ${n.question}`), '',
   ].join('\n');
 }

@@ -240,6 +240,13 @@ to test. Its header lists the commands and options.
 - **`check` before the first real session on a computer:** free, with the scripted model. It tries those ways out, plays
   a first invite, looks for anything left behind and, on a Mac, asks macOS how often the clipboard was written, never what is
   on it. `practice` runs it, then four real experiments and their readings under one cap, and stops where the check fails.
+- **A whole study** (`full`) falls into batches: every situation once, then sessions its lead chooses from what was found,
+  then every situation again with other people, widths and drawing, then a last chosen batch. A problem that comes back
+  under other conditions counts for more than one seen twice under the same. It is read and sorted after each batch, keeps
+  one cap, and goes on from where it was when it is started again.
+- **Two ways Claude Code draws**, played in turn, because an invite behaves differently in each. In the classic one the
+  mouse does nothing, and a terminal copies a wrapped link with the line end inside it; in fullscreen, clicks work and
+  Claude Code copies the link whole. The recording says which way each copy was made.
 - **What it can't show:** a Claude playing a person is not a person. It finds what stands in the way; whether people want
   sub-human, and how it feels to them, only people can say.
 - Recordings hold what was on someone's screen. They stay in the study's folder, outside the repo.

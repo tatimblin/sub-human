@@ -18,7 +18,11 @@ export function spot(screen: string, what: string): Spot | null {
 /** The stretch from the start of `from` to the end of `to`, the shortest after the last `from`; `to` left out ends with `from`. */
 export function stretch(screen: string, from: string, to: string): { start: Spot, end: Spot } | null {
   const a = spot(screen, from);
-  if (!a) return null;
+  if (!a) { // the words run over a line's end
+    const s = span(screen, from, to);
+    const spotOf = (i: number): Spot => { const before = screen.slice(0, i).split('\n'); return { row: before.length, column: (before.at(-1) ?? '').length + 1 }; };
+    return s && { start: spotOf(s.start), end: spotOf(s.end - 1) };
+  }
   if (squash(to) === '') return { start: a, end: { row: a.row, column: a.column + squash(from).length - 1 } };
   const lines = screen.split('\n'), want = squash(to).toLowerCase();
   for (let i = a.row - 1; i < lines.length; i++) {
@@ -26,6 +30,40 @@ export function stretch(screen: string, from: string, to: string): { start: Spot
     if (at >= 0) return { start: a, end: { row: i + 1, column: at + want.length } };
   }
   return null;
+}
+
+/**
+ * Where a passage stands in a text, as someone marks it: from the first words to the last, whatever spaces and line
+ * ends lie within. A link too long to repeat letter by letter is found by how it begins and ends.
+ */
+export function span(body: string, from: string, to: string): { start: number, end: number } | null {
+  const at: number[] = [];
+  let bare = '';
+  for (let i = 0; i < body.length; i++) if (/\S/.test(body[i] ?? '')) { at.push(i); bare += (body[i] ?? '').toLowerCase(); }
+  const tight = (s: string): string => s.replace(/\s+/g, '').toLowerCase();
+  const cut = to.trim() === '' ? /^([^]+?)(?:…|\.\.\.)([^]*)$/.exec(from.trim()) : null;
+  const a = tight(cut?.[1] ?? from), b = tight(cut?.[2] ?? to);
+  if (a === '') return null;
+  const place = (first: number, past: number): { start: number, end: number } | null => {
+    const start = at[first], last = at[past - 1];
+    return start === undefined || last === undefined ? null : { start, end: last + 1 };
+  };
+  let first = bare.lastIndexOf(a), past = first + a.length;
+  if (first < 0) {
+    if (a.length < 40) return null;
+    first = bare.lastIndexOf(a.slice(0, 20));
+    const tail = first < 0 ? -1 : bare.indexOf(a.slice(-10), first);
+    if (tail < 0) return null;
+    past = tail + 10;
+  }
+  if (b === '') return place(first, past);
+  const end = bare.indexOf(b, first);
+  return end < 0 ? null : place(first, end + b.length);
+}
+/** A passage of a chat message, line ends as they stand. */
+export function passage(body: string, from: string, to: string): string | null {
+  const s = span(body, from, to);
+  return s && body.slice(s.start, s.end);
 }
 
 /** What a terminal itself selects between two places: the lines as they stand, with their line ends. */

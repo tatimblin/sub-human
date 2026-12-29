@@ -15,22 +15,22 @@ import type { Side } from '../live/scenario.ts';
 import { Failed, Void, daemonsOf, sleep, stopDaemon } from '../live/session.ts';
 import { spawnSync } from 'node:child_process';
 import { Computer, root } from './computer.ts';
-import type { Settings } from './computer.ts';
+import type { Look, Settings } from './computer.ts';
 import { PEOPLE } from './people.ts';
 import type { Who } from './people.ts';
 import { mind } from './person.ts';
-import type { Mind, View } from './person.ts';
+import type { Act, Mind, View } from './person.ts';
 import { PROJECTS } from './projects.ts';
 import { joining, milestones } from './recording.ts';
 import type { Half, What } from './recording.ts';
-import { added, card, still, working } from './screen.ts';
+import { added, card, passage, still, working } from './screen.ts';
 import { situation } from './situations.ts';
 import type { Card, SituationName } from './situations.ts';
 
 export interface Experiment {
   id: number; situation: SituationName; host: Who; guest: Who;
   /** The permission mode and the terminal's size, when not the study's own. */
-  mode?: string; columns?: number;
+  mode?: string; columns?: number; look?: Look;
   /** For a follow-up: goals in place of the situation's, and what the researchers are to look at. */
   goals?: Partial<Record<Side, string>>; question?: string;
 }
@@ -65,6 +65,14 @@ export function asked(screen: string): string {
   return above.join(' ').replace(/^Ask · \w+ /, '').slice(0, 400);
 }
 
+/** Which way something was copied, and whether a link in it came out whole: what a terminal marks keeps its line ends. */
+export function howCopied(does: Act['does'], look: Look, got: string): string {
+  const way = does === 'copy_chat' ? 'from the chat' : does !== 'copy' ? 'with sub-human\'s button'
+    : look === 'classic' ? 'marked on the screen, copied by the terminal' : 'marked on the screen, copied by Claude Code';
+  const link = /(?:iroh|https|ssh):\/\/[^]*/.exec(got)?.[0] ?? '';
+  return `${way}${/^\S+#[0-9a-z]{77}\b/.test(link) ? '' : /^\S+\n\s*\S/.test(link) ? '; a line end is inside the link' : '; the link isn\'t whole'}`;
+}
+
 const homes = (): string => path.join(root(), 'iroh');
 /** iroh's download, kept from the first time, for people who have used sub-human before. */
 function warm(home: string): void { if (fs.existsSync(homes())) fs.cpSync(homes(), path.join(home, 'iroh'), { recursive: true }); }
@@ -95,7 +103,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
   const { tell, hear } = marks(box, x.id, side, o.guard);
   const put = (name: string, t: string): Promise<void> => box.put(`x${x.id}.${side}.${name}`, t);
   const get = (name: string): Promise<string | null> => (alone ? Promise.resolve(null) : box.get(`x${x.id}.${other(side)}.${name}`));
-  const pc = new Computer({ ...o, mode: x.mode ?? o.mode, columns: x.columns ?? o.columns }, {
+  const pc = new Computer({ ...o, mode: x.mode ?? o.mode, columns: x.columns ?? o.columns, look: x.look ?? o.look }, {
     slot: o.slot, side, git: s.nameless === side ? null : who.git, files: PROJECTS[base.project], home, installs: s.installs === side, keep: o.out, guard: o.guard });
   o.meter(() => pc.facts().usd + half.usd.person);
 
@@ -241,6 +249,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
         continue;
       }
       steps++;
+      const had = pc.clipboard;
       let came = '';
       if (act.does === 'chat') {
         let t = act.what.replaceAll('{paste}', pc.clipboard).trim();
@@ -248,17 +257,19 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
         if (alone) came = 'nothing happened: nobody is there';
         else { await put(`chat.${sent++}`, t); chat.push({ from: `${who.name} (you)`, text: t }); note({ kind: 'chat', text: t }); }
       } else if (act.does === 'copy_chat') {
-        const from = chat.findLast(m => (act.what === '' ? !m.from.includes('(you') : m.text.includes(act.what)));
-        if (from) pc.clipboard = act.what === '' ? from.text : act.what; else came = 'nothing happened: those words aren\'t in the chat';
+        const whole = act.what === '' && act.until === '';
+        const got = whole ? chat.findLast(m => !m.from.includes('(you'))?.text : chat.map(m => passage(m.text, act.what, act.until)).findLast(t => t !== null);
+        if (got !== undefined && got !== null) pc.clipboard = got; else came = 'nothing happened: those words aren\'t in the chat';
       } else if (act.does === 'read_page') page = o.page;
       else if (act.does === 'wait') came = '';
       else if (awake) came = 'nothing happened: the computer is asleep';
       else came = await pc.perform(act);
       note({ kind: 'act', act, came }, at);
-      if (act.does === 'copy' || act.does === 'copy_chat' || act.does === 'click') { const c = pc.clipboard; if (c.includes('/room join') || /:\/\/\S+#/.test(c)) note({ kind: 'note', text: `copied ${c.replace(/\s+/g, ' ')}` }); }
       before.push(`- ${act.does}: ${`${act.what}${act.until === '' ? '' : ` … ${act.until}`}`.slice(0, 160)}${came === '' ? '' : ` (${came})`}`);
       const wait = act.does === 'wait' ? Math.min(60, Math.max(5, Number(/\d+/.exec(act.what)?.[0] ?? 15))) : 0;
       await settle(wait ? wait * 1000 : act.does === 'chat' || act.does === 'read_page' ? 1500 : 9000, wait > 0);
+      const c = pc.clipboard;
+      if (came === '' && (act.does.startsWith('copy') || c !== had) && (c.includes('/room join') || /:\/\/\S+#/.test(c))) note({ kind: 'note', text: `copied ${c.replace(/\s+/g, ' ')} [${howCopied(act.does, pc.look, c)}]` });
       if (!alone && !told && await get('over') !== null) { told = true; news.push(`${mate.name} has stopped for today.`); }
     }
     await put('idle', '1');

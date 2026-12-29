@@ -24,7 +24,7 @@ const SCHEMA = {
     feels: { type: 'string', enum: FEELS },
     does: { type: 'string', enum: DOES },
     what: { type: 'string', description: 'What to type, press, click, copy, write or wait for; for done and give_up, why.' },
-    until: { type: 'string', description: 'Only for copy: the last words of the text to copy. Otherwise empty.' },
+    until: { type: 'string', description: 'Only for copy and copy_chat: the last words of the text to copy. Otherwise empty.' },
   },
 };
 
@@ -53,7 +53,7 @@ WHAT YOU CAN DO
 - press: press keys, separated by spaces, such as: enter, esc, up, down, tab, 1, 2, y, ctrl+x, pageup. ctrl+v pastes what you last copied.
 - click: click the words in "what" on the screen.
 - copy: mark text on your screen and copy it, from the first words in "what" to the last words in "until".
-- copy_chat: copy from the chat: the words in "what", or the whole last message when "what" is empty.
+- copy_chat: mark text in the chat and copy it, from the first words in "what" to the last words in "until"; the whole last message when both are empty.
 - chat: send "what" to the other person. {paste} works here too.
 - wait: do nothing for the number of seconds in "what" (5 to 60). You look up sooner if something happens.
 - open_claude: start Claude Code again in the same folder after it was closed.

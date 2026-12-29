@@ -5,7 +5,7 @@ export const PROJECTS = {
   'shop-api': {
     'README.md': '# shop-api\n\nServes the shop\'s orders. `node server.js` starts it; `node --test` runs the tests.\n',
     'server.js': 'import http from \'node:http\';\nimport { listOrders } from \'./orders.js\';\nimport { PORT } from \'./config.js\';\n\nhttp.createServer((req, res) => {\n  res.setHeader(\'content-type\', \'application/json\');\n  if (req.url === \'/orders\') return res.end(JSON.stringify(listOrders()));\n  res.statusCode = 404;\n  res.end(\'{}\');\n}).listen(PORT);\n',
-    'config.js': '// staging moved off 4000 in November: another service has it\nexport const PORT = Number(process.env.PORT ?? 4015);\n',
+    'config.js': '// staging listens on 4015 too; it moved off 4000 in November, another service has it\nexport const PORT = Number(process.env.PORT ?? 4015);\n',
     'orders.js': 'const orders = [\n  { id: 1, customer: \'Mina\', total: 42.5, status: \'paid\' },\n  { id: 2, customer: \'Jo\', total: 18, status: \'open\' },\n  { id: 3, customer: \'Sana\', total: 73.2, status: \'paid\' },\n];\n\nexport const listOrders = () => orders;\n',
     'orders.test.js': 'import test from \'node:test\';\nimport assert from \'node:assert\';\nimport { listOrders } from \'./orders.js\';\n\ntest(\'lists every order\', () => { assert.equal(listOrders().length, 3); });\n',
     'package.json': '{ "name": "shop-api", "type": "module", "private": true }\n',
