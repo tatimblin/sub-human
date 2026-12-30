@@ -14,7 +14,11 @@ export const CC_NEEDED = '2.1.330';
  */
 export const MODULES_OFF: string = `Nobody joined: sharing needs Claude Code's hooks modules, which aren't running here. They need Claude Code ${CC_NEEDED} or newer (run claude update, then restart claude), and a managed machine's policy can turn them off.`;
 
+/** An invite line typed without `join`: taken for a name, it would open a room under one spelled from its secret. */
+const LINE = /^[a-z]+(?::\/\/|-\d{4}-[0-9a-z]+$)/i;
+
 export const bare: Verb = async (args, ctx) => {
+  if (args.some(a => LINE.test(a))) return refused('Nobody joined: that is an invite line. Type /room join, then the line.');
   const code = args.find(a => CODE.test(a));
   const named = args.filter(a => a !== code);
   if (named.length > 1) return refused(`${named.join(' ')} is not one name; nobody joined. Type /room NAME.`);

@@ -31,7 +31,8 @@ happens. Nobody writes a status update, and nobody copies between chats.
 
 sub-human needs Claude Code 2.1.330 or newer (`claude --version` says which you have; `claude update` updates it),
 with its hooks modules, which are on by default, and Node 22.18+ or 24.3+ on the machine (it runs TypeScript directly,
-with no build step). Restart `claude` after an update. Then each person types `/room` in their own session: the first
+with no build step). To update it, run `claude plugin marketplace update sub-human`, then
+`claude plugin update sub-human@sub-human`, and restart `claude`. Then each person types `/room` in their own session: the first
 opens a room, and the others on that machine join it, whatever repo each is in. From then on your work is shared as
 you do it.
 

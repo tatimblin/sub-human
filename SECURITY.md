@@ -24,7 +24,7 @@ a room, members and their Claudes are trusted collaborators.
   the host's **Let in** on a card that shows the joiner's name, machine and a check string both people compare. A
   second use of a line, even at the same moment as the first, refuses both dials and alerts the host.
 - **Short lines.** An iroh invite is the room's code and 26 characters: a 65-bit one-time secret and a 65-bit fingerprint
-  of the host. The secret, through scrypt, gives the key of an iroh endpoint made for that line, where the host answers
+  of the host. No outside expert has reviewed this design yet. The secret, through scrypt, gives the key of an iroh endpoint made for that line, where the host answers
   with its public key and its endpoint id; the joiner goes on only if they match the fingerprint, before sending anything.
   - **Posing as the host** takes more than the line. The endpoint's key comes from the line, so whoever saw it can answer
     there too, but they would need a key of their own with the same fingerprint: about 2^65 guesses at 0.1 s and 32 MB

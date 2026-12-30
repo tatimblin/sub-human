@@ -68,8 +68,11 @@ import type { Result } from './result.js';
 import { err, ok } from './result.js';
 import { decode, decodeDoc, decodeEntry, parseJson } from './schema.js';
 
-/** Bumped when a request or an answer changes shape; status carries it. */
-export const API_VERSION = 11;
+/**
+ * status carries it, and a daemon of an older one is replaced (net/daemon/client.ts ensure). Bumped when a request or an
+ * answer changes shape, and when a release needs its own daemon: one left running by the version before knows no short line.
+ */
+export const API_VERSION = 12;
 /** A request body larger than this is refused unread. */
 export const MAX_BODY: number = 1024 * 1024;
 export const DAEMON_URL: string = 'http://daemon/';
