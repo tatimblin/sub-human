@@ -84,6 +84,30 @@ test('a burst from one colleague is one wake; the rest ride along as its context
   await $.session.end(END)
 })
 
+test('a second question within a minute of the first wakes my Claude by itself once the minute is up, with nothing typed here (R10)', async ($, on) => {
+  const { clock, room, wakes } = await setup(on)
+  await $.session.start(START)
+  await room.settled(clock)
+  room.as('bob').message('which port does shop-api listen on in staging?')
+  await polls(room, clock)
+  await $.turn.complete(turnEnd('w1'))
+  await polls(room, clock, 38)
+  room.as('bob').message('does any staging config set PORT?')
+  room.as('bob').message('and which file is it in?')
+  await polls(room, clock, 15)
+  expect(room.submitted).toHaveLength(1) // held while the minute lasts, so Claudes in a burst don't wake each other for each line
+  await polls(room, clock, 10)
+  expect(room.submitted).toHaveLength(2) // one wake for both
+  expect(wakes()[1]).toBe(`[room ${room.code} · bob's Claude, to you]\ndoes any staging config set PORT?`)
+  expect(room.submitted[1]?.text).toContain(`[room ${room.code} · bob's Claude, to you]\nand which file is it in?`)
+  await $.turn.complete(turnEnd('w2'))
+  await polls(room, clock, 70)
+  expect(room.submitted).toHaveLength(2) // each once
+  const r = await $.prompt.submit(typed('go on'))
+  expect((r.context ?? []).join('\n')).not.toContain('staging config') // and not again beside my next prompt
+  await $.session.end(END)
+})
+
 // the rule is core/deliver's; this proves the message reaches the prompt and `read since`, and starts nothing
 test('past the hour\'s wakes, a direct message starts no turn: it is drawn, and waits for my next prompt and read since (R10)', async ($, on) => {
   const six = ['bob', 'carol', 'dave', 'erin', 'frank', 'gus']

@@ -194,12 +194,13 @@ export class Rooms {
       case 'ping': return this.ping(req, now);
       case 'message': return this.message(req, now);
       case 'inbox': {
-        const messages: Message[] = [];
-        for (const code of this.sessions.get(req.session)?.rooms.keys() ?? []) {
-          const key = `${req.session}\n${code}`;
-          messages.push(...(this.inboxes.get(key) ?? []));
+        const s = this.sessions.get(req.session);
+        if (s) s.at = now; // asked every second, so a session is here again as soon as its machine wakes, not at its next ping
+        const messages = [...s?.rooms.keys() ?? []].flatMap(code => {
+          const key = `${req.session}\n${code}`, got = this.inboxes.get(key) ?? [];
           this.inboxes.delete(key);
-        }
+          return got;
+        });
         return Promise.resolve(ok({ messages }));
       }
       case 'status': return this.status(req.session);
@@ -335,6 +336,12 @@ export class Rooms {
   roomsOf(session: string): string[] { return [...this.sessions.get(session)?.rooms.keys() ?? []]; }
   nameIn(session: string, code: string): string | undefined { return this.sessions.get(session)?.rooms.get(code); }
   present(code: string): boolean { return [...this.live()].some(([, s]) => s.rooms.has(code)); }
+
+  /** A member's machine that went silent (net/host.ts): away there since `at`, unless a session's end said so already. */
+  async gone(l: { readonly code: string; readonly name: string; readonly machine: string }, at: number): Promise<void> {
+    const room = await this.room(l.code), was = room.ok ? await room.value.store.getDoc('presence', `${l.name}@${l.machine}`) : null;
+    if (was && was.state !== 'away') await this.act({ op: 'put_doc', code: l.code, kind: 'presence', name: l.name, doc: { name: l.name, state: 'away', at } }, l);
+  }
 
   /** The room's state now, after every write already under way. */
   state(code: string): Promise<Result<RoomState>> { return this.queue(code, room => Promise.resolve(ok(asRoom(room.snap.state)))); }

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import type { By, Draft, Entry, Member, Plan, RoomState, SentPlan, Task } from './entries.js';
 import type { Delivered, Input, Item, Me, State, Verdict } from './deliver.js';
-import { BURST_MS, CONTEXT_TOKENS, askerTag, context, asks, deliver, DRAWS_PER_HOUR, edits, enqueue, RECENT_MS, runs, terms, tokens, WAKE_TEXT, WAKE_TOKENS, WAKES_PER_HOUR, waitsFrom } from './deliver.js';
+import { must } from '../test/support/must.js';
+import { BURST_MS, CONTEXT_TOKENS, askerTag, context, asks, deliver, DRAWS_PER_HOUR, due, edits, enqueue, RECENT_MS, runs, terms, tokens, WAKE_TEXT, WAKE_TOKENS, WAKES_PER_HOUR, waitsFrom } from './deliver.js';
 
 const NOW = 10_000_000;
 const CODE = 'vole-8126';
@@ -176,6 +177,37 @@ test('one wake per sender burst or question: what follows within the burst rides
   assert.deepEqual(run(answers), ['none', 'wake', 'context', 'context', 'context']);
   // once the burst is over the question is closed: a Claude's later post to me is context again
   assert.deepEqual(run(answers.slice(0, 3), me(), start(), BURST_MS), ['none', 'wake', 'context']);
+});
+
+test('a sender\'s follow-ups no prompt took wake once together when their burst ends, whole; past the budget each is a line and context (R10)', () => {
+  const msg = (from: string, text: string): Input => ({ kind: 'message', from, text });
+  const take = (s: State, i: Input, t: number) => {
+    const d = deliver(i, me(), s, t);
+    return { s: d.state, item: d.verdict.kind === 'context' ? d.verdict.item : null };
+  };
+  const long = `does any staging config set PORT? ${'y'.repeat(1000)}`;
+  const first = take(start(), msg('bob', 'which port?'), NOW);
+  const second = take(first.s, msg('bob', long), NOW + 40_000);
+  const third = take(second.s, msg('bob', 'and which file?'), NOW + 59_000);
+  const queue = [must(second.item, 'the second'), must(third.item, 'the third')];
+  assert.equal(due(queue, third.s, NOW + BURST_MS - 1), null, 'held while the minute lasts');
+  const d = must(due(queue, third.s, NOW + BURST_MS), 'due');
+  assert.equal(d.wakes.length, 2);
+  assert.ok(d.wakes[0]?.endsWith(long), 'whole, not the clipped line');
+  assert.deepEqual([d.rest, d.items, d.drawn], [[], [], []]);
+  assert.deepEqual(d.state.wakes, [NOW, NOW + BURST_MS], 'one of the hour\'s wakes for both');
+  assert.equal(kind(deliver(msg('bob', 'x'), me(), d.state, NOW + BURST_MS + 1)), 'context', 'and a new burst');
+  // past the budget: a line each and context, never held twice
+  const spent = must(due(queue, third.s, NOW + BURST_MS, 1), 'due');
+  assert.deepEqual([spent.wakes, spent.state.wakes], [[], [NOW]]);
+  assert.deepEqual(spent.drawn.map(x => x.line)[1], "bob's Claude: and which file?");
+  assert.equal(due(spent.items, spent.state, NOW + 2 * BURST_MS, 1), null);
+  // another answer to one question has had its wake
+  const q = [post('ann', 'claude', 'cursor or offset?', 'bob'), post('bob', 'claude', 'cursor', 'ann'), post('bob', 'claude', 'a cursor', 'ann')];
+  let s = start();
+  const items = q.flatMap((p, i) => { const r = take(s, entry(p, NOW + i), NOW + i); s = r.s; return r.item ? [r.item] : []; });
+  assert.equal(items.length, 1);
+  assert.equal(due(items, s, NOW + BURST_MS), null);
 });
 
 test('the hourly wake budget: past it, what would wake is drawn and waits for my Claude\'s next prompt (R10)', () => {

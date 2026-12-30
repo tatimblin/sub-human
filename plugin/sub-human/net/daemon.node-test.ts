@@ -106,6 +106,24 @@ test('idle: any request keeps it up, and it exits once none has come for the idl
   await assert.rejects(fs.access(socketFile(h)), 'the socket is gone');
 });
 
+test('a computer that slept past the idle time: the daemon is up on waking, its session is here at its next poll, and it idles out later (R6, R28)', async t => {
+  const h = await home();
+  let clock = 0;
+  const d = await started(t, { home: h, idleMs: 1000, now: () => clock });
+  let closed = false;
+  void d.closed.then(() => { closed = true; });
+  for (const n of ['alice', 'bob']) assert.ok((await call(h, { op: 'append', code: 'R7', draft: joined(n) })).ok);
+  assert.ok((await call(h, { op: 'ping', session: 'alice-1', code: 'R7', name: 'alice' })).ok);
+  await sleep(300); // a tick or more awake
+  clock = 8 * 3_600_000; // the lid was shut overnight: no tick, no request, and the clock is hours on
+  await sleep(600);
+  assert.equal(closed, false, 'time asleep is not idle time');
+  assert.ok((await call(h, { op: 'inbox', session: 'alice-1' })).ok); // her session's next poll, within a second
+  assert.deepEqual(await call(h, { op: 'message', code: 'R7', to: 'alice', from: 'bob', text: 'which port?' }), { ok: true, value: null }, 'alice is here: it is delivered, not held');
+  clock += 1001;
+  await until('the idle exit', () => Promise.resolve(closed || null), 2000);
+});
+
 test('shutdown answers the requests it took before it cuts a connection', async t => {
   const h = await home();
   const slow = { hosts: () => true, forward: async () => { await sleep(300); return err('the room\'s host is away; nothing was sent'); } };

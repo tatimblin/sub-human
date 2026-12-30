@@ -15,7 +15,7 @@ import { mechanics } from '../core/mechanics.js';
 import type { DocKind, DocKinds, LogLine, RoomState } from '../core/entries.js';
 import { fold, takeSnapshot } from '../core/fold.js';
 import type { Me, State } from '../core/deliver.js';
-import { askerTag, enqueue, terms, waitsFrom } from '../core/deliver.js';
+import { askerTag, due, enqueue, terms, waitsFrom } from '../core/deliver.js';
 import { parseDoc, parseSnapshot } from '../core/schema.js';
 import { PING_MS, decodePointer, hostAway, readAnswer, sessionFile } from '../core/api.js';
 import { readConfig } from '../config.js';
@@ -26,12 +26,15 @@ import { parseTail } from '../store/store.js';
 import type { Absorbed } from './follow-lines.js';
 import { absorb, docsOf, toDraw, docsStamp, freshCursor, linesAfter, planTerms, returned, startOf, unreadPlans } from './follow-lines.js';
 import { request } from './bridge.js';
+import { beneath } from './command.js';
 import type { InRoom } from './session.js';
 import { feed, forget, fresh, joined, off, once, session } from './session.js';
 import { statusLine, unreached } from './status.js';
 import { TOOLS } from './tools.js';
 
 export const POLL_MS = 1000;
+/** A daemon that is down is started again this often at most: one that can't start isn't tried every poll. */
+const START_MS = 30_000;
 /** `$.fs.read` answers at most 4 MiB. */
 const READ_MAX = 4 * 1024 * 1024;
 /** The debug line each finished poll leaves: what a test waits on. */
@@ -52,6 +55,7 @@ export function registerFollow(on: On): void {
     let cc: string | undefined; // the Claude Code version, told to the daemon with each ping for doctor
     let pinged = { id: '', at: 0 }; // the id that last got a ping through, and when: in no room, one each PING_MS
     let id = '';
+    let started = -START_MS; // when a daemon that is down was last asked to start
     let unnoted = false; // the mechanics note was refused: they go with the next prompt's context instead (context.ts)
     const say = (line: string, key = line): void => { if (once(session, key)) $.ui.log(line); };
 
@@ -152,13 +156,17 @@ export function registerFollow(on: On): void {
       $.ui.invalidate('ui.render'); // status.ts draws it at the end of the prompt's hint
     };
     // colleagues' Claudes' direct messages (R6), which the daemon keeps for this session until taken. Asked every poll,
-    // so a daemon that doesn't answer is on the room's line within a poll (#12), and off it once it answers again; the
-    // ping says why, once
+    // so a daemon that doesn't answer is on the room's line within a poll (#12), is started again beneath (command.ts),
+    // and is off the line once it answers, told at once that this session is here; the ping says why it's down, once
     const inbox = async (room: InRoom): Promise<void> => {
       if (!c.state) return; // the room isn't read yet: the messages wait in the daemon
+      // a colleague's follow-up no prompt of mine took wakes my Claude once their minute is up (R10)
+      const late = due(session.queue, c.state, await $.clock.now());
+      if (late && await woken()) { session.queue = late.rest; take({ ...late, wakeLines: [], feed: [], held: 0 }, true); }
       const q = request({ op: 'inbox', session: id }, home);
       const r = await $.http.fetch(q.url, q).then(x => readAnswer('inbox', x), () => null);
-      if ((r === null) !== session.down) { session.down = r === null; shown(room); }
+      if ((r === null) !== session.down) { session.down = r === null; session.recheck ||= !session.down; shown(room); }
+      if (session.down && (await $.clock.now()) - started >= START_MS) { started = await $.clock.now(); void beneath.run?.('up', {}).catch(() => undefined); }
       const messages = r?.ok ? r.value.messages.filter(m => m.code === room.code) : [];
       const st = c.state; // read again: the room may have changed during the fetch
       if (!messages.length || !st) return;

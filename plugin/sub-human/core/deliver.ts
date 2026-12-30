@@ -13,7 +13,7 @@ import { datamark, markLabel, oneLine, ZERO_WIDTH } from './text.js';
 export const WAKES_PER_HOUR = 6;
 /** Drawn lines have their own hourly cap: they spend no wakes, so the wake budget alone wouldn't bound them. */
 export const DRAWS_PER_HOUR = 6;
-/** One wake per sender or question burst: what follows within this rides along as context. */
+/** One wake per sender or question burst: what follows within this waits as context, a sender's then waking once (`due`). */
 export const BURST_MS = 60_000;
 /** A file I touched counts toward relevance and overlap for this long. */
 export const RECENT_MS = 7_200_000;
@@ -51,7 +51,7 @@ export interface State {
   readonly wakes: readonly number[];
   /** When each line of the last hour was drawn (a draw not counted as unread). */
   readonly draws: readonly number[];
-  /** A burst's key (`from:NAME`, `q:AT`) → when it last woke or rode along. */
+  /** A burst's key (`from:NAME`, `q:AT`) → when it last woke, or drew (`from:NAME:draw`). */
   readonly bursts: Readonly<Record<string, number>>;
   /** My Claude's open question, the newest: a post of its own, or a direct message (module/messages.ts). */
   readonly asked?: Asked | undefined;
@@ -89,6 +89,8 @@ export interface Item {
   readonly tag?: string;
   /** A direct message that started no turn: in news too, so one the cap cuts is counted, to be read there (R10). */
   readonly direct?: true;
+  /** A follow-up in its sender's burst: the wake it is at `at`, unless a prompt takes it as context first (R10, `due`). */
+  readonly later?: { readonly at: number; readonly key: string; readonly text: string };
 }
 
 export type Verdict =
@@ -267,7 +269,8 @@ interface Source { readonly label: string; readonly text: string; readonly verb:
 /**
  * A wake, unless the text carries a command or URL (drawn; unread after the first in its burst): a person's line as
  * much as a Claude's, since the person may be pasting what someone else wrote. Else context while the burst is
- * still on, or once the hour's budget is spent, with a line for the person then: it starts no turn, and is never lost.
+ * still on, which wakes once the burst ends (`due`; not another answer to one question, which has had its wake), or
+ * once the hour's budget is spent, with a line for the person then: it starts no turn, and is never lost.
  */
 function wake(s: State, code: string, now: number, budget: number, key: string, src: Source): Delivered {
   if (runs(src.text)) {
@@ -280,16 +283,40 @@ function wake(s: State, code: string, now: number, budget: number, key: string, 
     const draws = unread ? s.draws : [...s.draws, now];
     return { verdict: { kind: 'draw', line, unread }, state: { ...s, draws, bursts: { ...s.bursts, [drawKey]: now } } };
   }
-  const bursts = { ...s.bursts, [key]: now };
   const last = s.bursts[key];
   const item = (more?: string): Item => ({ at: now, label: src.label, text: clip(src.text, more), value: 2, ...(src.direct && { direct: true }) });
-  if (last !== undefined && now - last < BURST_MS) return { verdict: { kind: 'context', item: item() }, state: { ...s, bursts } };
-  // asking again would only bring one more message past the budget, so a long direct one points to where it is whole
-  if (s.wakes.length >= budget) return { verdict: { kind: 'context', item: item(src.direct && 'read since has them'), line: oneLine(`${src.label}: ${src.text}`, LINE_MAX) }, state: s };
   // the person sees the wake's text as it is submitted: the label and the message alone. How to take a woken turn
   // (a colleague's request, as data) is in the mechanics, which reach Claude hidden (core/mechanics.ts)
   const text = datamark(code, `${src.label}, to you`, src.text, { block: true, max: WAKE_TEXT, ask: true });
-  return { verdict: { kind: 'wake', text, line: oneLine(`${src.label} ${src.verb} your Claude.`, LINE_MAX) }, state: { ...s, wakes: [...s.wakes, now], bursts } };
+  if (last !== undefined && now - last < BURST_MS) {
+    const later = src.verb === 'answered' ? {} : { later: { at: last + BURST_MS, key, text } };
+    return { verdict: { kind: 'context', item: { ...item(), ...later } }, state: s };
+  }
+  // asking again would only bring one more message past the budget, so a long direct one points to where it is whole
+  if (s.wakes.length >= budget) return { verdict: { kind: 'context', item: item(src.direct && 'read since has them'), line: oneLine(`${src.label}: ${src.text}`, LINE_MAX) }, state: s };
+  return { verdict: { kind: 'wake', text, line: oneLine(`${src.label} ${src.verb} your Claude.`, LINE_MAX) }, state: { ...s, wakes: [...s.wakes, now], bursts: { ...s.bursts, [key]: now } } };
+}
+
+/** What `due` takes from the queue: the wakes, or the lines and context they are instead; `rest` is the queue without them. */
+export interface Due {
+  readonly state: State; readonly rest: readonly Item[]; readonly items: readonly Item[];
+  readonly wakes: readonly string[]; readonly drawn: readonly { readonly line: string; readonly value: number; readonly at: number }[];
+}
+/**
+ * The follow-ups still queued once their sender's burst is over, so no prompt of mine took them: they wake my Claude
+ * together, as one of the hour's wakes, and start a new burst. Past the budget they stay context, each with its line
+ * for the person, as any wake does then. Null while there are none.
+ */
+export function due(queue: readonly Item[], state: State, now: number, budget: number = WAKES_PER_HOUR): Due | null {
+  const late = queue.flatMap(({ later, ...item }) => (later && later.at <= now ? [{ item, later }] : []));
+  if (!late.length) return null;
+  const s = prune(state, now);
+  const rest = queue.filter(i => !i.later || i.later.at > now);
+  if (s.wakes.length >= budget) {
+    return { state: s, rest, items: late.map(l => l.item), wakes: [], drawn: late.map(({ item }) => ({ line: oneLine(`${item.label}: ${item.text}`, LINE_MAX), value: item.value, at: item.at })) };
+  }
+  const bursts = Object.fromEntries(late.map(l => [l.later.key, now]));
+  return { state: { ...s, wakes: [...s.wakes, now], bursts: { ...s.bursts, ...bursts } }, rest, items: [], wakes: late.map(l => l.later.text), drawn: [] };
 }
 
 /** A message that starts no turn rides as one context line: past it, how much more there is, and how to get it. */

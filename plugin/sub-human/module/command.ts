@@ -9,9 +9,8 @@
 import type { On } from 'claude-code';
 import * as v from '../vendor/valibot.mjs';
 import { CODE } from '../core/api.js';
-import { FROM_MODULE, INVITE_SETTING, KNOBS } from '../config.js';
+import { INVITE_SETTING, commandEnv } from '../config.js';
 import { openedCode } from '../core/join.js';
-import { homeDir } from '../home.js';
 import { why } from '../core/text.js';
 import { COMMAND, session } from './session.js';
 
@@ -22,6 +21,9 @@ export const REFUSED_MS = 2000;
 const PREFIX = 'sub-human: ';
 export const STILL_WORKING = '/room is still working; check /room who';
 const Reply = v.object({ reason: v.string() });
+interface Ran { readonly stdout: string; readonly stderr: string }
+/** Runs a command hook of ours beneath this session (hooks/node.sh HOOK, with this session's environment), once it has started. */
+export const beneath: { run: ((hook: 'expand' | 'up', more: Readonly<Record<string, string>>) => Promise<Ran>) | null } = { run: null };
 
 /** The answer the classic expand hook printed (`{decision: 'block', reason: 'sub-human: …'}`), or null. */
 export function answerOf(stdout: string): string | null {
@@ -37,27 +39,23 @@ export function joiningOf(args: string): string | null {
   return /^\s*join\s/.test(args) ? (args.split(/[/?#\s]/).find(p => CODE.test(p)) ?? null) : null;
 }
 
-/**
- * The environment the command hook runs with: the knobs and HOME and PATH as this session has them, and the home the
- * module itself uses, always given, so the run can never fall back to another home. The marker makes the CLI refuse a
- * run that lost its home.
- */
-export function commandEnv(got: Readonly<Record<string, string | undefined>>): Record<string, string> {
-  const env: Record<string, string> = { [FROM_MODULE]: '1', [HOME_KNOB]: homeDir(got, got.HOME ?? '') };
-  for (const k of PASSED) {
-    const value = got[k];
-    if (value !== undefined && value !== '' && !(k in env)) env[k] = value;
-  }
-  return env;
-}
-const HOME_KNOB = KNOBS[0];
-const PASSED: readonly string[] = [...KNOBS, INVITE_SETTING, 'HOME', 'PATH'];
-
 export function registerCommand(on: On, invite?: string): void {
   // the same name as the plugin's markdown command, declared `immediate` so a /room typed mid-turn runs at once
   // instead of queueing behind the turn: no verb needs the model
   on('session.start', { isInteractive: true }, async ($, e, next) => {
     const out = await next(e);
+    beneath.run = async (hook, more) => {
+      const read = (p: Promise<string | undefined>): Promise<string | undefined> => p.catch(() => undefined);
+      // each by its literal name: Claude Code lists the variables a module reads (config.ts KNOBS, the same six)
+      const got: Record<string, string | undefined> = {
+        SUB_HUMAN_HOME: await read($.env.get('SUB_HUMAN_HOME')), SUB_HUMAN_NAME: await read($.env.get('SUB_HUMAN_NAME')),
+        SUB_HUMAN_INVITE: await read($.env.get('SUB_HUMAN_INVITE')), SUB_HUMAN_SSH_ADDR: await read($.env.get('SUB_HUMAN_SSH_ADDR')),
+        SUB_HUMAN_PORT: await read($.env.get('SUB_HUMAN_PORT')), SUB_HUMAN_CC_OFF: await read($.env.get('SUB_HUMAN_CC_OFF')),
+        HOME: await read($.env.get('HOME')), PATH: await read($.env.get('PATH')), [INVITE_SETTING]: invite,
+      };
+      const stdin = JSON.stringify({ session_id: await $.session.id(), cwd: await $.session.cwd(), ...more });
+      return $.process.run(['sh', `${$.plugin.root}/hooks/node.sh`, hook], { stdin, env: commandEnv(got), timeoutMs: COMMAND_MS });
+    };
     await $.command.register({ name: 'room', description: 'Join the room open on this machine, or open one. /room help lists the rest.', argumentHint: '[NAME | who | tasks | leave | invite | help | doctor]', immediate: true })
       .catch((x: unknown) => { $.ui.log(`/room waits for a turn to end here (${why(x)})`, { to: 'debug' }); });
     return out;
@@ -65,20 +63,11 @@ export function registerCommand(on: On, invite?: string): void {
   on('command.run', { command: COMMAND }, async ($, e, next) => {
     session.joining = joiningOf(e.args);
     session.recheck = true; // a join, leave or kick may have moved this session's pointer
-    if (e.origin.kind !== 'composer') return next(e);
-    const read = (p: Promise<string | undefined>): Promise<string | undefined> => p.catch(() => undefined);
-    // each by its literal name: Claude Code lists the variables a module reads (config.ts KNOBS, the same six)
-    const got: Record<string, string | undefined> = {
-      SUB_HUMAN_HOME: await read($.env.get('SUB_HUMAN_HOME')), SUB_HUMAN_NAME: await read($.env.get('SUB_HUMAN_NAME')),
-      SUB_HUMAN_INVITE: await read($.env.get('SUB_HUMAN_INVITE')), SUB_HUMAN_SSH_ADDR: await read($.env.get('SUB_HUMAN_SSH_ADDR')),
-      SUB_HUMAN_PORT: await read($.env.get('SUB_HUMAN_PORT')), SUB_HUMAN_CC_OFF: await read($.env.get('SUB_HUMAN_CC_OFF')),
-      HOME: await read($.env.get('HOME')), PATH: await read($.env.get('PATH')), [INVITE_SETTING]: invite,
-    };
-    const payload = { session_id: await $.session.id(), cwd: await $.session.cwd(), command_args: e.args };
-    let run: { readonly stdout: string; readonly stderr: string };
+    if (e.origin.kind !== 'composer' || !beneath.run) return next(e);
+    let run: Ran;
     const began = await $.clock.now();
     try {
-      run = await $.process.run(['sh', `${$.plugin.root}/hooks/node.sh`, 'expand'], { stdin: JSON.stringify(payload), env: commandEnv(got), timeoutMs: COMMAND_MS });
+      run = await beneath.run('expand', { command_args: e.args });
     } catch {
       // the rejection says no more than that it failed, and `$` has no monotonic clock: a run refused within
       // REFUSED_MS never started (managed policy refuses at once); a later one ran, and may have done its work

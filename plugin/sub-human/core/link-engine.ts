@@ -4,7 +4,8 @@
  * from a seed kept in the state, so a table test drives every path on a fake clock.
  *
  * One connection at a time, each an id: dial -> connected (channel up, hellos agreed) -> subscribe -> synced -> online,
- * where flush re-sends the member's documents and starts its kept writes (core/outbox.ts). A failure goes offline and retries after a
+ * where flush re-sends the member's documents and starts its kept writes (core/outbox.ts), and here says the member is
+ * here, held back until the machine has stayed awake a while after a sleep. A failure goes offline and retries after a
  * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good (a skew until a restart),
  * and so does stop, which this side sends when it closes the link. A ping
  * every pingMs; no pong within pongMs is a dead, half-open connection. tick every tickMs: a gap or a backwards jump is
@@ -16,6 +17,8 @@ import type { ByeReason } from './protocol.js';
 
 export interface Timings {
   retryMs: number; retryMaxMs: number; dialMs: number; pingMs: number; pongMs: number; tickMs: number;
+  /** How long awake after a sleep before saying so: longer than the wakes macOS takes by itself with the lid closed. */
+  awakeMs: number;
 }
 export type Phase = 'connecting' | 'online' | 'offline' | 'host_away' | 'stopped';
 export type Timer = 'retry' | 'dial' | 'ping' | 'pong';
@@ -33,6 +36,10 @@ export interface LinkState {
   readonly delay: number;
   readonly seed: number;
   readonly lastTick: number;
+  /** When a tick last found this machine had slept. */
+  readonly woke: number;
+  /** Synced, and the member not yet said to be here. */
+  readonly unsaid: boolean;
   readonly retrying: boolean;
 }
 
@@ -47,7 +54,7 @@ export type LinkEvent =
   | { type: 'stop' };
 
 export type LinkEffect =
-  | { type: 'dial' | 'close' | 'ping'; conn: number }
+  | { type: 'dial' | 'close' | 'ping' | 'here'; conn: number }
   | { type: 'subscribe'; conn: number; fresh: boolean }
   | { type: 'flush'; conn: number }
   | { type: 'setTimer'; name: Timer; ms: number }
@@ -80,7 +87,7 @@ export const backoff = (prev: number, base: number, cap: number, r: number): num
 export function initial(timings: Timings, now: number, seed: number): LinkState {
   return {
     timings, phase: 'connecting', why: null, since: now, conn: null, synced: false, next: 1, delay: timings.retryMs,
-    seed, lastTick: now, retrying: false,
+    seed, lastTick: now, woke: -Infinity, unsaid: false, retrying: false,
   };
 }
 
@@ -137,6 +144,12 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
     s.delay = T.retryMs;
     dial();
   };
+  /** Says the member is here, once awake for awakeMs: a Mac with its lid closed wakes by itself for under a minute at a time. */
+  const here = (): void => {
+    if (s.conn === null || !s.synced || !s.unsaid || now - s.woke < T.awakeMs || now - s.lastTick > 3 * T.tickMs) return;
+    s.unsaid = false;
+    fx.push({ type: 'here', conn: s.conn });
+  };
   const ping = (conn: number): void => {
     clear('ping');
     fx.push({ type: 'ping', conn }, { type: 'setTimer', name: 'pong', ms: T.pongMs });
@@ -158,6 +171,8 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
       s.delay = T.retryMs;
       enter('online', null);
       fx.push({ type: 'flush', conn: event.conn });
+      s.unsaid = true;
+      here();
       if (T.pingMs > 0) fx.push({ type: 'setTimer', name: 'ping', ms: T.pingMs });
       break;
     case 'fork':
@@ -192,7 +207,8 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
     case 'tick': {
       const gap = now - s.lastTick;
       s.lastTick = now;
-      if (gap < 0 || gap > 3 * T.tickMs) check(); // slept, or the wall clock jumped
+      if (gap < 0 || gap > 3 * T.tickMs) { s.woke = now; check(); } // slept, or the wall clock jumped
+      here();
       break;
     }
     case 'network':
