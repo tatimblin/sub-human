@@ -38,6 +38,13 @@ test('the /room expansion blocks with the answer as one line for the person (R43
   assert.match(JSON.stringify(help.out), /sub-human: \/room \[NAME\]/);
 });
 
+test('up, which the module runs when the daemon stopped answering, starts it and says nothing; one that can\'t start is one line', async () => {
+  const { fake, ctx } = setup();
+  assert.deepEqual(await HOOKS.up({ session_id: SID, cwd: '/work/web' }, ctx), { exit: 0 });
+  fake.down = 'sub-human did not start; nothing was done';
+  assert.deepEqual(await HOOKS.up({ session_id: SID, cwd: '/work/web' }, ctx), { err: 'sub-human did not start; nothing was done', exit: 1 });
+});
+
 test('SessionStart gives a session in a room its NAME.CODE title, and says nothing otherwise', async () => {
   const { fake, ctx } = setup();
   const start = hookFixture('hook-session-start-steps', 'SessionStart');
@@ -142,7 +149,7 @@ test('probe C: a compact 61 s after the last ping keeps the session in its room,
 test('a payload that is not the hook\'s answers nothing and builds no context', async () => {
   const never: MakeCtx = () => { throw new Error('built a context'); };
   for (const bad of [null, 'x', {}, { session_id: '', cwd: '/' }, { session_id: 's' }]) {
-    for (const h of ['expand', 'start', 'notify', 'end'] as const) assert.deepEqual(await HOOKS[h](bad, never), { exit: 0 });
+    for (const h of ['expand', 'start', 'notify', 'end', 'up'] as const) assert.deepEqual(await HOOKS[h](bad, never), { exit: 0 });
   }
   assert.equal(isHook('expand'), true);
   assert.equal(isHook('toString'), false);

@@ -21,10 +21,9 @@ export const USAGE = 'usage: cli.ts doctor|help [--home DIR]';
  * home (another sub-human's, or a real one a test must not touch).
  */
 export function homeLost(env: Readonly<Record<string, string | undefined>>): Reply | null {
-  if (!env[FROM_MODULE] || env[HOME_KNOB]) return null;
+  if (!env[FROM_MODULE] || env[KNOBS[0]]) return null;
   return { out: { decision: 'block', reason: "sub-human: nothing ran: the command didn't get this session's home. Type it again." }, exit: 0 };
 }
-const HOME_KNOB = KNOBS[0];
 
 export async function hook(name: string | undefined, stdin: string, ctx: MakeCtx): Promise<Reply> {
   if (!isHook(name)) return { err: `sub-human: no hook ${String(name).slice(0, 40)}`, exit: 1 };

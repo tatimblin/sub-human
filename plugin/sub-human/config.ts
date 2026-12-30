@@ -33,6 +33,22 @@ export const FROM_MODULE = 'SUB_HUMAN_FROM_MODULE';
  *  command hook it runs; SUB_HUMAN_INVITE, set for a machine, comes before it. */
 export const INVITE_SETTING = 'SUB_HUMAN_INVITE_SETTING';
 
+/**
+ * The environment of a command hook the module runs beneath it (module/command.ts): the knobs and HOME and PATH as its
+ * session has them, and the home the module itself uses, always given, so the run can never fall back to another home.
+ * The marker makes the CLI refuse a run that lost its home.
+ */
+export function commandEnv(got: Env): Record<string, string> {
+  const env: Record<string, string> = { [FROM_MODULE]: '1', [HOME_KNOB]: homeDir(got, got.HOME ?? '') };
+  for (const k of PASSED) {
+    const value = got[k];
+    if (value !== undefined && value !== '' && !(k in env)) env[k] = value;
+  }
+  return env;
+}
+const HOME_KNOB = KNOBS[0];
+const PASSED: readonly string[] = [...KNOBS, INVITE_SETTING, 'HOME', 'PATH'];
+
 /** How long things may take, in ms. */
 export const TIMINGS = {
   /** Each git or claude call a command makes. */

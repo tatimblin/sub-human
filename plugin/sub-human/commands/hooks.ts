@@ -1,4 +1,4 @@
-// The four command hooks (hooks.json), which keep working where policy turns user modules off (PRD C1): stdin in, one
+// The four command hooks (hooks.json), and one the module runs itself (`up`), which keep working where policy turns user modules off (PRD C1): stdin in, one
 // Reply out. Each payload passes its valibot schema first; a payload that doesn't is answered with nothing. Only the
 // expansion loads the verbs, so SessionStart, Notification and SessionEnd stay cheap.
 import * as v from '../vendor/valibot.mjs';
@@ -13,7 +13,7 @@ const NOTHING: Reply = { exit: 0 };
 const base = { session_id: v.pipe(v.string(), v.minLength(1)), cwd: v.string() };
 type Base = { readonly session_id: string; readonly cwd: string };
 
-export type Hook = 'expand' | 'start' | 'notify' | 'end';
+export type Hook = 'expand' | 'start' | 'notify' | 'end' | 'up';
 type Handler = (input: unknown, ctx: MakeCtx) => Promise<Reply>;
 
 function hook<S extends v.GenericSchema<unknown, Base>>(schema: S, fn: (p: v.InferOutput<S>, c: Ctx) => Promise<Reply>): Handler {
@@ -53,6 +53,11 @@ export const HOOKS: Readonly<Record<Hook, Handler>> = {
     const claimed = await c.daemon.claim(c.session, c.cwd);
     if (!claimed.ok) return { err: `sub-human: this session didn't take its room back: ${claimed.error}. Type /room.`, exit: 1 };
     return claimed.value ? named(claimed.value.title) : NOTHING;
+  }),
+  /** Not one of hooks.json's: the module runs it beneath when the daemon stopped answering, and it starts it again. */
+  up: hook(v.object(base), async (_p, c) => {
+    const r = await c.daemon.pinged(c.session);
+    return r.ok ? NOTHING : { err: r.error, exit: 1 };
   }),
   /**
    * Notification: a permission prompt marks the member waiting, best-effort (it comes about 6 s late). The module's

@@ -16,8 +16,7 @@ const DOWN: ReadonlySet<string | undefined> = new Set(['ENOENT', 'ECONNREFUSED']
 /** One request to the home's daemon; an error when nothing answers within `timeoutMs`. */
 export function call<R extends Request>(home: string, req: R, timeoutMs = 5000): Promise<Result<Answers[R['op']]>> {
   return new Promise(resolve => {
-    const headers = { 'content-type': 'application/json' };
-    const q = http.request({ socketPath: socketFile(home), path: '/', method: 'POST', headers, timeout: timeoutMs }, res => {
+    const q = http.request({ socketPath: socketFile(home), path: '/', method: 'POST', headers: { 'content-type': 'application/json' }, timeout: timeoutMs }, res => {
       let text = '';
       res.setEncoding('utf8');
       res.on('data', (c: string) => { text += c; });

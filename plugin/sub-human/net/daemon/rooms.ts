@@ -194,12 +194,13 @@ export class Rooms {
       case 'ping': return this.ping(req, now);
       case 'message': return this.message(req, now);
       case 'inbox': {
-        const messages: Message[] = [];
-        for (const code of this.sessions.get(req.session)?.rooms.keys() ?? []) {
-          const key = `${req.session}\n${code}`;
-          messages.push(...(this.inboxes.get(key) ?? []));
+        const s = this.sessions.get(req.session);
+        if (s) s.at = now; // asked every second, so a session is here again as soon as its machine wakes, not at its next ping
+        const messages = [...s?.rooms.keys() ?? []].flatMap(code => {
+          const key = `${req.session}\n${code}`, got = this.inboxes.get(key) ?? [];
           this.inboxes.delete(key);
-        }
+          return got;
+        });
         return Promise.resolve(ok({ messages }));
       }
       case 'status': return this.status(req.session);

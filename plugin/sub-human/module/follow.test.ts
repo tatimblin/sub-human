@@ -196,6 +196,31 @@ test('a daemon that is down while I am idle is one line a session, not a line a 
   await $.session.end(END)
 })
 
+test('a daemon that is gone is started again beneath my session, at most every 30 s, with nothing typed; once it answers it is told I am here (R6, C3)', async ($, on) => {
+  const clock = mock.clock(on)
+  const room = await seedRoom(on, { me: 'alice', others: ['bob'], now: clock.now })
+  await $.session.start(START)
+  await room.settled(clock)
+  room.broken.socket = true
+  const started = room.ran.length
+  await room.poll(clock)
+  await clock.settle()
+  expect(room.ran.slice(started).map(r => r.argv.slice(1))).toEqual([[expect.stringMatching(/\/hooks\/node\.sh$/), 'up']])
+  expect(JSON.parse(room.ran.at(-1)?.stdin ?? '')).toEqual({ session_id: SESSION, cwd: START.cwd })
+  expect(room.ran.at(-1)?.env).toMatchObject({ HOME: '/home/me' })
+  expect(await room.line($)).toContain("sub-human isn't running")
+  for (let i = 0; i < 28; i++) await room.poll(clock)
+  expect(room.ran).toHaveLength(started + 1) // one that can't start isn't tried every poll
+  for (let i = 0; i < 3; i++) await room.poll(clock)
+  expect(room.ran).toHaveLength(started + 2)
+  const pings = room.requests.filter(r => r.op === 'ping').length
+  room.broken.socket = false
+  for (let i = 0; i < 2; i++) await room.poll(clock)
+  expect(room.requests.filter(r => r.op === 'ping').length).toBeGreaterThan(pings) // at once, not at the next PING_MS
+  expect(await room.line($)).not.toContain("isn't running")
+  await $.session.end(END)
+})
+
 test('a session in no room pings each poll until one gets through, then each PING_MS, and at once under a new id after /clear (C1)', { timeoutMs: 15_000 }, async ($, on) => {
   const clock = mock.clock(on)
   const room = await seedRoom(on, { me: 'alice', others: [], now: clock.now })

@@ -5,7 +5,7 @@
 //
 // Started so (by the command hooks, through net/daemon/client.ts ensure), it checks the home, starts itself again
 // detached and exits 0 at once. The detached one binds the socket, or exits 0 when another daemon already answers
-// there. It exits once no request has succeeded for the idle time, on SIGTERM (ensure replacing it), or after a write
+// there. It exits once no request has succeeded for the idle time (never for time the machine slept), on SIGTERM (ensure replacing it), or after a write
 // the home refuses outright (store/atomic.ts fatal, the home's probe failing too). Quiet: it prints nothing, except one
 // line on stderr when it can't start.
 import fs from 'node:fs/promises';
@@ -25,6 +25,8 @@ import { isNet, makeNet } from './daemon/net.js';
 
 /** The daemon exits once no request has come for this long: twice a session's liveness, so a slow ping never stops it. */
 export const IDLE_MS: number = 2 * LIVE_MS;
+/** A tick (at most a second apart) later than this means the machine slept: more than a busy one ever holds one up. */
+const SLEPT_MS = 10_000;
 /** The start lock: one killed while binding holds it for a second, well inside the next one's wait. */
 const START_LOCK = { waitMs: 3000, staleMs: 1000 } as const;
 
@@ -95,8 +97,7 @@ export async function startDaemon(o: DaemonOptions): Promise<Result<Daemon | nul
   }
   void rooms.sweep(); // R3: rooms nobody has used for a month
 
-  let done = (): void => undefined;
-  const closed = new Promise<void>(resolve => { done = resolve; });
+  const { promise: closed, resolve: done } = Promise.withResolvers<void>();
   let closing: Promise<void> | null = null;
   const close = (): Promise<void> => {
     closing ??= (async () => {
@@ -112,7 +113,13 @@ export async function startDaemon(o: DaemonOptions): Promise<Result<Daemon | nul
     })();
     return closing;
   };
-  const timer = setInterval(() => { if (now() - rooms.lastSeen > idleMs) void close(); }, Math.min(1000, Math.max(5, idleMs / 4)));
+  let ticked = now();
+  const timer = setInterval(() => {
+    // a tick this late: the machine slept. It comes before any session can speak, so they get the idle time again to do it
+    if (now() - ticked > SLEPT_MS) rooms.lastSeen = now();
+    ticked = now();
+    if (now() - rooms.lastSeen > idleMs) void close();
+  }, Math.min(1000, Math.max(5, idleMs / 4)));
   return ok({ closed, close });
 }
 
@@ -129,9 +136,7 @@ function answers(sock: string): Promise<boolean> {
 
 /** One request answered; `stop` shuts the daemon down once a write the home refuses is answered. */
 async function serve(rooms: Rooms, net: Net, q: http.IncomingMessage, s: http.ServerResponse, o: { home: string; stop: () => void }): Promise<void> {
-  const send = (status: number, body: Result<unknown>): void => {
-    s.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  };
+  const send = (status: number, body: Result<unknown>): void => { s.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)); };
   if (q.method !== 'POST') { send(405, err('sub-human takes POST only')); return; }
   const chunks: Buffer[] = [];
   let size = 0;
