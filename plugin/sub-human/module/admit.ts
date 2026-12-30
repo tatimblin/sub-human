@@ -35,9 +35,8 @@ export function registerAdmit(on: On): void {
   });
   on('session.start', { isInteractive: true }, async ($, e, next) => {
     const out = await next(e);
-    timer?.cancel(); // a /clear or /resume starts the session again, under its new id
+    timer?.cancel(); // a reload of the plugin starts it again
     const home = homeDir({ SUB_HUMAN_HOME: await $.env.get('SUB_HUMAN_HOME') }, (await $.env.get('HOME')) ?? '');
-    const id = await $.session.id();
     let busy = false, said = '';
     // a failure is one line, said again only when it changes, so a poll every few seconds never repeats it; and only
     // once the person has invited: before that, follow.ts's ping already says a daemon that is down
@@ -47,6 +46,7 @@ export function registerAdmit(on: On): void {
       busy = true;
       void (async () => {
         try {
+          const id = await $.session.id(); // each time: a /clear or resume changes it, and no session.start fires
           const ask = request({ op: 'asks', session: id }, home);
           const got = readAnswer('asks', await $.http.fetch(ask.url, ask));
           if (!got.ok) { fail(got.error); return; }

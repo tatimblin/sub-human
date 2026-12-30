@@ -103,7 +103,7 @@ export function registerPlans(on: On): void {
     const revise = async (rev: Revision, drawn: boolean) => {
       const at = await plan({ act: 'edit', name: rev.name, base: rev.base, text });
       if (!at.ok) return r;
-      planSession.stored.set(rev.name, file);
+      session.plans.stored.set(rev.name, file);
       const asked = await askFor(rev.name, at.value, rev.people);
       const again = asked ? `; asked ${rev.people.join(', ')} again` : '';
       if (drawn) {
@@ -112,7 +112,7 @@ export function registerPlans(on: On): void {
       }
       return shared(rev.name, at.value, rev.people, asked);
     };
-    const a = approval(s, room.name, text, file, planSession.stored);
+    const a = approval(s, room.name, text, file, session.plans.stored);
     if (a.kind === 'revision') return revise(a.revision, true);
     const c = choice(await ask(a.card), a, s, room.name, room.code);
     if (c.kind === 'keep') {
@@ -131,12 +131,12 @@ export function registerPlans(on: On): void {
       const label = to.length ? to.join(', ') : 'the room';
       const picked = await ask(sendCard(a.name, label));
       if (picked === null || picked === DONT) return r;
-      const again = file ? [...planSession.stored].find(([, f]) => f === file)?.[0] : undefined;
+      const again = file ? [...session.plans.stored].find(([, f]) => f === file)?.[0] : undefined;
       const { name: as, base } = freeName(s, a.name, room.name, 'personal', again);
       const latest = latestVersion(s, as);
       const at = latest?.hash === await sha256(text) ? ok(latest.version) : await plan({ act: 'edit', name: as, base, text, scope: 'personal' });
       if (!at.ok) return r;
-      planSession.stored.set(as, file);
+      session.plans.stored.set(as, file);
       const branch = (await $.vcs.detect({ path: room.root }).catch(() => null))?.branch;
       const note = picked === SEND ? '' : picked.trim();
       const files = sentFiles(text, session.mine?.files ?? [], room.ignore);
@@ -150,7 +150,7 @@ export function registerPlans(on: On): void {
     const { name: as, base } = freeName(s, a.name, room.name, 'group');
     const at = await plan({ act: 'edit', name: as, base, text, scope: 'group' });
     if (!at.ok) return r;
-    planSession.stored.set(as, file);
+    session.plans.stored.set(as, file);
     const card = reviewersCard(s, room.name, as, at.value, text);
     const people = card ? reviewers(await ask(card), s, room.name) : [];
     const asked = await askFor(as, at.value, people);
@@ -180,7 +180,7 @@ export function registerPlans(on: On): void {
     const n = a.value.latest?.version ?? 0;
     switch (req.act) {
       case 'edit':
-        if (!planSession.stored.has(req.name)) planSession.stored.set(req.name, '');
+        if (!session.plans.stored.has(req.name)) session.plans.stored.set(req.name, '');
         return { result: `Stored plan ${req.name} v${n} in ${room.code}.` };
       case 'ask': { // the plan-mode path's note too: an owner nobody asked only gets an open task (#37)
         const s = session.state;

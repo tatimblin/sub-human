@@ -34,12 +34,13 @@ function world(on: On, asks: readonly object[], pick: string | null, text?: stri
     return { result: { answers: { [q]: pick } }, text: `answered ${pick}` }
   })
   on('ui.log', (_, e) => { if (e.to !== 'debug') logged.push(e.text); return { value: undefined } })
-  on('session.id', () => ({ value: 'sess-1' }))
+  const me = { id: 'sess-1' }
+  on('session.id', () => ({ value: me.id }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('session.cwd', () => ({ value: START.cwd }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: expandReply(INVITED), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-  return { clock, sent, asked, logged }
+  return { clock, sent, asked, logged, me }
 }
 
 test('a joiner waiting: the card names them, their machine and the check; Let in is posted for this session (R30)', async ($, on) => {
@@ -50,6 +51,16 @@ test('a joiner waiting: the card names them, their machine and the check; Let in
   await w.clock.advance(3000)
   expect(w.asked).toEqual(['Let bob on bob-laptop into otter-4821? Check 1f2e-3d4c matches theirs.'])
   expect(w.sent.filter(s => s.op === 'admit')).toEqual([{ op: 'admit', session: 'sess-1', code: 'otter-4821', id: 'a1', answer: 'let_in', socketPath: '/u/sh/daemon.sock' }])
+})
+
+test('after a /clear, whose new session id comes with no session.start, a joiner is still asked about (R30)', async ($, on) => {
+  const w = world(on, [], 'Let in')
+  await $.session.start(START)
+  await $.command.run(INVITE)
+  await w.clock.advance(3000)
+  w.me.id = 'sess-2'
+  await w.clock.advance(3000)
+  expect(w.sent.filter(s => s.op === 'asks').map(s => s.session)).toEqual(['sess-1', 'sess-2'])
 })
 
 test('a name that is not the invite\'s, already a member, or in the room from another machine is on the card; a dismissed card is a Refuse (R30)', async ($, on) => {

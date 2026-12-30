@@ -8,7 +8,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import * as v from '../vendor/valibot.mjs'
 import type { PlanWorld } from '../test/support/plan-cards.js'
 import { EXIT, PANE, PLAN_FILE, TURN, planWorld, typed } from '../test/support/plan-cards.js'
-import { END, START, seedRoom } from '../test/support/seed-room.js'
+import { END, SESSION, START, seedRoom, slash } from '../test/support/seed-room.js'
 import type { Room } from '../test/support/seed-room.js'
 import { PLAN_PANE } from './plans-review.js'
 import { toolName } from './tools.js'
@@ -150,6 +150,36 @@ test('a room plan of the same name from before this session is the person\'s cho
   expect(entries(room, 'plan_ask').at(-1)).toMatchObject({ version: 2, people: ['bob'] })
   expect(room.logs).toEqual([]) // the card said it
   untouched(w)
+  await $.session.end(END)
+})
+
+test('what a session did with a room\'s plans ends as it leaves: joined again, it asks before it shares a new version, and a card put off comes back', async ($, on) => {
+  const { clock, w, room, start } = await inRoom($, on)
+  await start()
+  w.plan = PAGING
+  w.answer('Get agreement', 'bob')
+  await $.tool.call(EXIT.input)
+  await room.as('bob').plan('errors', '# Errors\n', ['alice'])
+  await room.poll(clock)
+  w.answer(null, null) // dismissed for good, a prompt between
+  await $.turn.complete(TURN)
+  await $.prompt.submit(typed('go on'))
+  await $.turn.complete(TURN)
+  const asked = w.asked.length
+  room.pointer(null)
+  await $.command.run(slash(''))
+  await room.poll(clock)
+  room.pointer(SESSION)
+  await $.command.run(slash(''))
+  await room.poll(clock)
+  w.answer('Agree')
+  await $.turn.complete(TURN)
+  expect(w.asked[asked]?.question).toMatch(/agree on plan errors v1/)
+  w.plan = `${PAGING}- and a test\n`
+  w.answer('No')
+  await $.tool.call(EXIT.input)
+  expect(w.asked.at(-1)?.options[0]).toBe('New version of cursor-paging')
+  expect(entries(room, 'plan').filter(p => p.name === 'cursor-paging')).toHaveLength(1)
   await $.session.end(END)
 })
 
