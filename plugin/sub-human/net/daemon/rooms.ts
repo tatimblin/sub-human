@@ -337,6 +337,12 @@ export class Rooms {
   nameIn(session: string, code: string): string | undefined { return this.sessions.get(session)?.rooms.get(code); }
   present(code: string): boolean { return [...this.live()].some(([, s]) => s.rooms.has(code)); }
 
+  /** A member's machine that went silent (net/host.ts): away there since `at`, unless a session's end said so already. */
+  async gone(l: { readonly code: string; readonly name: string; readonly machine: string }, at: number): Promise<void> {
+    const room = await this.room(l.code), was = room.ok ? await room.value.store.getDoc('presence', `${l.name}@${l.machine}`) : null;
+    if (was && was.state !== 'away') await this.act({ op: 'put_doc', code: l.code, kind: 'presence', name: l.name, doc: { name: l.name, state: 'away', at } }, l);
+  }
+
   /** The room's state now, after every write already under way. */
   state(code: string): Promise<Result<RoomState>> { return this.queue(code, room => Promise.resolve(ok(asRoom(room.snap.state)))); }
   async blob(code: string, hash: string): Promise<string | null> {

@@ -60,7 +60,8 @@ you do it.
 
 Your name is your git name unless you give one. The others' Claudes reach yours as `NAME.CODE` (`bob.vole-8126`).
 Leaving keeps your session going. Ending a session doesn't leave: you show as away until a session of yours comes
-back. A room with nobody left in it closes, and one nobody has used for 30 days is deleted.
+back. So does closing your laptop, after a minute or two. A room with nobody left in it closes, and one nobody has used
+for 30 days is deleted.
 
 ## Inviting someone from another machine
 
