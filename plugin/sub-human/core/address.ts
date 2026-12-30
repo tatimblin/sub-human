@@ -4,7 +4,6 @@
 //   ssh://[USER@]HOST[:SSHPORT]/CODE?port=PORT      ssh -W 127.0.0.1:PORT HOST, through the joiner's own account
 //   iroh://ENDPOINTID/CODE                          the host's iroh endpoint, by its id (64 hex digits)
 import * as v from '../vendor/valibot.mjs';
-import { either } from './api.js';
 import { parsePort } from './host-rules.js';
 import type { Result } from './result.js';
 import { err, ok } from './result.js';
@@ -60,5 +59,5 @@ export function writeAddress(via: Address, code: string): string {
 /** The address a line names; its path and fragment are the line's own (net/invite.ts). */
 export function readAddress(url: URL): Result<Address> {
   const text = Object.entries(TEXT).find(([kind]) => url.protocol === `${kind}:`)?.[1];
-  return text ? text.read(url) : err(`an invite line starts with ${either(Object.keys(TEXT).map(kind => `${kind}://`))}`);
+  return text ? text.read(url) : err('that is not an invite line; copy the whole one from the host\'s message');
 }

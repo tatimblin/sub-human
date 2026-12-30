@@ -12,25 +12,38 @@ fix's release notes if you want to be.
 The threat is **outsiders**: someone who isn't in a room reading it, writing to it, or impersonating its host. Inside
 a room, members and their Claudes are trusted collaborators.
 
-- **Admission.** `/room invite`, or **Invite someone** in the row above the prompt, makes one line holding a 128-bit
-  secret and the host's public key. The line works once, and expires after a day. It is for whoever has it: the card
-  shows the name the joiner gave, and the host decides. `/room invite NAME` adds a warning to the card when the
-  joiner's name is another one; it doesn't stop them. The secret travels only inside an encrypted channel keyed to the
-  host's key, so it never reaches anyone but the real host, and the proof of it is compared in constant time. The
-  host's records (`host.json`, readable by its owner only) keep each open invite's MAC key, which is derived from the
-  secret and admits as the line does until the line is used or expires (an expired one's is kept 30 days, only to tell
-  whoever types it that it expired). A dial that carries neither a known machine key nor proof of an open invite is
-  refused before any record, card or state change. Nobody is let in without the host's **Let in** on a card that shows
-  the joiner's name, machine and a check string both people compare. A second use of a line, even at the same moment
-  as the first, refuses both dials and alerts the host.
+- **Admission.** `/room invite`, or **Invite someone** in the row above the prompt, makes one line holding a one-time
+  secret (128 bits) and the host's public key; an iroh one is shorter (below). The line works once, and expires after
+  a day. It is for whoever has it: the card shows the name the joiner gave, and the host decides. `/room invite NAME`
+  adds a warning to the card when the joiner's name is another one; it doesn't stop them. The secret travels only
+  inside an encrypted channel keyed to the host's key, so it never reaches anyone but the real host, and the proof of
+  it is compared in constant time. The host's records (`host.json`, readable by its owner only) keep each open
+  invite's MAC key, which is derived from the secret and admits as the line does until the line is used or expires (an
+  expired one's is kept 30 days, only to tell whoever types it that it expired). A dial that carries neither a known
+  machine key nor proof of an open invite is refused before any record, card or state change. Nobody is let in without
+  the host's **Let in** on a card that shows the joiner's name, machine and a check string both people compare. A
+  second use of a line, even at the same moment as the first, refuses both dials and alerts the host.
+- **Short lines.** An iroh invite is the room's code and 26 characters: a 65-bit one-time secret and a 65-bit fingerprint
+  of the host. The secret, through scrypt, gives the key of an iroh endpoint made for that line, where the host answers
+  with its public key and its endpoint id; the joiner goes on only if they match the fingerprint, before sending anything.
+  - **Posing as the host** takes more than the line. The endpoint's key comes from the line, so whoever saw it can answer
+    there too, but they would need a key of their own with the same fingerprint: about 2^65 guesses at 0.1 s and 32 MB
+    each, none of which can start before the line exists, since the secret salts it. Showing the real host's card fails
+    at the channel, which needs the real host's key.
+  - **Someone who has the line can stop it working,** by answering in the host's place. The joiner is refused and told
+    whoever answered is not the host. All they learn is that someone tried it and from which address; the host sends a
+    new line.
+  - **Someone who has the line can use it first,** as with any invite. **Let in**, the check string and the refusal of a
+    second use are what stand in the way.
+  - An iroh relay or the discovery service sees the one-time endpoint's id and addresses, as it does the host's own.
 - **The channel.** Every connection, over iroh, Tailscale (Funnel or Serve) or ssh, runs Noise XK
   (`Noise_XK_25519_ChaChaPoly_SHA256`, on `node:crypto`, checked against the published test vectors in CI). Each
   joining machine proves a key of its own; that key is its access, and `/room kick NAME` ends it for good.
 - **Behind Funnel.** Each connection's real source comes from a PROXY v2 header and is limited per source (an IPv6
   source per /64) and in all, with room kept for ssh connections, which have a cap of their own; writes, messages
   and resubscribes are rate-limited per machine.
-- **Over iroh.** An iroh line names the host's iroh endpoint id, derived from its machine key, so it stays the same
-  across restarts. The connection is iroh's QUIC (TLS 1.3 to that id) with Noise XK inside, so a relay carries only
+- **Over iroh.** A joined machine reaches the host by its iroh endpoint id, derived from its machine key, so it stays the
+  same across restarts. The connection is iroh's QUIC (TLS 1.3 to that id) with Noise XK inside, so a relay carries only
   ciphertext. What is visible to others:
   - **n0's public relays** (run by iroh's makers, for "development and hobby use only", rate-limited, with no uptime
     promise) see both machines' IP addresses, both endpoint ids, and when and how much each sends. A connection's first

@@ -36,7 +36,7 @@ export function answerOf(stdout: string): string | null {
 
 /** The room a `/room join LINE` is for (R30), read off the line; null for any other command. */
 export function joiningOf(args: string): string | null {
-  return /^\s*join\s/.test(args) ? (args.split(/[/?#\s]/).find(p => CODE.test(p)) ?? null) : null;
+  return /^\s*join\s/.test(args) ? (args.split(/[/?#\s]/).map(p => p.replace(/-[0-9a-z]{26}$/i, '')).find(p => CODE.test(p)) ?? null) : null;
 }
 
 export function registerCommand(on: On, invite?: string): void {

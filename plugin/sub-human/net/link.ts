@@ -35,7 +35,8 @@ import { open } from './seal.js';
 import type { Channel, KeyPair } from './channel.js';
 import { NoiseError, connect } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
-import { mac, parse } from './invite.js';
+import type { Invite } from './invite.js';
+import { mac, parse, parseShort } from './invite.js';
 import { NotYet, strategyFor } from './pathways/strategies.js';
 
 /** A kept write as the host takes it: an append, a message, or a call, each under the write's id. */
@@ -67,6 +68,8 @@ export interface LinkSetOptions {
   readonly key: KeyPair;
   readonly machine: string;
   readonly dial: Dial;
+  /** Finds the door of a short line's key (net/invite.ts): a byte stream to it, and the card shown there. */
+  readonly knock: (door: Buffer) => Promise<{ stream: Duplex; card: Buffer }>;
   readonly clock?: Clock;
   readonly timings?: Timings;
   /** Each phase a room's link enters. */
@@ -112,24 +115,34 @@ export class LinkSet {
 
   /** Proves the line to its host and answers the check string; the host's answer arrives later (status). */
   async join(line: string, name: string): Promise<Result<{ code: string; check: string }>> {
-    const inv = parse(line);
-    if (!inv.ok) return err(`${inv.error}; nothing was sent`);
-    const { code, hostKey, via } = inv.value;
+    const read = parseShort(line) ?? parse(line);
+    if (!read.ok) return err(`${read.error}; nothing was sent`);
+    const { code } = read.value;
     if (this.links.has(code) && this.links.get(code)?.status.phase !== 'stopped') return err(`this machine is already in ${code}`);
     // a room here with no link to it is hosted here: a line naming its code must not turn it into a copy of another's
     const hosted = !this.links.has(code) && await fs.stat(roomDir(this.o.home, await fileKey(code))).then(() => true, () => false);
     if (hosted) return err(`this machine already hosts room ${code}; nothing was sent`);
-    let ch: Channel, stream: Duplex | null = null;
+    let ch: Channel, inv: Invite, stream: Duplex | null = null;
     try {
-      const pay = { code, name, machine: this.o.machine, mac: mac(inv.value, this.o.key.pub).toString('base64url'), caps: ['named'], version: VERSION, min: MIN_VERSION };
-      stream = await this.o.dial(via, code);
-      ch = await connect(stream, { s: this.o.key, rs: hostKey, payload: Buffer.from(JSON.stringify(pay)) });
+      if ('open' in read.value) {
+        const at = await this.o.knock(await read.value.door());
+        stream = at.stream;
+        inv = await read.value.open(at.card);
+      } else {
+        inv = read.value;
+        stream = await this.o.dial(inv.via, code);
+      }
+      const pay = { code, name, machine: this.o.machine, mac: mac(inv, this.o.key.pub).toString('base64url'), caps: ['named'], version: VERSION, min: MIN_VERSION };
+      ch = await connect(stream, { s: this.o.key, rs: inv.hostKey, payload: Buffer.from(JSON.stringify(pay)) });
     } catch (e) {
+      stream?.destroy();
       // a pathway's own failure first; a handshake nobody completes is someone without the line's key
       const why = stream?.errored ?? e;
       if (why instanceof NoiseError) return err('whoever answered is not the host the line names; nothing was sent. Ask the host for a new invite');
       if (why instanceof NotYet) return err(why.message);
-      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${strategyFor(via.kind).otherwise ?? ''}`);
+      // a short line with a wrong character leads nowhere, which looks the same as a host that is off
+      const copied = 'open' in read.value ? '. Check that the line was copied whole and that the host\'s computer is on' : '';
+      return err(`the room's host could not be reached (${why instanceof Error ? why.message : String(why)}); nothing was sent${copied}${strategyFor('via' in read.value ? read.value.via.kind : 'iroh').otherwise ?? ''}`);
     }
     this.joining.set(code, { phase: 'waiting', why: null });
     let over = false;
@@ -139,7 +152,7 @@ export class LinkSet {
       cancel();
       ch.close();
       if (why !== null) { this.joining.set(code, { phase: 'stopped', why }); return; }
-      const file: LinkFile = { code, name: as, hostKey: hostKey.toString('base64url'), via };
+      const file: LinkFile = { code, name: as, hostKey: inv.hostKey.toString('base64url'), via: inv.via };
       await writeAtomic(linkFile(this.o.home, await fileKey(code)), JSON.stringify(file));
       await this.add(file);
       this.joining.delete(code);

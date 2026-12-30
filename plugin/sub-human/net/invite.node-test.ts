@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { mac, mint, parse, verify } from './invite.js';
+import { cardOf, mac, mint, mintShort, parse, parseShort, verify } from './invite.js';
 import type { Address } from '../core/address.js';
 import type { InviteRecord } from './invite.js';
 
@@ -103,4 +103,37 @@ test('parse never throws: a bad escape, a hex or exponent port, and 200k random 
 test('mint refuses a host key of the wrong length', () => {
   const via: Address = { kind: 'https', origin: 'https://h.ts.net' };
   assert.throws(() => mint({ code: 'vole-8126', name: 'jess', hostKey: Buffer.alloc(31), via, now: NOW, ttlMs: TTL }), TypeError);
+});
+
+test('short line: it opens to the host\'s key, its endpoint and a MAC the record verifies; any other card is refused (R30a)', async () => {
+  const id = 'ab'.repeat(32);
+  const { line, record } = await mintShort({ code: 'vole-8126', name: 'jess', hostKey, id, now: NOW, ttlMs: TTL });
+  assert.match(line, /^vole-8126-[0-9a-hjkmnp-tv-z]{26}$/);
+  const p = parseShort(`  ${line}\n`);
+  assert.ok(p?.ok);
+  assert.equal((await p.value.door()).toString('base64url'), record.door, 'both sides find the same door');
+  const inv = await p.value.open(cardOf(hostKey, id));
+  assert.deepEqual([inv.code, inv.hostKey, inv.via], ['vole-8126', hostKey, { kind: 'iroh', id }]);
+  assert.equal(verify(mac(inv, joinerKey), hostKey, joinerKey, [record], NOW).kind, 'open');
+  for (const card of [cardOf(crypto.randomBytes(32), id), cardOf(hostKey, 'cd'.repeat(32)), Buffer.alloc(0), Buffer.alloc(65)]) await assert.rejects(p.value.open(card), /not the one the line pins/);
+});
+
+test('short line: two for one room share nothing, and one room\'s secret opens no other room\'s door (R30a)', async () => {
+  const o = { code: 'vole-8126', name: '*', hostKey, id: 'ab'.repeat(32), now: NOW, ttlMs: TTL };
+  const [a, b] = [await mintShort(o), await mintShort(o)];
+  assert.notEqual(a.line.slice(10, 23), b.line.slice(10, 23));
+  assert.notEqual(a.line.slice(23), b.line.slice(23), 'the fingerprint of one card differs from line to line');
+  assert.notEqual(a.record.door, b.record.door);
+  const moved = parseShort(a.line.replace('vole-8126', 'vole-8127'));
+  assert.ok(moved?.ok);
+  assert.notEqual((await moved.value.door()).toString('base64url'), a.record.door);
+});
+
+test('parseShort: other lines are not its to read, and a wrong one says what is wrong (R30a)', () => {
+  for (const other of ['hello', 'vole-8126', 'https://h.ts.net/vole-8126#abc', 'vole-81260-abc']) assert.equal(parseShort(other), null, other);
+  const word = 'a'.repeat(26);
+  for (const [bad, why] of [['vole-8126-', /cut short/], [`vole-8126-${word.slice(1)}`, /cut short/], [`vole-8126-${word}a`, /mistyped/], [`vole-8126-u${word.slice(1)}`, /mistyped/]] as const) {
+    const r = parseShort(bad);
+    assert.ok(r && !r.ok && why.test(r.error), bad);
+  }
 });

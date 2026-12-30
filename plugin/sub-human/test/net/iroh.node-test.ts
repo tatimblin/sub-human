@@ -1,19 +1,26 @@
 // The iroh pathway (R29d): its line, its binary's fetch and checks, the host publishing itself through an endpoint, and
 // (with SUB_HUMAN_IROH_LIVE=1, which needs the network) a real join over iroh's relays that outlasts a host restart.
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
+import type { Duplex } from 'node:stream';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
-import { CODE, hostRoom, joinBob, linkIs, twoHomes } from '../support/two-homes.js';
+import { CODE, hostRoom, joinBob, linkIs, nextAsk, twoHomes } from '../support/two-homes.js';
 import { home, until } from '../support/daemon.js';
 import { call } from '../../net/daemon/client.js';
-import { generateKeyPair } from '../../net/channel.js';
-import { format, parse } from '../../net/invite.js';
+import { DOORS_MAX, INVITE_TTL_MS } from '../../core/host-rules.js';
+import type { Result } from '../../core/result.js';
+import { machineKey } from '../../keys.js';
+import type { Channel } from '../../net/channel.js';
+import { accept, connect, generateKeyPair } from '../../net/channel.js';
+import type { NetOptions } from '../../net/daemon/net.js';
+import { cardOf, format, mac, parse, parseShort } from '../../net/invite.js';
 import { pipe } from '../../net/pathways/pipe.js';
 import type { Endpoint } from '../../net/pathways/iroh.js';
-import { VERSION, binaryFile, binding, open, platform, untar } from '../../net/pathways/iroh.js';
+import { VERSION, answer, ask, binaryFile, binding, open, platform, untar } from '../../net/pathways/iroh.js';
 
 const ID = 'e855b2b090c65cab3415bc0150b5c85037c7f4a8b48c0b36c9d1ec04bd23e553';
 
@@ -77,26 +84,139 @@ test('iroh: a binary in the home that is not the pinned one is refused, not load
   assert.ok(!r.ok && /delete it and try again/.test(r.error), r.ok ? '' : r.error);
 });
 
-/** Endpoint stand-ins for both sides: the host's serve() turns its on, and a dial reaches the host's accept. */
-function fakeIroh(served: boolean[]): (key: unknown, accept: Parameters<typeof pipe>[0]) => Promise<{ ok: true; value: Endpoint }> {
-  let host: Parameters<typeof pipe>[0] | null = null;
+type Accept = Parameters<typeof pipe>[0];
+/** Endpoint stand-ins for both sides: the host's serve() turns its on, a dial reaches the host's accept, and a knock whoever answers at that door. */
+function fakeIroh(served: boolean[], doors = new Map<string, Accept>()): (key: unknown, accept: Accept) => Promise<{ ok: true; value: Endpoint }> {
+  let host: Accept | null = null;
+  const lost = (): Promise<never> => Promise.reject(new Error('iroh found no way there'));
+  const to = (accept: Accept): Promise<Duplex> => pipe(accept, `iroh:${'b'.repeat(64)}`)({ kind: 'iroh', id: ID }, CODE);
   return (_key, accept) => Promise.resolve({
     ok: true,
     value: {
       id: ID,
-      dial: id => (id === ID && host && served.at(-1) ? pipe(host, `iroh:${'b'.repeat(64)}`)({ kind: 'iroh', id }, CODE) : Promise.reject(new Error('iroh found no way there'))),
+      dial: id => (id === ID && host && served.at(-1) ? to(host) : lost()),
       serve: on => { served.push(on); if (on) host = accept; },
-      close: () => Promise.resolve(),
+      door(key, card) {
+        const at = key.toString('hex');
+        doors.set(at, (stream, source) => { void answer(stream, card).then(() => { accept(stream, source); }, () => undefined); });
+        return Promise.resolve({ ok: true, value: { close: () => { doors.delete(at); return Promise.resolve(); } } });
+      },
+      async knock(key) {
+        const there = doors.get(key.toString('hex'));
+        const stream = await (there && served.at(-1) ? to(there) : lost());
+        return { stream, card: await ask(stream) };
+      },
+      close: () => { doors.clear(); return Promise.resolve(); },
     },
   });
 }
+/** Both homes on the one fake iroh, alice in the room, and a line for bob. */
+async function invited(t: TestContext, hostOpts: Partial<NetOptions> = {}) {
+  const doors = new Map<string, Accept>(), iroh = fakeIroh([], doors);
+  const h = await twoHomes(t, { hostOpts: { iroh, ...hostOpts }, dial: null, joinOpts: { iroh } });
+  await hostRoom(h);
+  const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
+  return { h, doors, line };
+}
+const errorOf = (r: Result<unknown>): string => (r.ok ? '' : r.error);
+
+test('short line: 37 characters, no address or key in it, and the host keeps no copy of it (R30a)', async t => {
+  const { h, line } = await invited(t);
+  assert.match(line, new RegExp(`^${CODE}-[0-9a-hjkmnp-tv-z]{26}$`));
+  const kept = await fs.readFile(path.join(h.host.home, 'host.json'), 'utf8');
+  assert.ok(!kept.includes(line.slice(CODE.length + 1, -13)), 'the secret half is not on disk');
+  assert.ok((await h.joiner.call({ op: 'dial', line: ` ${CODE.toUpperCase()}-${line.slice(-26).toUpperCase().replace(/1/g, 'L').replace(/0/g, 'O')}\n`, name: 'bob' })).ok, 'upper case and look-alikes read the same');
+  const ask = await nextAsk(h);
+  assert.deepEqual([ask.kind, ask.name], ['admit', 'bob']);
+});
+
+test('short line: whoever has the line and answers at its door in the host\'s place is refused, and is sent nothing but a knock (R30a)', async t => {
+  const { h, doors, line } = await invited(t);
+  const [at] = doors.keys();
+  assert.ok(at !== undefined);
+  const mine = generateKeyPair(), got: Buffer[] = [];
+  doors.set(at, stream => { stream.on('data', (b: Buffer) => { got.push(b); }); stream.write(cardOf(mine.pub, ID)); });
+  assert.equal(errorOf(await h.joiner.call({ op: 'dial', line, name: 'bob' })), 'whoever answered is not the host the line names; nothing was sent. Ask the host for a new invite');
+  assert.deepEqual(Buffer.concat(got), Buffer.of(1));
+  assert.equal(await h.joiner.ok({ op: 'link', code: CODE }), null, 'no link is left waiting');
+});
+
+test('short line: showing the host\'s own card gets an impostor no further, since the channel needs the host\'s key (R29c, R30a)', async t => {
+  const { h, doors, line } = await invited(t);
+  const [at] = doors.keys();
+  assert.ok(at !== undefined);
+  const key = await machineKey(h.host.home);
+  assert.ok(key.ok);
+  const mine = generateKeyPair(), seen: Promise<unknown>[] = [];
+  doors.set(at, stream => { seen.push(answer(stream, cardOf(key.value.pub, ID)).then(() => accept(stream, { s: mine, admit: () => true }).then(() => 'in', () => 'out'))); });
+  assert.match(errorOf(await h.joiner.call({ op: 'dial', line, name: 'bob' })), /^(whoever answered is not the host|the room's host could not be reached)/);
+  assert.deepEqual(await Promise.all(seen), ['out'], 'the name, machine and proof never reached it');
+});
+
+test('short line: a mistyped one says to check it, and one cut short says so before anything is dialled (R30a)', async t => {
+  const { h, line } = await invited(t);
+  const wrong = line.replace(/.{26}$/, w => (w.startsWith('a') ? 'b' : 'a') + w.slice(1));
+  assert.equal(errorOf(await h.joiner.call({ op: 'dial', line: wrong, name: 'bob' })), 'the room\'s host could not be reached (iroh found no way there); nothing was sent. Check that the line was copied whole and that the host\'s computer is on. Ask the host for an invite made with --public, --tailnet or --ssh');
+  assert.equal(errorOf(await h.joiner.call({ op: 'dial', line: line.slice(0, -1), name: 'bob' })), `the invite is cut short: ${CODE}- is followed by 26 letters and digits; nothing was sent`);
+});
+
+/** A use of `line` by hand, from another machine, as net/link.ts makes one. */
+async function useLine(doors: Map<string, Accept>, line: string, name: string): Promise<Channel> {
+  const p = parseShort(line);
+  assert.ok(p?.ok);
+  const there = doors.get((await p.value.door()).toString('hex')) ?? assert.fail('no door for that line');
+  const stream = await pipe(there, 'iroh:another')({ kind: 'iroh', id: ID }, CODE);
+  const inv = await p.value.open(await ask(stream)), me = generateKeyPair();
+  return connect(stream, { s: me, rs: inv.hostKey, payload: Buffer.from(JSON.stringify({ code: CODE, name, machine: 'mC', mac: mac(inv, me.pub).toString('base64url') })) });
+}
+
+test('short line: a restarted host still answers it, and a second use refuses both and tells the host (R30, R30a)', async t => {
+  const { h, doors, line } = await invited(t);
+  await h.restartHost();
+  assert.equal(doors.size, 1, 'the door is open again');
+  assert.ok((await h.joiner.call({ op: 'dial', line, name: 'bob' })).ok);
+  assert.equal((await nextAsk(h)).kind, 'admit');
+  await useLine(doors, line, 'mallory');
+  assert.equal((await nextAsk(h)).kind, 'again');
+  await linkIs(h, 'stopped');
+});
+
+test('short line: an expired one says so, though its door is only answered to say it (R30, R30a)', async t => {
+  let late = 0;
+  const { h, line } = await invited(t, { now: () => Date.now() + late });
+  late = INVITE_TTL_MS;
+  assert.ok((await h.joiner.call({ op: 'dial', line, name: 'bob' })).ok);
+  const s = await linkIs(h, 'stopped');
+  assert.equal(s?.why, 'this invite has expired. Ask for a new one');
+  assert.deepEqual((await h.host.ok({ op: 'asks', session: 'sa' })).asks, []);
+});
+
+test('short line: only the newest doors stay open, and a taken back line\'s closes with the next invite (R30a)', async t => {
+  const { h, doors } = await invited(t);
+  const made: string[] = [];
+  for (let i = 0; i < DOORS_MAX; i++) made.push((await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' })).id);
+  assert.equal(doors.size, DOORS_MAX);
+  await h.host.ok({ op: 'uninvite', code: CODE, from: 'alice', id: made.at(-1) ?? '' });
+  await h.host.ok({ op: 'uninvite', code: CODE, from: 'alice', id: made.at(-2) ?? '' });
+  await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
+  assert.equal(doors.size, DOORS_MAX);
+});
+
+test('iroh: a long line from an older host still joins (R29d, R30a)', async t => {
+  const { h } = await invited(t);
+  const key = await machineKey(h.host.home);
+  assert.ok(key.ok);
+  // reaches the host, which knows no such invite: the line itself was read and dialled
+  const line = format({ code: CODE, hostKey: key.value.pub, secret: Buffer.alloc(16, 7), via: { kind: 'iroh', id: ID } });
+  assert.doesNotMatch(errorOf(await h.joiner.call({ op: 'dial', line, name: 'bob' })), /not an invite line|is not the host/);
+});
 
 test('iroh: an invite publishes the host through its endpoint and a join comes in by its id; a restart serves it again (R29, R29d)', async t => {
   const served: boolean[] = [];
   const iroh = fakeIroh(served);
   const h = await twoHomes(t, { hostOpts: { iroh }, dial: null, joinOpts: { iroh } });
   const { line } = await joinBob(h, 'iroh');
-  assert.match(line, new RegExp(`^iroh://${ID}/${CODE}#`));
+  assert.match(line, new RegExp(`^${CODE}-[0-9a-z]{26}$`));
   assert.deepEqual(served, [true]);
   const kept: unknown = JSON.parse(await fs.readFile(path.join(h.host.home, 'host.json'), 'utf8'));
   assert.deepEqual(Reflect.get(kept ?? {}, 'forwards'), ['iroh']);
@@ -120,7 +240,7 @@ test('iroh: a join that finds no way to the host says so and asks for another wa
   const { line } = await h.host.ok({ op: 'invite', code: CODE, from: 'alice', name: 'bob', via: 'iroh' });
   served.push(false); // the host's endpoint unreachable
   const r = await h.joiner.call({ op: 'dial', line, name: 'bob' });
-  assert.equal(r.ok ? '' : r.error, 'the room\'s host could not be reached (iroh found no way there); nothing was sent. Ask the host for an invite made with --public, --tailnet or --ssh');
+  assert.equal(r.ok ? '' : r.error, 'the room\'s host could not be reached (iroh found no way there); nothing was sent. Check that the line was copied whole and that the host\'s computer is on. Ask the host for an invite made with --public, --tailnet or --ssh');
 });
 
 test('iroh: a join while iroh is still being fetched says to try the line again, inside its call, and knocks on nobody (R29d)', { timeout: 20_000 }, async t => {
@@ -176,7 +296,7 @@ test('iroh, live: two homes join over real iroh by the host\'s id, and the room 
     await fs.copyFile(path.join(import.meta.dirname, '../../../../node_modules/@number0', `iroh-${p}`, `iroh.${p}.node`), binaryFile(side.home, p));
   }
   const { line } = await joinBob(h, 'iroh');
-  assert.match(line, /^iroh:\/\/[0-9a-f]{64}\//);
+  assert.equal(line.length, CODE.length + 27);
   await h.restartHost();
   await linkIs(h, 'online');
   const placed = await h.joiner.ok({ op: 'append', code: CODE, draft: { kind: 'joined', id: crypto.randomUUID(), from: 'bob', by: 'system' } });

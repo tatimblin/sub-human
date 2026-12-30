@@ -25,11 +25,11 @@ import type { Channel, KeyPair } from './channel.js';
 import { HANDSHAKE_MS, accept } from './channel.js';
 import type { Rooms } from './daemon/rooms.js';
 import type { InviteRecord } from './invite.js';
-import { mint, verify } from './invite.js';
+import { cardOf, mint, mintShort, verify } from './invite.js';
 import { nameFrom } from '../core/join.js';
 import { LIMITS, isMember } from '../core/entries.js';
 import type { Rated, Window } from '../core/host-rules.js';
-import { ADMIT_MS, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet } from '../core/host-rules.js';
+import { ADMIT_MS, DOORS_MAX, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet } from '../core/host-rules.js';
 import { parseProxy } from './proxy-v2.js';
 import { INVITES, isPublished } from './pathways/strategies.js';
 import { acceptWs } from './pathways/tailscale.js';
@@ -43,7 +43,11 @@ interface State { invites: InviteRecord[]; links: LinkRecord[]; port: number; fo
  * A forward that publishes this host: Funnel's or Serve's https origin for the listener (net/pathways/tailscale.ts),
  * or the iroh endpoint's id (net/pathways/iroh.ts); and how to take it down.
  */
-export interface Forward { readonly origin: string; off(): Promise<void> }
+export interface Forward {
+  readonly origin: string; off(): Promise<void>;
+  /** iroh's: answers a short line's door, showing `card` (net/invite.ts). An invite this way is a short line. */
+  door?(key: Buffer, card: Buffer): Promise<Result<{ close(): Promise<void> }>>;
+}
 export type Expose = (mode: Published, port: number) => Promise<Result<Forward>>;
 
 export interface HostOptions {
@@ -80,7 +84,7 @@ const payload = v.object({
 });
 type Payload = v.InferOutput<typeof payload>;
 const stateSchema = v.object({
-  invites: v.array(v.object({ id: v.string(), code: v.string(), name: v.string(), macKey: v.string(), expiresAt: v.number(), state: v.picklist(['open', 'pending', 'used', 'dead']) })),
+  invites: v.array(v.object({ id: v.string(), code: v.string(), name: v.string(), macKey: v.string(), expiresAt: v.number(), state: v.picklist(['open', 'pending', 'used', 'dead']), door: v.exactOptional(v.string()) })),
   links: v.array(v.object({ key: v.string(), code: v.string(), name: v.string(), machine: v.string(), invite: v.string(), kicked: v.boolean() })),
   port: v.number(),
   forwards: v.array(v.picklist(PATHWAYS.filter(isPublished))),
@@ -125,6 +129,9 @@ export class Host {
   /** The names being written into an admit, `code/name` → the machine: no other dial is given them meanwhile. */
   private readonly claimed = new Map<string, string>();
   private readonly forwards = new Map<string, Forward>();
+  /** The short lines' doors open now, by invite. */
+  private readonly doors = new Map<string, { close(): Promise<void> }>();
+  private opening: Promise<Result<null>> = Promise.resolve(ok(null));
   private rising: Promise<Result<Forward>> = Promise.resolve(err('nothing yet'));
   /** The skews this host's person was told of, so a machine that keeps dialling is one line. */
   private readonly skews = new Set<string>();
@@ -145,7 +152,7 @@ export class Host {
   /** Brings the kept forwards up; one that doesn't come up (no network yet, iroh being fetched) is tried again. */
   private async republish(port: number, ms: number): Promise<void> {
     for (const mode of this.s.forwards) await this.publish(mode, port);
-    if (this.s.forwards.every(m => this.forwards.has(m))) return;
+    if (this.s.forwards.every(m => this.forwards.has(m)) && (await this.answerDoors()).ok) return;
     setTimeout(() => { if (this.server) void this.republish(port, Math.min(ms * 2, REPUBLISH_MAX_MS)); }, ms).unref();
   }
   /** The forward for `mode`, brought up if it isn't and kept for the next start: one at a time, so an invite and a retry never make two of one. */
@@ -158,6 +165,27 @@ export class Host {
     };
     this.rising = this.rising.then(up, up);
     return this.rising;
+  }
+
+  /**
+   * Opens the door of each short line on record, the used and expired ones too, so whoever types one is told what
+   * became of it, and closes the rest. One at a time, and the first that doesn't open is the answer.
+   */
+  private answerDoors(): Promise<Result<null>> {
+    const go = async (): Promise<Result<null>> => {
+      const f = this.forwards.get('iroh');
+      if (!f?.door) return ok(null);
+      const want = new Map(this.s.invites.flatMap(i => (i.door === undefined ? [] : [[i.id, i.door] as const])).slice(-DOORS_MAX));
+      for (const [id, d] of this.doors) if (!want.has(id)) { this.doors.delete(id); await d.close().catch(() => undefined); }
+      for (const [id, key] of want) {
+        const d = this.doors.has(id) ? null : await f.door(Buffer.from(key, 'base64url'), cardOf(this.o.key.pub, f.origin));
+        if (d && !d.ok) return d;
+        if (d) this.doors.set(id, d.value);
+      }
+      return ok(null);
+    };
+    this.opening = this.opening.then(go, go);
+    return this.opening;
   }
 
   /** Whether anyone may still come in: a link not kicked, or a line not yet used. */
@@ -176,6 +204,7 @@ export class Host {
       await this.save(s => ({ ...s, forwards: s.forwards.filter(m => !this.forwards.has(m)) })); // one never up is still to take down
     }
     this.forwards.clear();
+    this.doors.clear(); // closed with their endpoint (net/daemon/net.ts stop)
     const s = this.server;
     this.server = null;
     for (const sock of this.socks) sock.destroy(); // what never got in, or is still saying bye
@@ -209,8 +238,11 @@ export class Host {
     const via = INVITES[req.via].address(up.value.origin, port);
     if (!via.ok) return via;
     const now = this.o.now();
-    const { line, record } = mint({ code: req.code, name: req.name, hostKey: this.o.key.pub, via: via.value, now, ttlMs: INVITE_TTL_MS });
+    const as = { code: req.code, name: req.name, hostKey: this.o.key.pub, now, ttlMs: INVITE_TTL_MS };
+    const { line, record } = via.value.kind === 'iroh' ? await mintShort({ ...as, id: via.value.id }) : mint({ ...as, via: via.value });
     await this.save(s => ({ ...s, invites: [...s.invites.filter(i => now < i.expiresAt + (i.state === 'open' ? EXPIRED_KEPT_MS : 0) && i.state !== 'dead'), record] }));
+    const open = await this.answerDoors();
+    if (!open.ok) { await this.setInvite(record.id, 'dead'); return open; }
     const w = await this.o.rooms.write(req.code, [{ kind: 'invite', invite: record.id, name: req.name, expires: record.expiresAt, from: req.from, by: 'person' }]);
     return w.ok ? ok({ line, id: record.id, expires: record.expiresAt }) : w;
   }

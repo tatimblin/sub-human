@@ -2,6 +2,18 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.2.0: an invite is one short line
+
+### Changed
+- **An invite is now 37 characters**, like `vole-8126-7k2m9qd4xw0hn3t5r8pbz6vj1c`, where it was about 160. It holds no
+  address and no key: half of it is a one-time secret that finds the host, and half a fingerprint that proves it is the
+  host who answered. Nothing else about inviting changes: it works once, for a day, and nobody is in until the host
+  presses **Let in**.
+- **Both people need this version** to use a short one: an older sub-human says it is not an invite. Invites already sent
+  still work here, and so do rooms already joined. `--public`, `--tailnet` and `--ssh` invites keep their longer line,
+  since those have to name an address.
+- A line that was mistyped or cut short says so.
+
 ## 1.1.10: a second question arrives, and sleep doesn't end sub-human
 
 ### Fixed

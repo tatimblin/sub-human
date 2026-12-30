@@ -250,7 +250,7 @@ test('after /room join, the pointer the daemon writes once let in is one line; a
   await $.session.start(START)
   await room.settled(clock)
   room.answer = expandReply('Asked the host to let you in.')
-  const join = (code: string) => $.command.run(slash(`join ssh://devbox/${code}?port=7420#0000 1234`))
+  const join = (code: string, line = `ssh://devbox/${code}?port=7420#0000`) => $.command.run(slash(`join ${line} 1234`))
   await join(room.code)
   room.link = { phase: 'waiting', why: null }
   await room.poll(clock)
@@ -261,7 +261,7 @@ test('after /room join, the pointer the daemon writes once let in is one line; a
   expect(room.logs).toEqual(['Asked the host to let you in.', `You're in ${room.code} as bob.`])
   room.pointer(null)
   await room.poll(clock)
-  await join('vole-1234')
+  await join('vole-1234', `vole-1234-${'7k2m'.repeat(6)}9z`) // a short line (R30a)
   room.link = { phase: 'stopped', why: 'the host did not let this machine in; ask them for a new invite' }
   await room.poll(clock)
   await room.poll(clock)
