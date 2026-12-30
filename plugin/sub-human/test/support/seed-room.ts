@@ -5,9 +5,9 @@ import type { On, RenderSurface } from 'claude-code';
 import type { Engine, MockClock } from 'claude-code/testing';
 import { mock } from 'claude-code/testing';
 import type { DocKind, DocKinds, Draft } from '../../core/entries.js';
-import { blobFile, docFile, fileKey, logFile, roomDir, tailFile } from '../../home.js';
+import { blobFile, docFile, fileKey, logFile, roomDir, snapshotFile, tailFile } from '../../home.js';
 import { MemoryStore } from './memory-store.js';
-import { tailText } from '../../store/store.js';
+import { nextSnapshot, tailText } from '../../store/store.js';
 import type { Answers, LinkStatus, Message, PlanAct, Request, TaskAct } from '../../core/api.js';
 import { KEPT, decodeRequest, hostAway, sessionFile, socketFile } from '../../core/api.js';
 import { keepable } from '../../core/outbox.js';
@@ -86,6 +86,8 @@ export interface Room {
   readonly surfaces: RenderSurface[];
   /** Moves my pointer to session `id`, which `$.session.id` then answers (a /clear's handoff), or removes it (a leave). */
   pointer(id: string | null): void;
+  /** Makes the room a copy that starts here, as on a machine that joined it late: a snapshot, then only the lines after it. */
+  copied(): Promise<void>;
   /** Makes `$.session.id` answer `id` from now, with no pointer moved (a /clear of a session in no room). */
   resume(id: string): void;
   /** The tools the module registered, by name. */
@@ -145,6 +147,7 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
   const surfaces: RenderSurface[] = ['terminal'];
   const inbox: Message[] = [];
   let polls = 0;
+  let base = 0; // the lines a copy's log leaves out (copied)
   const dir = roomDir(HOME, await fileKey(code));
   const put = (path: string, text: string): void => { files.set(path, { text, mtime: ++writes }); };
   for (const [path, text] of Object.entries(o.files ?? {})) put(path, text);
@@ -180,7 +183,7 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     return r;
   };
   const read = (path: string): string | undefined =>
-    path === logFile(dir) ? store.room.lines.map(l => `${l}\n`).join('') : files.get(path)?.text;
+    path === logFile(dir) ? store.room.lines.slice(base).map(l => `${l}\n`).join('') : files.get(path)?.text;
 
   mock.env(on, { HOME: '/home/me', SUB_HUMAN_HOME: HOME, ...o.env });
   let current = SESSION;
@@ -357,8 +360,14 @@ export async function seedRoom(on: On, o: SeedOptions): Promise<Room> {
     await clock.advance(POLL_MS);
     await until(clock, want);
   };
+  const copied = async (): Promise<void> => {
+    const all = await store.read(0);
+    if (!all.ok) throw new Error(all.error);
+    base = all.value.length;
+    put(snapshotFile(dir), JSON.stringify(nextSnapshot(null, all.value)));
+  };
   const settled = (clock: MockClock, before = 0): Promise<void> => until(clock, before + 1);
-  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, told: [], invite: 'Tailscale isn\'t running here', onRun: null, pointer, resume: id => { current = id; }, broken, poll, settled, get polls() { return polls; }, hold };
+  const result: Room = { code, home: HOME, store, as, line, logs, debug, spawned, ran, answer: expandReply('done.'), reads, requests, submitted, appended, surfaces, registered, link: null, told: [], invite: 'Tailscale isn\'t running here', onRun: null, pointer, copied, resume: id => { current = id; }, broken, poll, settled, get polls() { return polls; }, hold };
   return result;
 }
 

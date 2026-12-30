@@ -2,6 +2,18 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.5: a long room can be joined
+
+### Fixed
+- **Joining a room hosted elsewhere failed once it had 500 entries.** A machine that joins a long room gets the host's
+  snapshot and only the entries after it, and nothing but the connection itself knew that. `/room` commands said the log
+  didn't read, and the session said it had stopped following the room. Both now read such a copy from its snapshot.
+- On a machine that joined a room, a colleague's change of status or files could be missed until their next one, when a new
+  entry came right after it.
+
+### Changed
+- A joined room's files are written the way the host's are: under the room's lock, and saved to disk before they count.
+
 ## 1.1.4: leaving a room hosted elsewhere is for good
 
 ### Fixed

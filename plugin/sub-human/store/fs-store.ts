@@ -1,6 +1,7 @@
-// The host's RoomStore on disk (layout in home.ts): an append-only log.jsonl placed under the lock and fsynced, a
-// snapshot every SNAPSHOT_EVERY entries, latest-wins documents and plan blobs written crash-safe, and the tail file a
-// follower polls. A line cut short by a crash has no newline yet: readers skip it and the next append drops it.
+// A room's files on disk (layout in home.ts), the host's and a copy's alike: an append-only log.jsonl written under the
+// lock and fsynced, a snapshot every SNAPSHOT_EVERY entries, latest-wins documents and plan blobs written crash-safe, and
+// the tail file a follower polls. A copy's log starts at its host's snapshot instead of entry 1 (mirror-store.ts). A line
+// cut short by a crash has no newline yet: readers skip it and the next write drops it.
 import fs from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import type { DocKind, DocKinds, Docs, LogLine, Snapshot, StoreDraft } from '../core/entries.js';
@@ -14,7 +15,7 @@ import { writeAtomic } from './atomic.js';
 import type { LockOptions } from './lock.js';
 import { withLock } from './lock.js';
 import type { Catchup, Head, RoomStore, Tail } from './store.js';
-import { BLOB_HASH, headOf, lineHash, nextSnapshot, parseTail, placeLine, tailText, verifyLines } from './store.js';
+import { BLOB_HASH, headBefore, headOf, lineHash, nextSnapshot, parseTail, placeLine, tailText, verifyLines } from './store.js';
 import { sha256 } from '../core/hash.js';
 
 export interface FsStoreOptions {
@@ -48,40 +49,66 @@ export class FsStore implements RoomStore {
     this.lock = o.lock ?? {};
   }
 
-  async append(draft: StoreDraft): Promise<Result<LogLine>> {
-    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
-    const r = await withLock(lockFile(this.dir), () => this.place(draft), this.lock);
-    return r.ok ? r.value : r;
+  append(draft: StoreDraft): Promise<Result<LogLine>> {
+    return this.write(async head => {
+      const placed = placeLine(draft, head);
+      if (!placed.ok) return placed;
+      const { line, entry } = placed.value, hash = await lineHash(line);
+      return ok({ lines: [line], head: { seq: entry.seq, hash }, value: { entry, hash } });
+    });
   }
 
-  private async place(draft: StoreDraft): Promise<Result<LogLine>> {
+  /**
+   * The one way lines enter a log, the host's or a copy: under the lock, after its last whole line (a torn one nobody was
+   * told of is cut), fsynced; then the tail moves, keeping its documents stamp, and a due snapshot is taken. `make` gets
+   * the head and answers the lines after it; its error writes nothing.
+   */
+  async write<T>(make: (head: Head) => Promise<Result<{ readonly lines: readonly string[]; readonly head: Head; readonly value: T }>>): Promise<Result<T>> {
+    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const r = await withLock(lockFile(this.dir), () => this.logged(async (fh, at, end, size) => {
+      if (end < size) await fh.truncate(end);
+      if (!at.ok) return at;
+      const made = await make(at.value);
+      if (!made.ok) return made;
+      const { lines, head, value } = made.value;
+      await fh.write(lines.map(l => `${l}\n`).join(''));
+      await fh.sync();
+      await this.writeTail(head, (await this.readTail())?.docs);
+      if (snapshotDue(head.seq, this.snapped, this.every)) await this.snapshot(head.seq);
+      return ok(value);
+    }), this.lock);
+    return r.ok ? r.value : r;
+  }
+  /** The log started over at a host's snapshot: the lines after it follow with write. */
+  async reset(snap: Snapshot): Promise<void> {
+    await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
+    const r = await withLock(lockFile(this.dir), async () => {
+      await writeAtomic(snapshotFile(this.dir), JSON.stringify(snap));
+      await writeAtomic(logFile(this.dir), '');
+      this.snapped = snap.state.seq;
+      await this.writeTail({ seq: snap.state.seq, hash: snap.state.hash }, undefined);
+    }, this.lock);
+    if (!r.ok) throw new Error(r.error);
+  }
+
+  /** Runs `fn` on the open log, its head (a copy with no line yet stands at its snapshot) and where its last whole line ends. */
+  private async logged<T>(fn: (fh: FileHandle, head: Result<Head>, end: number, size: number) => Promise<T>): Promise<T> {
     const fh = await fs.open(logFile(this.dir), 'a+', 0o600);
-    let placed: ReturnType<typeof placeLine>;
     try {
       const { size } = await fh.stat();
       const { last, end } = await lastLine(fh, size);
-      if (end < size) await fh.truncate(end); // a torn line nobody was told was stored
-      const head = await headOf(last);
-      if (!head.ok) return head;
-      placed = placeLine(draft, head.value);
-      if (!placed.ok) return placed;
-      await fh.write(`${placed.value.line}\n`);
-      await fh.sync();
+      return await fn(fh, last === undefined ? ok(await this.start()) : await headOf(last), end, size);
     } finally { await fh.close(); }
-    const { line, entry } = placed.value;
-    const hash = await lineHash(line);
-    await this.writeTail({ seq: entry.seq, hash }, (await this.readTail())?.docs);
-    if (snapshotDue(entry.seq, this.snapped, this.every)) await this.snapshot(entry.seq);
-    return ok({ entry, hash });
   }
+  /** Where the log starts when it holds no line: a copy's snapshot, else nothing. */
+  private async start(): Promise<Head> { const { seq, hash } = (await this.readSnapshot())?.state ?? { seq: 0, hash: '' }; return { seq, hash }; }
 
   /** Under the lock: the snapshot after the newest line, unless a newer one is there or the log forked. */
   private async snapshot(seq: number): Promise<void> {
     const snap = await this.readSnapshot();
     this.snapped = snap?.state.seq ?? 0;
     if (!snapshotDue(seq, this.snapped, this.every)) return;
-    const raws = await this.raws();
-    const after = await verifyLines(raws, this.snapped, snap?.state.hash);
+    const after = await this.read(this.snapped, snap?.state.hash);
     if (!after.ok) return; // a fork is reported by every read; a snapshot over it would hide it
     const next = nextSnapshot(snap, after.value);
     await writeAtomic(snapshotFile(this.dir), JSON.stringify(next));
@@ -89,13 +116,22 @@ export class FsStore implements RoomStore {
   }
 
   async read(afterSeq: number, hash?: string): Promise<Result<readonly LogLine[]>> {
-    return verifyLines(await this.raws(), afterSeq, hash);
+    const { base, raws } = await this.log();
+    return verifyLines(raws, afterSeq, hash, base);
   }
-  async head(): Promise<Result<Head>> { return headOf((await this.raws()).at(-1)); }
+  /** Every line here, from the first one kept. */
+  async all(): Promise<Result<readonly LogLine[]>> {
+    const { base, raws } = await this.log();
+    return verifyLines(raws, base, undefined, base);
+  }
+  async head(): Promise<Result<Head>> {
+    const last = (await this.log()).raws.at(-1);
+    return last === undefined ? ok(await this.start()) : headOf(last);
+  }
 
   async catchup(): Promise<Result<Catchup>> {
     const snapshot = await this.readSnapshot();
-    const lines = await verifyLines(await this.raws(), snapshot?.state.seq ?? 0, snapshot?.state.hash);
+    const lines = await this.read(snapshot?.state.seq ?? 0, snapshot?.state.hash);
     return lines.ok ? ok({ snapshot, lines: lines.value }) : lines;
   }
 
@@ -103,13 +139,7 @@ export class FsStore implements RoomStore {
   async putDoc<K extends DocKind>(kind: K, name: string, doc: DocKinds[K]): Promise<void> {
     if (!replaces(await this.getDoc(kind, name), doc)) return;
     await writeAtomic(docFile(this.dir, kind, await fileKey(name)), JSON.stringify(doc));
-    const r = await withLock(lockFile(this.dir), async () => {
-      const fh = await fs.open(logFile(this.dir), 'a+', 0o600);
-      let last: string | undefined;
-      try { ({ last } = await lastLine(fh, (await fh.stat()).size)); } finally { await fh.close(); }
-      const head = await headOf(last);
-      if (head.ok) await this.writeTail(head.value, crypto.randomUUID());
-    }, this.lock);
+    const r = await withLock(lockFile(this.dir), () => this.logged(async (_fh, head) => { if (head.ok) await this.writeTail(head.value, crypto.randomUUID()); }), this.lock);
     if (!r.ok) throw new Error(r.error);
   }
 
@@ -152,11 +182,14 @@ export class FsStore implements RoomStore {
     return r?.ok ? r.value : null;
   }
 
-  /** The log's complete lines; a last line with no newline is still being written, or was torn. */
-  private async raws(): Promise<string[]> {
-    const lines = ((await readText(logFile(this.dir))) ?? '').split('\n');
-    lines.pop();
-    return lines;
+  /**
+   * The log's complete lines (a last one with no newline is still being written, or was torn), and the seq before the
+   * first: 0 for a host's log, the host's snapshot's for a copy.
+   */
+  private async log(): Promise<{ base: number; raws: string[] }> {
+    const raws = ((await readText(logFile(this.dir))) ?? '').split('\n');
+    raws.pop();
+    return { base: raws[0] === undefined ? (await this.start()).seq : headBefore(raws[0])?.seq ?? 0, raws };
   }
 }
 
