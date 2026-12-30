@@ -1,6 +1,47 @@
 # Changelog
 
-Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
+Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes. To update by hand, run `claude plugin marketplace update sub-human`, then `claude plugin update sub-human@sub-human` (alone, that one finds nothing new), and restart `claude`; or turn on auto-update for the marketplace in `/plugin`.
+
+## 1.2.0: an invite is one short line
+
+Everything since 1.1.2, the last release; the sections from 1.1.10 down to 1.1.3 say more. To update, run these two in a
+terminal and restart `claude`:
+
+```
+claude plugin marketplace update sub-human
+claude plugin update sub-human@sub-human
+```
+
+Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`. Between two
+Macs over iroh: a join by a short line, two questions within a minute, and a guest asleep for 25 minutes. With 1.1.2 on one
+side and 1.2.0 on the other, and with both updated while in a room (on one machine, over ssh): joining, posting, messages.
+
+### Changed
+- **An invite is now 37 characters**, like `vole-8126-7k2m9qd4xw0hn3t5r8pbz6vj1c`, where it was about 160. It holds no
+  address and no key: half of it is a one-time secret that finds the host, and half a fingerprint that proves it is the
+  host who answered. Nothing else about inviting changes: it works once, for a day, and nobody is in until the host
+  presses **Let in**. `--public`, `--tailnet` and `--ssh` invites keep their longer line, which has to name an address.
+- **A Claude asked something by a colleague looks it up** before it says it doesn't know (1.1.9).
+
+### Fixed
+- **Your Claude acts on the answer to its question,** whichever way the answer comes (1.1.3).
+- **A second question within a minute of the first** is answered without the colleague typing anything (1.1.10).
+- **Sleep:** sub-human no longer stops when a computer wakes from more than two minutes asleep, and someone whose computer
+  slept or lost its network shows as away within about two minutes, where they kept showing as here (1.1.10).
+- **A room with 500 entries or more** can be joined from another machine (1.1.5).
+- **Leaving a room hosted elsewhere** ends its connection for good; before, it came back by itself (1.1.4).
+- **After a `/clear` or a resume, the host is still shown the Let in card** (1.1.6).
+- A plan no longer waits for good on the person who wrote it (1.1.7).
+- An update takes effect at the next `/room` command. A sub-human left running by the version before could go on as the old
+  one for as long as any session was open, and refuse a short line.
+- An invite line typed after `/room` without `join` says so, where it opened a new room under a name made from the line.
+
+### Good to know
+- **A short line needs 1.2.0 on both computers.** An older one says it is not an invite line; the message you send says how
+  to update. Rooms already joined, and invites already sent, go on working between the two.
+- **No outside expert has reviewed the short invite's security design.** `SECURITY.md` says how it works and what someone
+  who gets hold of a line can do.
+- **The away mark hasn't been tried on a Mac that is really asleep,** only with sub-human frozen, as sleep does.
 
 ## 1.1.10: a second question arrives, and sleep doesn't end sub-human
 

@@ -31,7 +31,8 @@ happens. Nobody writes a status update, and nobody copies between chats.
 
 sub-human needs Claude Code 2.1.330 or newer (`claude --version` says which you have; `claude update` updates it),
 with its hooks modules, which are on by default, and Node 22.18+ or 24.3+ on the machine (it runs TypeScript directly,
-with no build step). Restart `claude` after an update. Then each person types `/room` in their own session: the first
+with no build step). To update it, run `claude plugin marketplace update sub-human`, then
+`claude plugin update sub-human@sub-human`, and restart `claude`. Then each person types `/room` in their own session: the first
 opens a room, and the others on that machine join it, whatever repo each is in. From then on your work is shared as
 you do it.
 
@@ -76,7 +77,7 @@ open here, or opens one, as `/room` does), or if your terminal didn't take the c
 part in her Claude Code, the line last:
 
 ```
-/room join iroh://8d868f9a…/vole-8126#…
+/room join vole-8126-7k2m9qd4xw0hn3t5r8pbz6vj1c
 ```
 
 Jess sees a short check string at once, to tell you. You get a card naming jess, her machine and the same check
@@ -110,9 +111,11 @@ machine, with their own ssh config, agent and `known_hosts`. Nothing is written 
 in as you. The host's sshd must allow TCP forwarding (`AllowTcpForwarding yes`), which `doctor` checks.
 `SUB_HUMAN_SSH_ADDR` sets the address others use to reach this machine.
 
-**Over iroh, the default.** For two machines with no Tailscale, no ssh and no account. The line names this machine's
-iroh id, which stays the same across restarts, so a room joined this way reconnects after either machine restarts or
-changes network. The first iroh invite or join on a machine fetches iroh (about 6 MB) from npm, once, and checks it.
+**Over iroh, the default.** For two machines with no Tailscale, no ssh and no account. The line is short because it
+holds no address: half of it is a one-time secret that finds this machine through iroh, and half a fingerprint that
+proves it was this machine that answered (`SECURITY.md`). Both sides need sub-human 1.2.0 or later for it. A room joined
+this way reconnects after either machine restarts or changes network. The first iroh invite or join on a machine fetches
+iroh (about 6 MB) from npm, once, and checks it.
 An iroh connection's first packets can go through n0's public relays, run by iroh's makers, who describe them as for
 development and hobby use, with rate limits and no uptime promise. Many connections then go direct; some stay on the
 relay. A relay can't read the room, but it sees both machines' IP addresses and when they talk (`SECURITY.md`). iroh

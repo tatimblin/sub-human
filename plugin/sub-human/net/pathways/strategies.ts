@@ -41,6 +41,16 @@ const IROH_DIAL_MS = 8_000;
 /** Of that, what a join may wait for iroh's first start; then it is told to wait, rather than outlast its call. */
 const IROH_JOIN_WAIT_MS = 4_000;
 
+/** This machine's iroh endpoint and one try at it, in time for a join's call to be answered. */
+async function inTime<T>(here: Here, go: (e: Endpoint) => Promise<T>): Promise<T> {
+  const until = Date.now() + IROH_DIAL_MS;
+  const e = await here.iroh(IROH_JOIN_WAIT_MS);
+  if (!e.ok) throw e.error === IROH_LATE ? new NotYet(e.error) : new Error(e.error);
+  return Promise.race([go(e.value), sleep(until - Date.now(), null, { ref: false }).then(() => { throw new Error('iroh found no way to the host in time'); })]);
+}
+/** The joiner's side of a short line (net/invite.ts): a stream to the door of that key, and the card shown there. */
+export const knock = (door: Buffer, here: Here): Promise<{ stream: Duplex; card: Buffer }> => inTime(here, e => e.knock(door));
+
 const STRATEGIES: { readonly [K in Kind]: Strategy<AddressOf<K>> } = {
   https: { // Tailscale's Funnel and Serve alike
     dial: (via, code, here) => dialWs(via.origin, code, here.env),
@@ -54,12 +64,7 @@ const STRATEGIES: { readonly [K in Kind]: Strategy<AddressOf<K>> } = {
     },
   },
   iroh: {
-    async dial(via, _code, here) {
-      const until = Date.now() + IROH_DIAL_MS;
-      const e = await here.iroh(IROH_JOIN_WAIT_MS);
-      if (!e.ok) throw e.error === IROH_LATE ? new NotYet(e.error) : new Error(e.error);
-      return Promise.race([e.value.dial(via.id), sleep(until - Date.now(), null, { ref: false }).then(() => { throw new Error('iroh found no way to the host in time'); })]);
-    },
+    dial: (via, _code, here) => inTime(here, e => e.dial(via.id)),
     address: id => ok({ kind: 'iroh', id }),
     otherwise: `. Ask the host for an invite made with ${flagsBut('iroh')}`, // the other pathways are the host's to choose
   },
@@ -77,7 +82,7 @@ export const PUBLISH: Readonly<Record<Published, (port: number, here: Here) => P
     const e = await here.iroh(IROH_WAIT_MS);
     if (!e.ok) return e.error === IROH_LATE ? e : err(`${e.error}. Type /room invite ${flagsBut('iroh')} to invite another way`);
     e.value.serve(true);
-    return ok({ origin: e.value.id, off: () => { e.value.serve(false); return Promise.resolve(); } });
+    return ok({ origin: e.value.id, off: () => { e.value.serve(false); return Promise.resolve(); }, door: (key, card) => e.value.door(key, card) });
   },
 };
 export const isPublished = (p: Pathway): p is Published => p in PUBLISH;

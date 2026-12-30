@@ -24,12 +24,15 @@ export function openedCode(answer: string): string | null {
  * and it is still a name to every version that reads one.
  */
 export const ANYONE = '*';
+/** Said under a short line, which an older sub-human calls no invite line: its two install lines don't update it. */
+const OLDER = 'If that says "not an invite line", your sub-human is older than 1.2.0. In a terminal: claude plugin marketplace update sub-human && claude plugin update sub-human@sub-human, then restart claude.';
 /** What an invite's line is sent in: how to install sub-human, then the line, each to type on its own (R30). */
 export const inviteText = (line: string): string => [
   'In Claude Code, type these one at a time. The first two install sub-human, best in a new session; skip them if you have it.',
   '/plugin marketplace add tatimblin/sub-human',
   '/plugin install sub-human@sub-human',
   `/room join ${line}`,
+  ...(line.includes('#') ? [] : [OLDER]), // a long line, with its key after a #, is read by every version
 ].join('\n');
 
 /** A member name: one lowercase word, so `NAME.CODE` reads one way. */

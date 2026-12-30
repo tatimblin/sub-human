@@ -164,6 +164,9 @@ test('refusals: a name ending in -digits, an unknown room, no name, a bad name, 
   assert.deepEqual(await runCommand('alice-2', testCtx(fake)), { // as a title would read
     kind: 'refused', text: 'Nobody joined: alice-2 can\'t be a name (one lowercase word, not a verb, not ending in -digits). Type /room NAME.',
   });
+  for (const line of ['vole-8126-7k2m9qd4xw0hn3t5r8pbz6vj1c', 'vole-8126-7k2m bob', 'https://h.ts.net/vole-8126#abc']) { // no room under a name spelled from its secret
+    assert.deepEqual(await runCommand(line, testCtx(fake)), { kind: 'refused', text: 'Nobody joined: that is an invite line. Type /room join, then the line.' });
+  }
   assert.deepEqual(fake.calls, []);
   assert.deepEqual(await runCommand('mole-1234', testCtx(fake)),
     { kind: 'refused', text: 'Nobody joined: there is no room mole-1234 on this machine. Type /room to open one.' });

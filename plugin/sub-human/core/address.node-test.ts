@@ -24,7 +24,7 @@ test('an address of every kind reads back from its line, and from a link file, a
 
 test('a line that names no address says what is wrong with it, in one line (R30)', () => {
   const rows: [string, string][] = [
-    ['ftp://devbox/vole-8126', 'an invite line starts with https://, ssh:// or iroh://'],
+    ['ftp://devbox/vole-8126', 'that is not an invite line; copy the whole one from the host\'s message'],
     ['https://jess@devbox/vole-8126', 'an https invite has no user or query'],
     ['ssh://devbox/vole-8126', 'an ssh invite needs ?port=PORT'],
     ['ssh://devbox/vole-8126?port=0', 'an ssh invite needs ?port=PORT'],

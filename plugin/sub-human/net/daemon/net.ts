@@ -20,7 +20,7 @@ import { LinkSet } from '../link.js';
 import type { Timings } from '../../core/link-engine.js';
 import type { Endpoint } from '../pathways/iroh.js';
 import type { Here } from '../pathways/strategies.js';
-import { IROH_LATE, PUBLISH, strategyFor } from '../pathways/strategies.js';
+import { IROH_LATE, PUBLISH, knock, strategyFor } from '../pathways/strategies.js';
 import type { Links, Rooms } from './rooms.js';
 
 const NET_OPS: ReadonlySet<string> = new Set<NetOp>(['invite', 'uninvite', 'asks', 'admit', 'kick', 'dial', 'link']);
@@ -121,7 +121,7 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
         sshAddr: o.sshAddr ?? config.sshAddr ?? os.hostname(), expose: o.expose ?? ((mode, port) => PUBLISH[mode](port, here)),
         awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}), ...(o.admitMs !== undefined && { admitMs: o.admitMs }), ...(o.republishMs !== undefined && { republishMs: o.republishMs }), ...(o.goneMs !== undefined && { goneMs: o.goneMs }),
       });
-      set = new LinkSet({ home: o.home, rooms, key, machine: o.machine, dial: o.dial ?? ((via, code) => strategyFor(via.kind).dial(via, code, here)), phase, ...(o.clock ? { clock: o.clock } : {}), ...(o.timings ? { timings: o.timings } : {}) });
+      set = new LinkSet({ home: o.home, rooms, key, machine: o.machine, dial: o.dial ?? ((via, code) => strategyFor(via.kind).dial(via, code, here)), knock: door => knock(door, here), phase, ...(o.clock ? { clock: o.clock } : {}), ...(o.timings ? { timings: o.timings } : {}) });
       await Promise.all([host.start(), set.start()]);
     },
     async stop() {

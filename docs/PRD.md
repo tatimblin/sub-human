@@ -269,7 +269,7 @@ These findings change the requirements as follows:
 
   The cost: sshd must allow TCP forwarding (`AllowTcpForwarding`). That is documented, and `doctor` checks it. The invite line is an `ssh://` form. Nothing is written to `authorized_keys`.
 - **R29d (P1)** **iroh, the default: two machines with no Tailscale, no ssh and no account.** Added in 1.1.0 (Q14), and the way an invite connects unless `--public`, `--tailnet` or `--ssh`, `SUB_HUMAN_INVITE` or the plugin's **Invite through** setting (in `/config`) says otherwise. When iroh can't make an invite or reach a host, the line names those other ways.
-  - Each machine is one iroh endpoint whose key is derived from its machine key, so its id survives a restart. The line is `iroh://ENDPOINTID/CODE#WORD`; a joiner dials by the id alone, and iroh's discovery finds the host's current addresses, so a saved room reconnects after either machine restarts or moves network.
+  - Each machine is one iroh endpoint whose key is derived from its machine key, so its id survives a restart. The line is a short one (R30a), or `iroh://ENDPOINTID/CODE#WORD` from a host before 1.2.0; a joined machine dials by the id alone, and iroh's discovery finds the host's current addresses, so a saved room reconnects after either machine restarts or moves network.
   - A link is one QUIC connection with one stream carrying Noise's frames, as `ssh -W` does. Invites, Let in, kick and the protocol are unchanged.
   - iroh's public relays (n0's, "for development and hobby use only", rate-limited, no uptime promise) carry the bytes when no direct path opens. They speak HTTPS, so a network that drops UDP still works; the proof (2026-12-27, a home Mac to a GitHub Actions runner) connected through a relay every time, never directly, at about 60 ms. iroh does not take `HTTPS_PROXY`, so a network that allows only a proxy needs Tailscale or ssh.
   - The native binding (`@number0/iroh` 2.0.0, Node 20.3+, 12–19 MB per platform) is not vendored. The first iroh invite or join fetches its platform's package from the npm registry into the home, checked against a sha512 and a sha256 pinned in the code; doctor says whether it is there. The exception to "nothing is installed at run time" is this one opt-in fetch.
@@ -282,7 +282,7 @@ These findings change the requirements as follows:
   - It is a deliberate exception to C6, explained in Q2.
 - **R30 (P0)** **Invite and admission: one line, plus the host letting them in.**
   - `/room` leads into it: while the person is alone in their room, the row above the prompt offers **Invite someone**, one press that makes the invite and copies it, with no name or pathway to choose. Nothing is made before the press, since a public invite turns Funnel on. `/room invite` makes another.
-  - The host gets one command to send, e.g. `/room join https://NODE.ts.net/ROOM#SECRET`. The line carries:
+  - The host gets one command to send, e.g. `/room join vole-8126-…` (R30a), or `/room join https://NODE.ts.net/ROOM#SECRET` over Tailscale. A long line carries:
     - a 128-bit, single-use secret that expires after a day, sent only inside the Noise channel and compared in constant time;
     - the host's key, so it can't be guessed and only reaches the real host.
 
@@ -296,6 +296,12 @@ These findings change the requirements as follows:
   - Nothing is admitted without the host's answer, so the secret doesn't need hiding from models. It does still sit in transcripts, which is acceptable only because the line is single-use, expires after a day, and lets nobody in without the host.
   - There is no PIN and no second thing to pass along. The PIN path, its throttling and the hidden-prompt blocking are dropped.
   - If the host doesn't answer within a few minutes, the joiner is told so, and the same line works again later. A refused or expired line is dead. An invite's life isn't mentioned when it is made: a day is long enough not to matter, and someone who types an expired one is told it has expired and to ask for a new one. (15 minutes before 1.0.28: too short for someone who reads the message later.)
+- **R30a (P1)** **An iroh invite is one short line:** `/room join vole-8126-` and 26 letters and digits, 37 characters where the long line has about 160. It fits on one row of an 80-column terminal, and nothing in it looks like an address. Added in 1.2.0; the owner found the long ones off-putting (2026-12-29).
+  - No server of ours is involved. The secret in the line leads to a one-time iroh endpoint of the host's (ARCHITECTURE §8).
+  - **What the line still proves.** Half of it is a fingerprint of the host's key, so nobody else can answer as the host: not a relay, and not someone who saw the line. To pose as the host they would need a key of their own with the same 65-bit fingerprint, each guess costing about 0.1 s and 32 MB, found after the line was sent and before it is used.
+  - **What it doesn't.** As before, whoever has the line can use it first; **Let in** and the check string are what stop them. New with short lines: someone who has it can also get in the way at the door, so the right person is refused ("whoever answered is not the host the line names") and needs a new invite. They get nothing by it.
+  - Everything else in R30 holds: one use, a day, a second use refuses both, Let in on the host.
+  - Long lines still join. The other pathways keep them, since a Funnel or ssh address can't be derived from a secret.
 - **R31 (P0)** `/room kick NAME` (host only) ends that person's access immediately and permanently for this room.
 - **R32 (P0)** Reconnect is handled by a pure, clock-injected state machine with backoff, heartbeat and sleep/network-change detection. While offline:
   - a member's latest-wins documents (activity, presence, focus, read place) are kept locally and re-sent on reconnect (R12);

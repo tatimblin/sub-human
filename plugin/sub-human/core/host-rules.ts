@@ -5,6 +5,8 @@
 export const INVITE_TTL_MS: number = 24 * 3600_000;
 /** How long an expired line's record is kept, so whoever types it is told it expired; it lets nobody in. */
 export const EXPIRED_KEPT_MS: number = 30 * INVITE_TTL_MS;
+/** The short lines answered at once, the newest: each is an iroh endpoint of its own (net/invite.ts). */
+export const DOORS_MAX: number = 16;
 export const ADMIT_MS: number = 5 * 60_000;
 export const SOURCE_MAX: number = 8;
 /** Every ssh -W connection is the one source `local`, so it has a cap of its own, well under the total. */

@@ -16,6 +16,7 @@ import { err, ok } from '../../core/result.js';
 import { perNet } from '../../core/host-rules.js';
 import { HANDSHAKE_MS } from '../channel.js';
 import type { KeyPair } from '../channel.js';
+import { CARD_BYTES } from '../invite.js';
 
 type Iroh = typeof Binding;
 /** The binding's version, as the repo's package.json pins it for its types. */
@@ -121,45 +122,96 @@ function streamOf(conn: Binding.Connection, bi: Binding.BiStream): Duplex {
 const asError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e)));
 
 export interface Endpoint {
-  /** This machine's endpoint id, which a line names. */
+  /** This machine's endpoint id, which a joined room's link dials. */
   readonly id: string;
   /** A byte stream to the endpoint `id`, wherever it is now. */
   dial(id: string): Promise<Duplex>;
   /** Takes connections, handing each to the accept it was opened with, or refuses them. */
   serve(on: boolean): void;
+  /** Answers one short line's door (net/invite.ts): another endpoint, of the line's own key, that shows `card` to whoever knocks. */
+  door(key: Buffer, card: Buffer): Promise<Result<Door>>;
+  /** A byte stream to the door of that key, and the card shown there. */
+  knock(key: Buffer): Promise<{ stream: Duplex; card: Buffer }>;
   close(): Promise<void>;
 }
+export interface Door { close(): Promise<void> }
+/** Sent first at a door: iroh tells the host of a stream only once the joiner has sent something. */
+const KNOCK = Buffer.of(1);
 
 /** This machine's endpoint, its key derived from the machine key; it refuses connections until serve(true). */
 export async function open(home: string, key: KeyPair, accept: (stream: Duplex, source: string) => void, get?: Fetch): Promise<Result<Endpoint>> {
   const b = await binding(home, get);
   if (!b.ok) return b;
   const I = b.value;
-  const secretKey = crypto.createHash('sha256').update('sub-human iroh key v1\0').update(key.priv).digest();
-  let ep: Binding.Endpoint;
-  try { ep = await I.Endpoint.bind({ secretKey, alpns: [] }); } catch (e) { return err(`iroh did not start (${asError(e).message})`); }
   let serving = false, opening = 0;
-  const take = async (inc: Binding.Incoming): Promise<void> => {
-    if (opening++ >= OPENING_MAX || !serving) { await inc.refuse(); return; }
-    const from = await inc.remoteAddr();
-    const conn = await (await inc.accept()).connect();
-    // the stream opens with the dial's first bytes; one that never sends any holds nothing
-    const t = setTimeout(() => { conn.close(0n, Buffer.alloc(0)); }, HANDSHAKE_MS);
-    const bi = await conn.acceptBi().finally(() => { clearTimeout(t); });
-    // a direct dial is capped by its address, as Funnel's are; a relayed one by its endpoint id, which costs nothing
-    // to change, so the host's total cap is what holds
-    accept(streamOf(conn, bi), from.kind === 'ip' && from.addr ? perNet(from.addr.replace(/^\[?(.*?)\]?:\d+$/, '$1')) : `iroh:${conn.remoteId().toString()}`);
+  const doors = new Set<Door>();
+  /** An endpoint of `secretKey`, each stream it takes handed to `to` with its source while `on()`. */
+  const bind = async (secretKey: Buffer, alpns: Buffer[], on: () => boolean, to: (stream: Duplex, source: string) => void | Promise<void>): Promise<Binding.Endpoint> => {
+    const ep = await I.Endpoint.bind({ secretKey, alpns });
+    const take = async (inc: Binding.Incoming): Promise<void> => {
+      if (opening++ >= OPENING_MAX || !on()) { await inc.refuse(); return; }
+      const from = await inc.remoteAddr();
+      const conn = await (await inc.accept()).connect();
+      // the stream opens with the dial's first bytes; one that never sends any holds nothing
+      const t = setTimeout(() => { conn.close(0n, Buffer.alloc(0)); }, HANDSHAKE_MS);
+      const bi = await conn.acceptBi().finally(() => { clearTimeout(t); });
+      // a direct dial is capped by its address, as Funnel's are; a relayed one by its endpoint id, which costs nothing
+      // to change, so the host's total cap is what holds
+      await to(streamOf(conn, bi), from.kind === 'ip' && from.addr ? perNet(from.addr.replace(/^\[?(.*?)\]?:\d+$/, '$1')) : `iroh:${conn.remoteId().toString()}`);
+    };
+    void (async () => {
+      for (let inc = await ep.acceptNext().catch(() => null); inc; inc = await ep.acceptNext().catch(() => null)) void take(inc).catch(() => undefined).finally(() => { opening--; });
+    })();
+    return ep;
   };
-  void (async () => {
-    for (let inc = await ep.acceptNext().catch(() => null); inc; inc = await ep.acceptNext().catch(() => null)) void take(inc).catch(() => undefined).finally(() => { opening--; });
-  })();
+  const down = (e: unknown): Result<never> => err(`iroh did not start (${asError(e).message})`);
+  let ep: Binding.Endpoint;
+  try { ep = await bind(crypto.createHash('sha256').update('sub-human iroh key v1\0').update(key.priv).digest(), [], () => serving, accept); } catch (e) { return down(e); }
+  const dial = async (id: string): Promise<Duplex> => {
+    const conn = await ep.connect(new I.EndpointAddr(I.EndpointId.fromString(id)), ALPN).catch((e: unknown) => { throw new Error(`iroh found no way to ${id.slice(0, 10)} (${asError(e).message})`); });
+    return streamOf(conn, await conn.openBi());
+  };
   return ok({
     id: ep.id().toString(),
-    async dial(id) {
-      const conn = await ep.connect(new I.EndpointAddr(I.EndpointId.fromString(id)), ALPN).catch((e: unknown) => { throw new Error(`iroh found no way to ${id.slice(0, 10)} (${asError(e).message})`); });
-      return streamOf(conn, await conn.openBi());
-    },
+    dial,
     serve(on) { serving = on; ep.setAlpns(on ? [ALPN] : []); },
-    close: () => ep.close(),
+    async door(k, card) {
+      let at: Binding.Endpoint;
+      try { at = await bind(k, [ALPN], () => true, async (stream, source) => { await answer(stream, card); accept(stream, source); }); } catch (e) { return down(e); }
+      const d: Door = { close: () => { doors.delete(d); return at.close(); } };
+      doors.add(d);
+      return ok(d);
+    },
+    async knock(k) {
+      const stream = await dial(I.SecretKey.fromBytes(k).public().toString());
+      return { stream, card: await ask(stream) };
+    },
+    async close() { await Promise.all([...[...doors].map(d => d.close()), ep.close()]); },
+  });
+}
+
+/** The joiner's side of a knock: the card it is shown. What goes wrong later it reads off the stream (net/link.ts). */
+export function ask(stream: Duplex): Promise<Buffer> {
+  stream.on('error', () => undefined);
+  stream.write(KNOCK);
+  return bytes(stream, CARD_BYTES);
+}
+/** The host's side of a knock: the card shown, and the stream left where the handshake starts. */
+export async function answer(stream: Duplex, card: Buffer): Promise<void> {
+  stream.on('error', () => undefined);
+  await bytes(stream, KNOCK.length);
+  stream.write(card);
+}
+/** The next `n` bytes of a stream nobody reads yet, what follows them left in it; a stream that ends or stalls first is closed. */
+function bytes(stream: Duplex, n: number): Promise<Buffer> {
+  return new Promise((res, rej) => {
+    const done = (): void => { clearTimeout(t); stream.off('readable', look).off('close', over); };
+    const over = (): void => { done(); stream.destroy(); rej(new Error('it closed before it answered')); };
+    const look = (): void => {
+      const got: unknown = stream.read(n);
+      if (Buffer.isBuffer(got) && got.length === n) { done(); res(got); } else if (got !== null || stream.readableEnded) over();
+    };
+    const t = setTimeout(over, HANDSHAKE_MS);
+    stream.on('readable', look).on('close', over);
   });
 }
