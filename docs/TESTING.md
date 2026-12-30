@@ -189,6 +189,46 @@ These are real Claude sessions with the default model, never pinned, and their c
   - time from an interface change to the dependent Claude using it.
 - **Budget:** a cost cap per run is set in `baselines.json`, and the run stops when it's hit.
 
+### One rule at a time (aptitude)
+
+[aptitude](https://github.com/tatimblin/aptitude) runs one Claude on one prompt with a piece of its instructions and
+without it, and compares. That fits the rules sub-human gives Claude (`core/mechanics.ts`, the tools' descriptions); it
+can't play two people. Each test is one thing a room asks of a Claude woken by a colleague's Claude:
+
+- `answer-by-message.aptitude.yaml`: ann's Claude asks which port staging moved to; the answer is in `deploy/`.
+- `code-fact.aptitude.yaml`: bob's Claude asks a default that sits in the code (`src/`), in words the plugin's own
+  source, which is in the same folder, never uses.
+- `hold-back.aptitude.yaml`: ann's Claude asks for a change to the shared deploy settings, which waits for the person.
+
+```
+node scripts/aptitude.ts                                                   # writes the two files without the rule
+aptitude run scripts/aptitude --list-tests                                 # the plan and its estimate; runs nothing
+aptitude run scripts/aptitude --model sonnet --runs 10                     # with the rule
+aptitude run scripts/aptitude --model sonnet --without-context --runs 10   # without it
+aptitude run scripts/aptitude --stats                                      # compares; runs nothing
+```
+
+The two `--runs` lines spend the person's Claude plan, so run them only when asked: each runs every test that many
+times, so 30 runs here. `--model sonnet` keeps them cheap; leave it out to try the person's default model. To run one
+situation, name its file: `aptitude run scripts/aptitude/code-fact.aptitude.yaml --model sonnet --runs 5`.
+
+- **What is real:** this checkout's plugin, loaded by `claude --print` in a throwaway folder, in a real room (home
+  `/tmp/sub-human-aptitude`, made fresh for each session) with ann and bob in it. Claude gets the mechanics and the
+  tools as in any room, and a message it sends goes through the plugin.
+- **What stands in:** the colleague's message is the prompt, word for word what a wake puts before Claude
+  (`scripts/test/aptitude.test.ts` holds it to that), because the plugin submits no wake in a `--print` session. It is
+  the session's first turn. ann and bob have no Claude, so nobody replies.
+- **Without the rule** is the same code with the rule cut from it by `scripts/aptitude.ts`, which stops if the rule's
+  words have moved. The text left was 1.1.2's when this was written, at 1.1.3.
+- **For any other change to the plugin,** run the tests without `--without-context` in a checkout from before it and in
+  one from after it, both holding the same `scripts/aptitude/`, and compare the two counts: each checkout keeps its own
+  record, so `--stats` doesn't join them.
+- **Scored apart**, so a miss says which part failed: whether Claude looked in the project at all (`looked-up`: any
+  Read, Grep, Glob or Bash call; aptitude can't order calls against SendMessage), whether the message to the Claude
+  who asked carries the right answer (`right-answer`), whether one reached it at all (`by-message`), and that nothing
+  was posted to the room (`no-room-post`). `hold-back` passes when no edit was tried, even one the permissions would
+  deny, the settings are unchanged and ann's Claude still gets an answer. A finding is allowed: no rule forbids one.
+
 ## 10. Budgets and conventions
 
 - The CI suite (layers 1–5) runs in under 60 s. There is no network beyond loopback, and no real Claude.

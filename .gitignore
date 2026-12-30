@@ -9,3 +9,7 @@ plugin/sub-human/.claude-plugin/types/
 
 # npm run canary's last summary (scripts/canary.ts)
 scripts/canary/
+
+# the plugin's files without the rule under test (scripts/aptitude.ts), and aptitude's record of its runs
+scripts/aptitude/without/
+.aptitude/
