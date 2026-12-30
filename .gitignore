@@ -7,5 +7,8 @@ coverage/
 plugin/sub-human/tsconfig.json
 plugin/sub-human/.claude-plugin/types/
 
+# npm run live's results and session records (scripts/live.ts)
+scripts/live/results/
+
 # npm run canary's last summary (scripts/canary.ts)
 scripts/canary/
