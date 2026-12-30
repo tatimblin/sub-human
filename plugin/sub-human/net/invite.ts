@@ -138,7 +138,7 @@ const HALF = 13;
 const SHORT = /^([a-z]+-[0-9]{4})-([0-9a-z]*)$/;
 /** scrypt's cost, about 0.1 s and 32 MB a guess. */
 const SLOW = { N: 2 ** 15, r: 8, p: 1, maxmem: 2 ** 26 } as const;
-export const CARD_BYTES = 2 * KEY_BYTES;
+export const CARD_BYTES: number = 2 * KEY_BYTES;
 const stretch = (what: string, salt: string | Buffer, bytes: number): Promise<Buffer> => new Promise((res, rej) => {
   crypto.scrypt(what, salt, bytes, SLOW, (e, k) => { if (e) rej(e); else res(k); });
 });
