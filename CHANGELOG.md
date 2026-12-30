@@ -2,6 +2,14 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.4: leaving a room hosted elsewhere is for good
+
+### Fixed
+- **After the last session on a machine left a room hosted elsewhere, sub-human connected to its host again.** It kept
+  receiving what was posted there, wrote it into a new copy of the room, and kept the host's machine from sleeping,
+  until sub-human stopped on that machine. A left room's connection now ends once and nothing dials again. A machine
+  still connected this way stops when its last Claude Code session closes, or at its next restart.
+
 ## 1.1.3: an answer reaches the Claude that asked
 
 Tested on Claude Code 2.1.330: the node, script and hooks-module tests and `claude plugin validate --strict`.

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as v from '../../vendor/valibot.mjs';
 import { decodePointer, sessionFile } from '../../core/api.js';
 import { MirrorStore } from '../../store/mirror-store.js';
@@ -448,6 +449,24 @@ test('a copy the sweep deletes loses its link for good: closed, and its file gon
   await h.joinNet.links.forget(CODE);
   assert.equal(await h.joiner.ok({ op: 'link', code: CODE }), null);
   await assert.rejects(fs.access(`${h.joiner.home}/links/${CODE}.json`));
+});
+
+test('once the last session here leaves, nothing dials the host again, and the copy stays gone (R3)', async t => {
+  let dials = 0;
+  const h = await twoHomes(t, {
+    joinOpts: { timings: { retryMs: 20, retryMaxMs: 40, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000 } },
+    dial: net => { const to = pipe((s, src) => { net.accept(s, src); }); return (via, code) => { dials++; return to(via, code); }; },
+  });
+  await joinBob(h);
+  await h.joiner.ok({ op: 'join', id: 'sb', cwd: '/w/sb', name: 'bob', leave: crypto.randomUUID(), code: CODE });
+  await h.joiner.ok({ op: 'leave', id: 'sb' });
+  assert.equal(await h.joiner.ok({ op: 'link', code: CODE }), null);
+  const before = dials;
+  await sleep(300); // several retries' worth
+  assert.equal(dials, before);
+  await h.host.ok({ op: 'append', code: CODE, draft: post('alice', 'said after bob left') });
+  assert.equal(h.awake.held, false, 'the host has no link left');
+  await assert.rejects(fs.access(roomDir(h.joiner.home, await fileKey(CODE))));
 });
 
 test('an unreadable link file is skipped with one debug line each; the daemon starts and serves', async t => {

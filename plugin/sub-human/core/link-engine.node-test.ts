@@ -200,7 +200,7 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
     },
   },
   {
-    name: 'refused and skew stop too; a local stop finishes once',
+    name: 'refused and skew stop too; a stop from this side has nothing to tell, and whatever comes after it dials no more',
     run(r) {
       for (const reason of ['refused', 'skew'] as const) {
         const q = rig();
@@ -210,9 +210,12 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
         assert.equal(q.st.phase, 'stopped', reason);
       }
       r.send({ type: 'start' });
-      r.send({ type: 'stop', why: 'left the room' });
-      r.send({ type: 'stop', why: 'again' });
-      assert.equal(of(r.take(), 'finish').length, 1);
+      r.send({ type: 'stop' });
+      r.take();
+      r.send({ type: 'failed', conn: 1, why: 'closed' });
+      r.send({ type: 'network' });
+      r.advance(60_000);
+      assert.deepEqual(r.take(), []);
     },
   },
   {

@@ -5,7 +5,8 @@
  *
  * One connection at a time, each an id: dial -> connected (channel up, hellos agreed) -> subscribe -> synced -> online,
  * where flush re-sends the member's documents and starts its kept writes (core/outbox.ts). A failure goes offline and retries after a
- * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good (a skew until a restart). A ping
+ * jittered backoff; bye host_away goes host_away and keeps retrying; kicked, refused and skew stop for good (a skew until a restart),
+ * and so does stop, which this side sends when it closes the link. A ping
  * every pingMs; no pong within pongMs is a dead, half-open connection. tick every tickMs: a gap or a backwards jump is
  * sleep or a clock change, and like a network change it checks now: a ping when online, else a dial now, dropping a
  * dial or a sync under way, which may never finish. A dial not synced within dialMs is dropped too.
@@ -39,11 +40,11 @@ export type LinkEvent =
   | { type: 'start' }
   | { type: 'connected' | 'synced' | 'pong' | 'fork'; conn: number }
   | { type: 'failed'; conn: number; why: string }
-  | { type: 'bye'; conn: number; reason: ByeReason }
+  | { type: 'bye'; conn: number; reason: ByeReason; why?: string }
   | { type: 'timer'; name: Timer }
   | { type: 'tick' }
   | { type: 'network' }
-  | { type: 'stop'; why: string };
+  | { type: 'stop' };
 
 export type LinkEffect =
   | { type: 'dial' | 'close' | 'ping'; conn: number }
@@ -122,13 +123,11 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
     s.retrying = true;
     fx.push({ type: 'setTimer', name: 'retry', ms: s.delay });
   };
-  const stop = (why: string): void => {
-    if (s.phase === 'stopped') return;
+  /** The connection, if any, closed, and no timer left. */
+  const end = (): void => {
     if (s.conn !== null) fx.push({ type: 'close', conn: s.conn });
     s.conn = null;
     clear('retry', 'dial', 'ping', 'pong');
-    enter('stopped', why);
-    fx.push({ type: 'finish', why });
   };
   /** Is it still there? Online: a ping now. Otherwise a dial now, the backoff reset. */
   const check = (): void => {
@@ -173,7 +172,11 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
       if (!live(event.conn)) break;
       if (event.reason === 'host_away') drop(BYE.host_away, true);
       else if (event.reason === 'closed') drop(BYE.closed);
-      else stop(BYE[event.reason]);
+      else {
+        end();
+        enter('stopped', event.why ?? BYE[event.reason]);
+        fx.push({ type: 'finish', why: BYE[event.reason] });
+      }
       break;
     case 'pong':
       if (!live(event.conn)) break;
@@ -196,7 +199,8 @@ export function step(state: LinkState, event: LinkEvent, now: number): { state: 
       check();
       break;
     case 'stop':
-      stop(event.why);
+      end();
+      s.phase = 'stopped'; // by this side: every later event is ignored, and there is nobody to tell
       break;
   }
   return { state: s, effects: fx };
