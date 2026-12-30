@@ -29,7 +29,7 @@ import { cardOf, mint, mintShort, verify } from './invite.js';
 import { nameFrom } from '../core/join.js';
 import { LIMITS, isMember } from '../core/entries.js';
 import type { Rated, Window } from '../core/host-rules.js';
-import { ADMIT_MS, DOORS_MAX, EXPIRED_KEPT_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet } from '../core/host-rules.js';
+import { ADMIT_MS, DOORS_MAX, EXPIRED_KEPT_MS, GONE_MS, INVITE_TTL_MS, RATES, allow, fits, isLoopback, perNet, silent } from '../core/host-rules.js';
 import { parseProxy } from './proxy-v2.js';
 import { INVITES, isPublished } from './pathways/strategies.js';
 import { acceptWs } from './pathways/tailscale.js';
@@ -64,8 +64,8 @@ export interface HostOptions {
   /** Holds off sleep while a link is live (R28); answers the release. */
   readonly awake: () => () => void;
   readonly rates?: Partial<Record<Rated, number>>;
-  /** How long a card waits for an answer, and a forward for its next try: ADMIT_MS and REPUBLISH_MS unless a test says. */
-  readonly admitMs?: number; readonly republishMs?: number;
+  /** How long a card waits for an answer, a forward for its next try, and a silent machine to be away: ADMIT_MS, REPUBLISH_MS and GONE_MS unless a test says. */
+  readonly admitMs?: number; readonly republishMs?: number; readonly goneMs?: number;
 }
 
 const short = v.pipe(v.string(), v.maxLength(256));
@@ -112,6 +112,8 @@ interface Waiting {
 /** The name for `n`'s kth (from 2) machine: a member name still (core/join.ts nameFrom), never a session's NAME-N title. */
 const suffixed = (n: string, k: number): string => `${n.slice(0, 32 - String(k).length)}${k}`;
 
+const idOf = (l: LinkRecord): string => `${l.code}/${l.key}`;
+
 export class Host {
   private readonly o: HostOptions;
   private s: State = { invites: [], links: [], port: 0, forwards: [] };
@@ -121,6 +123,9 @@ export class Host {
   private total = 0;
   private readonly socks = new Set<net.Socket>();
   private readonly live = new Set<Live>();
+  /** When each machine let in was last heard (core/host-rules.ts silent), by `code/key`. */
+  private readonly heard = new Map<string, number>();
+  private sweeping: NodeJS.Timeout | undefined;
   /** Messages sent to links, waiting on their answer (ack: a session there took it). */
   private readonly answered = new Map<string, (took: boolean) => void>();
   private readonly waiting = new Map<string, Waiting>();
@@ -146,7 +151,24 @@ export class Host {
     if (r.ok) this.s = { ...r.value, invites: r.value.invites.map(i => (i.state === 'pending' ? { ...i, state: 'open' } : i)) };
     // a forward kept for a line that expired while this machine was off comes back too: whoever types the line is told
     // it expired, and stop() takes the forward down (a Funnel left up would outlive sub-human)
+    const gone = this.o.goneMs ?? GONE_MS;
+    let swept = this.o.now();
+    this.sweeping = setInterval(() => {
+      const late = this.o.now() - swept;
+      swept += late;
+      if (late < 0 || late > gone / 2) this.heard.clear(); // this machine slept, and nobody could be heard meanwhile
+      this.sweep(swept, gone);
+    }, gone / 18).unref();
     if (this.wanted() || this.s.forwards.length) await this.republish(await this.listen(), this.o.republishMs ?? REPUBLISH_MS);
+  }
+  /** Marks away each machine that has gone silent, asleep or off the network (R15b); a link of its still open is closed, so it dials again when it's back. */
+  private sweep(now: number, gone: number): void {
+    const links = new Map(this.s.links.filter(l => !l.kicked && this.o.rooms.present(l.code)).map(l => [idOf(l), l]));
+    for (const [id, at] of silent(this.heard, links.keys(), now, gone)) {
+      const link = links.get(id);
+      for (const l of this.live) if (idOf(l.link) === id) l.ch.close();
+      if (link) void this.o.rooms.gone(link, at).catch(() => undefined);
+    }
   }
 
   /** Brings the kept forwards up; one that doesn't come up (no network yet, iroh being fetched) is tried again. */
@@ -205,6 +227,7 @@ export class Host {
     }
     this.forwards.clear();
     this.doors.clear(); // closed with their endpoint (net/daemon/net.ts stop)
+    clearInterval(this.sweeping);
     const s = this.server;
     this.server = null;
     for (const sock of this.socks) sock.destroy(); // what never got in, or is still saying bye
@@ -519,7 +542,8 @@ export class Host {
     this.live.add(l);
     this.awake();
     let chain = Promise.resolve();
-    ch.onMessage(m => { chain = chain.then(() => this.on(l, m.toString('utf8'))).catch(() => { ch.close(); }); });
+    this.heard.set(idOf(link), this.o.now());
+    ch.onMessage(m => { this.heard.set(idOf(link), this.o.now()); chain = chain.then(() => this.on(l, m.toString('utf8'))).catch(() => { ch.close(); }); });
     ch.onClose(() => { l.stop?.(); this.live.delete(l); this.awake(); });
     this.send(l, hello(link.name, this.o.machine)); // the name the joiner was let in as
   }

@@ -21,6 +21,9 @@ Each release names the Claude Code versions it was tested on. Marketplace instal
   It now wakes their Claude when the minute is up, together with anything else sent meanwhile, as one wake.
 - **sub-human stopped when a computer woke from more than two minutes asleep**, and stayed off until the next `/room`
   command. Time asleep no longer counts as nobody being there.
+- **Someone whose computer slept, or lost its network, kept showing as here.** They now show as away within about two
+  minutes, with when they were last heard, and as here again within about a minute of being back, or as soon as they or
+  their Claude do anything. A Mac waking briefly by itself with its lid closed doesn't count as being back.
 - When sub-human has stopped for any other reason, a session in a room now starts it again by itself.
 
 ## 1.1.9: your Claude looks before it says it doesn't know

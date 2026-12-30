@@ -50,7 +50,7 @@ export interface NetOptions {
   readonly clock?: Clock;
   readonly timings?: Timings;
   readonly rates?: HostOptions['rates'];
-  readonly admitMs?: number; readonly republishMs?: number;
+  readonly admitMs?: number; readonly republishMs?: number; readonly goneMs?: number;
 }
 
 /** Holds off sleep while links are live (R28): caffeinate on macOS, systemd-inhibit on Linux; nothing elsewhere. */
@@ -119,7 +119,7 @@ export function makeNet(rooms: Rooms, o: NetOptions): Net {
       host = new Host({
         home: o.home, rooms, key, machine: o.machine, now: o.now, port: o.port ?? config.port,
         sshAddr: o.sshAddr ?? config.sshAddr ?? os.hostname(), expose: o.expose ?? ((mode, port) => PUBLISH[mode](port, here)),
-        awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}), ...(o.admitMs !== undefined && { admitMs: o.admitMs }), ...(o.republishMs !== undefined && { republishMs: o.republishMs }),
+        awake: o.awake ?? stayAwake, ...(o.rates ? { rates: o.rates } : {}), ...(o.admitMs !== undefined && { admitMs: o.admitMs }), ...(o.republishMs !== undefined && { republishMs: o.republishMs }), ...(o.goneMs !== undefined && { goneMs: o.goneMs }),
       });
       set = new LinkSet({ home: o.home, rooms, key, machine: o.machine, dial: o.dial ?? ((via, code) => strategyFor(via.kind).dial(via, code, here)), knock: door => knock(door, here), phase, ...(o.clock ? { clock: o.clock } : {}), ...(o.timings ? { timings: o.timings } : {}) });
       await Promise.all([host.start(), set.start()]);

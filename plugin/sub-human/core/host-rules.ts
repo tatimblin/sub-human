@@ -33,6 +33,21 @@ export function allow(w: Window | undefined, now: number, cap: number): { readon
   return { window: { at: w.at, n: w.n + 1 }, ok: w.n + 1 <= cap };
 }
 
+/** A machine let in that says nothing for this long is away: its link pings every 25 s, and one that dropped dials again within about 60. */
+export const GONE_MS: number = 90_000;
+/** The machines (`ids`) silent for `gone`, each with when it was last heard, given once until it speaks again; `heard` is kept up. */
+export function silent(heard: Map<string, number>, ids: Iterable<string>, now: number, gone: number): [string, number][] {
+  const out: [string, number][] = [];
+  const was = new Map(heard);
+  heard.clear();
+  for (const id of ids) {
+    const at = was.get(id) ?? now; // counted from the first look at it: a host just started, or just back in its room
+    if (now - at >= gone) out.push([id, at]);
+    heard.set(id, now - at >= gone ? Infinity : at);
+  }
+  return out;
+}
+
 /** A source as its cap counts it: an IPv4 address, or an IPv6 one's /64, which one joiner holds whole. */
 export const perNet = (s: string): string => (s.includes(':') ? `${s.split(':').slice(0, 4).join(':')}::/64` : s);
 /** A loopback source: a local peer claiming to be tailscaled's forward. */

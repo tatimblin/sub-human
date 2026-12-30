@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { backoff, initial, step } from './link-engine.js';
 import type { LinkEffect, LinkEvent, LinkState, Timer, Timings } from './link-engine.js';
 
-const T: Timings = { retryMs: 1000, retryMaxMs: 10_000, dialMs: 20_000, pingMs: 15_000, pongMs: 5000, tickMs: 2000 };
+const T: Timings = { retryMs: 1000, retryMaxMs: 10_000, dialMs: 20_000, pingMs: 15_000, pongMs: 5000, tickMs: 2000, awakeMs: 60_000 };
 
 /** The engine on a fake clock; fx holds every effect since the last take(). */
 function rig(seed = 1) {
@@ -75,6 +75,7 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
         { type: 'clearTimer', name: 'dial' },
         { type: 'status', phase: 'online', why: null },
         { type: 'flush', conn: 1 },
+        { type: 'here', conn: 1 },
         { type: 'setTimer', name: 'ping', ms: T.pingMs },
       ]);
       assert.equal(r.st.since, r.now);
@@ -152,6 +153,41 @@ const TABLE: { name: string; seed?: number; run(r: Rig): void }[] = [
       const out = dialing.take();
       assert.deepEqual([of(out, 'close'), of(out, 'dial')], [[{ type: 'close', conn: 1 }], [{ type: 'dial', conn: 2 }]]);
       assert.ok(!dialing.timers.has('retry'), 'no backoff wait: it dials now');
+    },
+  },
+  {
+    name: 'back from a sleep, the member is said to be here only once awake for awakeMs; a drop with no sleep says so at once',
+    run(r) {
+      let conn = 1;
+      const ticks = (ms: number): void => { for (let t = 0; t < ms; t += T.tickMs) { r.advance(T.tickMs); r.send({ type: 'pong', conn }); r.send({ type: 'tick' }); } };
+      r.send({ type: 'start' });
+      r.online(1);
+      r.take();
+      r.send({ type: 'failed', conn: 1, why: 'wifi gone' });
+      r.send({ type: 'network' });
+      r.online(2);
+      assert.deepEqual(of(r.take(), 'here'), [{ type: 'here', conn: 2 }], 'no sleep, no wait');
+      conn = 2;
+      // the lid closed: awake by itself for 45 s at a time, each time long enough to reach the host
+      for (let i = 0; i < 3; i++) {
+        r.sleep(20 * 60_000);
+        r.send({ type: 'failed', conn, why: 'reset' });
+        r.send({ type: 'tick' });
+        r.online(++conn);
+        ticks(45_000);
+        assert.deepEqual(of(r.take(), 'here'), [], 'a wake too short to be anyone');
+      }
+      ticks(T.awakeMs - 45_000);
+      assert.deepEqual(of(r.take(), 'here'), [{ type: 'here', conn }]);
+      ticks(T.awakeMs);
+      assert.deepEqual(of(r.take(), 'here'), [], 'said once');
+      const early = rig(); // back with the host before the first tick after the sleep
+      early.send({ type: 'start' });
+      early.send({ type: 'tick' });
+      early.sleep(20 * 60_000);
+      early.online(1);
+      early.send({ type: 'tick' });
+      assert.deepEqual(of(early.take(), 'here'), []);
     },
   },
   {

@@ -29,7 +29,7 @@ function fakeClock(): Clock & { advance(ms: number): void } {
     },
   };
 }
-const timings = { retryMs: 1000, retryMaxMs: 4000, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000 };
+const timings = { retryMs: 1000, retryMaxMs: 4000, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000, awakeMs: 60_000 };
 
 interface Rig { h: Homes; clock: ReturnType<typeof fakeClock>; cut: () => void; block: (b: boolean) => void }
 async function setup(t: Parameters<typeof twoHomes>[0]): Promise<Rig> {

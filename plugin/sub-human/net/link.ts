@@ -13,7 +13,7 @@ import type { Address } from '../core/address.js';
 import { addressSchema } from '../core/address.js';
 import type { Answers, LinkStatus, Op, RoomRequest } from '../core/api.js';
 import { HOST_AWAY as AWAY, KEPT, decodeAppendDraft, readAnswer } from '../core/api.js';
-import type { RoomState } from '../core/entries.js';
+import type { DocKind, RoomState } from '../core/entries.js';
 import { DOC_KINDS } from '../core/entries.js';
 import type { Clock as FullClock } from '../core/clock.js';
 import { REAL_CLOCK } from '../core/clock.js';
@@ -49,7 +49,7 @@ function sent(k: Kept): ToHost {
 export type Dial = (via: Address, code: string) => Promise<Duplex>;
 /** The link's part of the clock. */
 export type Clock = Pick<FullClock, 'now' | 'after'>;
-export const TIMINGS: Timings = { retryMs: 1000, retryMaxMs: 60_000, dialMs: 20_000, pingMs: 25_000, pongMs: 10_000, tickMs: 5000 };
+export const TIMINGS: Timings = { retryMs: 1000, retryMaxMs: 60_000, dialMs: 20_000, pingMs: 25_000, pongMs: 10_000, tickMs: 5000, awakeMs: 60_000 };
 /** How long a write waits for the host's ack, and a join for the host's answer (its card waits five minutes). */
 const WRITE_MS = 15_000;
 const JOIN_MS = 6 * 60_000;
@@ -340,15 +340,13 @@ class Link {
         break;
       case 'flush':
         this.chain = this.chain.then(async () => {
-          for (const kind of DOC_KINDS) {
-            const doc = await this.mirror.getDoc(kind, this.file.name);
-            if (doc) this.send({ t: 'put_doc', id: randomUUID(), key: `${kind}/${this.file.name}`, doc });
-          }
+          for (const kind of DOC_KINDS) if (kind !== 'presence') await this.mine(kind);
           this.retry?.(); // back: what waited on a backoff goes now
           this.retry = null;
           void this.drain();
         });
         break;
+      case 'here': this.chain = this.chain.then(() => this.mine('presence')); break;
       case 'setTimer':
         this.timers.get(fx.name)?.();
         this.timers.set(fx.name, this.clock.after(fx.ms, () => { this.timers.delete(fx.name); this.run({ type: 'timer', name: fx.name }); }));
@@ -357,6 +355,12 @@ class Link {
       case 'status': this.status = { phase: fx.phase, why: fx.why }; this.o.phase?.(this.file.code, fx.phase); break;
       case 'finish': void this.finish(fx.why); break;
     }
+  }
+
+  /** Sends the member's own document as it is here, for the host to have again. */
+  private async mine(kind: DocKind): Promise<void> {
+    const doc = await this.mirror.getDoc(kind, this.file.name);
+    if (doc) this.send({ t: 'put_doc', id: randomUUID(), key: `${kind}/${this.file.name}`, doc });
   }
 
   /** Kicked, refused or a skew: for good. The link file says so, so a restart does not dial again. */

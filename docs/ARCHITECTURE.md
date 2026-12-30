@@ -208,7 +208,7 @@ plugin/sub-human/
 | `invite`, `admit`, `kick` | host | admission records; never contain the secret |
 
 **Documents** are current state, latest-wins: overwritten rather than appended. They never wake anyone, and while the host is away a mirror keeps its own member's documents and re-sends them on reconnect (R12, R32):
-- `presence/NAME@MACHINE.json`: working, idle or away on one machine, plus a best-effort permission wait. A member is here on each machine whose presence isn't away, and their machines are those; "here" and "away" never come from the log. A room is open while any member is here;
+- `presence/NAME@MACHINE.json`: working, idle or away on one machine, plus a best-effort permission wait. A member is here on each machine whose presence isn't away, and their machines are those; "here" and "away" never come from the log. A room is open while any member is here. A session's end writes `away` itself; a machine that goes silent, asleep or off the network, can't, so the host writes it for a link's machine it hasn't heard in 90 s (`net/host.ts` sweep; a link pings every 25 s), with the time it was last heard, and closes a link of its still open. The time doesn't run while the host itself sleeps or has no session in the room. Back in touch, the machine sends its own presence again: at once after a drop, and after a sleep once it has stayed awake a minute, since a Mac with its lid closed wakes by itself for under a minute at a time. Anything the member or their Claude does meanwhile says so at once;
 - `activity/NAME.json`: files edited since joining, coalesced;
 - `focus/NAME.json`: one-line focus, repo, branch.
 - `read/NAME.json`: the member's read place (R16b), the seq as of their last typed prompt or news. The one document that isn't latest-wins: a store keeps the higher seq, so a reconnect's older copy loses, and it is the one document of a member's own that the host sends back down, to their other machines.
@@ -441,13 +441,13 @@ of each area beside its cap, then the tests and, on a row of its own, their supp
 | `store/` | 800 |
 | `module/` (including tools, 400) | 1,900 |
 | `commands/` | 700 |
-| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,750 |
+| `net/` (channel 300, pathways 600, host, link, invite, the held inbox and its seal) | 2,800 |
 | keys, home, config, CLI | 1,000 |
 | **Total** | **9,000** (`vendor/` not counted) |
 | Tests (PRD Q-3) | at most 1.2 × the runtime; `test/support/` counted apart |
 
 The owner set Q-3 at 1.2:1 with the harness apart (2026-11-23). The tests meet it by consolidation: a test is deleted
-only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones. It went to 2,600 for the iroh pathway (1.1.0, R29d), a third pathway rather than growth of the other two. It went to 2,750 for short invites (1.2.0, R30a): the doors, their cards and the fingerprint are a second way to find a host, beside the long line the other pathways still need.
+only as a duplicate, naming the test that still catches its behaviour. A pull request that pushes an area over its line is either split or comes with a deletion. `net/` went from 2,300 to 2,450 for a room that works across time away (1.0.11): the outbox's link side and the host's held inbox are new things, not growth of old ones. It went to 2,600 for the iroh pathway (1.1.0, R29d), a third pathway rather than growth of the other two. It went to 2,650 for telling a silent machine from a quiet one (1.1.10, R15b): the host had nothing that noticed one. It went to 2,800 for short invites (1.2.0, R30a): the doors, their cards and the fingerprint are a second way to find a host, beside the long line the other pathways still need.
 
 ## 12. Testing
 

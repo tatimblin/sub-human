@@ -459,7 +459,7 @@ test('a copy the sweep deletes loses its link for good: closed, and its file gon
 test('once the last session here leaves, nothing dials the host again, and the copy stays gone (R3)', async t => {
   let dials = 0;
   const h = await twoHomes(t, {
-    joinOpts: { timings: { retryMs: 20, retryMaxMs: 40, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000 } },
+    joinOpts: { timings: { retryMs: 20, retryMaxMs: 40, dialMs: 5000, pingMs: 0, pongMs: 5000, tickMs: 60_000, awakeMs: 60_000 } },
     dial: net => { const to = pipe((s, src) => { net.accept(s, src); }); return (via, code) => { dials++; return to(via, code); }; },
   });
   await joinBob(h);
