@@ -2,7 +2,7 @@
 // read the blobs and make the daemon calls; plans-notes.ts says what Claude is told. The copy fits reviewing someone
 // else's plan for any kind of work (R19). plans-pending.ts finds the plan waiting on my answer and draws its pane.
 import type { Member, Plan, RoomState } from '../core/entries.js';
-import { LIMITS, isHere } from '../core/entries.js';
+import { LIMITS, isHere, onPlan } from '../core/entries.js';
 import { oneLine } from '../core/text.js';
 import type { Pending } from './plans-pending.js';
 import { byOwner, creditLine, parts } from '../core/plans.js';
@@ -22,7 +22,6 @@ export interface Card { readonly question: string; readonly options: readonly st
 
 const others = (s: RoomState, me: string) => s.members.filter(m => !m.kicked && m.name !== me);
 const memberNamed = (s: RoomState, name: string) => others(s, '').find(m => m.name.toLowerCase() === name.trim().toLowerCase())?.name;
-const onPlan = (p: Plan, me: string) => p.versions.some(v => v.from === me || v.asked.includes(me));
 
 /** The words a plan's name leaves out. */
 const STOP = new Set('a an the and or of to for in on at by with from into onto via as is are be it its this that these those our my your we plan'.split(' '));

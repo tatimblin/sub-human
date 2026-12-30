@@ -62,6 +62,16 @@ test('the catch-up: who is doing what, plans, open tasks, then updates newest fi
   ].join('\n'));
 });
 
+test('a plan waits on nobody who was removed, nor on its own writer (R16, R21)', () => {
+  const [api] = room.plans;
+  const v = { version: 1, hash: 'p1', base: 0, from: 'ann', at: 1, asked: ['ann', 'bob', 'cy'], answers: [] };
+  const members = room.members.map(m => (m.name === 'cy' ? { ...m, kicked: true } : m));
+  const line = (over: Partial<RoomState>) => brief({ ...room, members, ...over }, { code: 'vole-8126' }).split('\n').find(l => l.startsWith('- api'));
+  assert.ok(api);
+  assert.equal(line({ plans: [{ ...api, versions: [v] }] }), '- api version 1 by ann: waiting on bob');
+  assert.equal(line({ plans: [{ ...api, versions: [{ ...v, asked: ['cy'] }] }] }), '- api version 1 by ann: nobody left to answer');
+});
+
 test('members away are listed with when they were last here and what they were on; one who left is not (R16b)', () => {
   const away: RoomState = {
     ...room,

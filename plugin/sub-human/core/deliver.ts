@@ -5,7 +5,7 @@
 // the answer on a plan my Claude waits on (R21a). Broadcasts never do. Context is only what bears on my work (R15c) or
 // overlaps it (R15d); the rest is counted by fold's updatesSince and left to the catch-up.
 import type { By, Entry, RoomState } from './entries.js';
-import { LIMITS } from './entries.js';
+import { LIMITS, onPlan, versionOf, waitingOn } from './entries.js';
 import { sha256 } from './hash.js';
 import { tag } from './tasks.js';
 import { datamark, markLabel, oneLine, ZERO_WIDTH } from './text.js';
@@ -157,19 +157,19 @@ function onEntry(e: Entry, me: Me, s: State, now: number, budget: number): Deliv
       return keep(bears(e.text, e.from, me, room, now) ? item(text, 1) : NONE);
     }
     case 'plan': {
-      if (!onPlan(room, e.name, me.name)) return keep(NONE);
+      if (!onPlan(room.plans.find(p => p.name === e.name), me.name)) return keep(NONE);
       // a version I'm asked about draws one line, the ask's: the room is folded with the whole poll, ask and all
-      const asked = room.plans.find(p => p.name === e.name)?.versions.find(x => x.version === e.version)?.asked.includes(me.name);
+      const asked = versionOf(room, e.name, e.version)?.asked.includes(me.name);
       return keep(item(`stored plan ${e.name} version ${e.version}`, 1, !asked));
     }
     case 'plan_ask':
       return keep(e.people.includes(me.name) ? notice(`${who} asked you to agree on plan ${quoted(e.name)} version ${e.version}.`) : NONE);
     case 'plan_answer': {
-      const v = room.plans.find(p => p.name === e.name)?.versions.find(x => x.version === e.version);
+      const v = versionOf(room, e.name, e.version);
       if (v?.from !== me.name) return keep(NONE);
       if (e.answer === 'agree') {
         // an agree that settles the version is the decision's to tell, in one line and the wake: nothing of its own
-        const left = v.asked.filter(n => !v.answers.some(a => a.name === n));
+        const left = waitingOn(room, v);
         if (v.decision || (v.asked.length && !left.length)) return keep(NONE);
         // one still to answer: the person's line, not my Claude's news, since the decision will tell it whole
         if (left.length) return keep(notice(`${who} agreed to plan ${quoted(e.name)} version ${e.version}; waiting on ${left.join(', ')}.`));
@@ -183,7 +183,7 @@ function onEntry(e: Entry, me: Me, s: State, now: number, budget: number): Deliv
       return planWake(s, e, now, budget, told, note, text, `${who} asked for changes on plan ${quoted(e.name)} v${e.version}.`);
     }
     case 'decision': {
-      if (!onPlan(room, e.name, me.name)) return keep(NONE);
+      if (!onPlan(room.plans.find(p => p.name === e.name), me.name)) return keep(NONE);
       const how = e.changes.length ? `changes were asked by ${e.changes.join(', ')}` : `it was agreed by ${e.agreed.join(', ')}`;
       const line = oneLine(`Plan ${quoted(e.name)} version ${e.version} is decided: ${how}.`, LINE_MAX);
       const told: Verdict = { ...item(`plan ${e.name} version ${e.version} is decided: ${how}`, 2, false), line };
@@ -339,10 +339,6 @@ function partners(room: RoomState, me: string): readonly string[] {
     const on = v ? [v.from, ...v.asked] : [];
     return on.includes(me) ? on.filter(n => n !== me) : [];
   });
-}
-
-function onPlan(room: RoomState, name: string, me: string): boolean {
-  return room.plans.some(p => p.name === name && p.versions.some(v => v.from === me || v.asked.includes(me)));
 }
 
 function recent(me: Me, now: number): readonly string[] {

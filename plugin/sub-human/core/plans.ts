@@ -6,7 +6,7 @@
 import type { Author, PlanAct } from './api.js';
 import type { Acceptance, Answer, Draft, Plan, PlanAnswerRecord, PlanScope, PlanVersion, RoomState, Task } from './entries.js';
 import { err, ok, type Result } from './result.js';
-import { LIMITS, isMember, memberNames } from './entries.js';
+import { LIMITS, isMember, memberNames, waitingOn } from './entries.js';
 import { list } from './text.js';
 import { entry, nextN, unclaimed } from './tasks.js';
 import { terms } from './deliver.js';
@@ -40,15 +40,15 @@ export function edit(s: RoomState, e: Edit): Result<Draft[]> {
 
 export interface Ask { readonly name: string; readonly version: number; readonly people: readonly string[]; readonly from: string; readonly by: Author; readonly asker?: string }
 
-/** Ask named members to agree to one exact version, the latest. Asking oneself is dropped. */
+/** Ask named members to agree to one exact version, the latest. Asking oneself, or its writer, is dropped. */
 export function ask(s: RoomState, a: Ask): Result<Draft[]> {
   const what = 'Nobody was asked';
   const at = open(s, a.name, a.version, what);
   if (!at.ok) return at;
-  const people = [...new Set(a.people)].filter(p => p !== a.from);
+  const people = [...new Set(a.people)].filter(p => p !== a.from && p !== at.value.version.from);
   const strangers = people.filter(p => !isMember(s, p));
   if (strangers.length) return err(`${what}: ${strangers.join(', ')} ${strangers.length > 1 ? 'are' : 'is'} not in the room.`);
-  if (!people.length) return err(`${what}: name the people to ask.`);
+  if (!people.length) return err(`${what}: name the people to ask${a.people.includes(at.value.version.from) ? `, other than ${at.value.version.from}, who wrote it` : ''}.`);
   if (new Set([...at.value.version.asked, ...people]).size > LIMITS.names) return err(`${what}: a version can ask at most ${LIMITS.names} people.`);
   return ok([{ kind: 'plan_ask', from: a.from, by: a.by, name: a.name, version: a.version, people, ...(a.asker !== undefined && { asker: a.asker }) }]);
 }
@@ -231,7 +231,7 @@ function clean(s: string): string {
 
 function decision(s: RoomState, plan: Plan, v: PlanVersion, answers: readonly Pick<PlanAnswerRecord, 'name' | 'answer'>[], from: string, texts: Texts): Draft[] {
   const of = (p: string) => answers.find(x => x.name === p)?.answer;
-  if (!answers.length || v.asked.some(p => isMember(s, p) && !of(p))) return [];
+  if (!answers.length || waitingOn(s, { ...v, answers }).length) return [];
   const agreed = v.asked.filter(p => of(p) === 'agree');
   const changes = v.asked.filter(p => of(p) === 'changes');
   const d: Draft = { kind: 'decision', from, by: 'system', name: plan.name, version: v.version, agreed, changes };

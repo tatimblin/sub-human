@@ -397,7 +397,7 @@ test('a sent plan I am also asked to agree on is one card, the review, never an 
 })
 
 test('plan tool: edit is compare-and-swap; a stale base is refused with the current text, as data and no error (R17)', async ($, on) => {
-  const { clock, room, start } = await inRoom($, on)
+  const { clock, room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
   await start()
   expect(await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 0, text: '# Notes\none' }))).toEqual({ result: `Stored plan notes v1 in ${room.code}.` })
   await room.as('bob').planAct({ act: 'edit', name: 'notes', base: 1, text: '# Notes\none\ntwo' })
@@ -405,7 +405,8 @@ test('plan tool: edit is compare-and-swap; a stale base is refused with the curr
   expect(await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 1, text: '# Notes\none\nthree' }))).toEqual({
     result: `Plan notes was not stored: it is at v2, not v1; merge your edit into v2 and edit on base 2.\n[room ${room.code} · plan notes v2, the current text]\n# Notes\none\ntwo`,
   })
-  expect(await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['bob'] }))).toEqual({ result: 'Asked bob to agree on notes v2; each answers in their own session.' })
+  expect(await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['carol'] }))).toEqual({ result: 'Asked carol to agree on notes v2; each answers in their own session.' })
+  expect((await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['bob'] }))).deny).toBe(`Nothing was done in ${room.code}: Nobody was asked: name the people to ask, other than bob, who wrote it.`)
   expect(await $.tool.run(planTool({ op: 'send', name: 'notes', to: 'bob' }))).toEqual({ result: 'Sent plan notes v2 to bob.' })
   expect((await $.tool.run(planTool({ op: 'ask', name: 'notes', version: 2, people: ['zed'] }))).deny).toBe(`Nothing was done in ${room.code}: Nobody was asked: zed is not in the room.`)
   const secret = await $.tool.run(planTool({ op: 'edit', name: 'notes', base: 2, text: `key ${'AKIA' + 'ZQ4X2M7W3K6P5R2T'}` }))
@@ -413,6 +414,18 @@ test('plan tool: edit is compare-and-swap; a stale base is refused with the curr
   expect(secret.result).toMatch(/^Plan notes was not stored: its text looks like it holds a secret/)
   expect((await $.tool.run(planTool({ op: 'merge' }))).deny).toMatch(/^Nothing was done: plan takes op edit/)
   expect(entries(room, 'plan')).toHaveLength(2)
+  await $.session.end(END)
+})
+
+test('plan tool: a plan\'s writer is not asked about it, and the answer names who was (R21)', async ($, on) => {
+  const { clock, room, start } = await inRoom($, on, { others: ['bob', 'carol'] })
+  await start()
+  await room.as('bob').planAct({ act: 'edit', name: 'paging', base: 0, text: PAGING })
+  await room.poll(clock)
+  expect(await $.tool.run(planTool({ op: 'ask', name: 'paging', version: 1, people: ['bob', 'carol'] }))).toEqual({ result: 'Asked carol to agree on paging v1; each answers in their own session.' })
+  expect(entries(room, 'plan_ask')).toMatchObject([{ people: ['carol'] }])
+  await room.as('carol').planAct({ act: 'answer', name: 'paging', version: 1, answer: 'agree' })
+  expect(entries(room, 'decision')).toMatchObject([{ name: 'paging', version: 1, agreed: ['carol'] }])
   await $.session.end(END)
 })
 

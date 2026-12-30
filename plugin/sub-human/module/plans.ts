@@ -11,6 +11,7 @@ import * as v from '../vendor/valibot.mjs';
 import { readAnswer } from '../core/api.js';
 import { markLabel, why } from '../core/text.js';
 import type { PlanAct } from '../core/api.js';
+import { versionOf } from '../core/entries.js';
 import { askerTag } from '../core/deliver.js';
 import { sha256 } from '../core/hash.js';
 import { latestVersion, sentFiles, unaskedIn } from '../core/plans.js';
@@ -187,7 +188,8 @@ export function registerPlans(on: On): void {
         const at = a.value.latest?.version === req.version ? a.value.latest : s?.plans.find(p => p.name === req.name)?.versions.find(x => x.version === req.version);
         const asked = at ? (await $.fs.read(blobFile(room.dir, at.hash)).catch(() => null)) ?? '' : '';
         const left = s ? unaskedIn(s, asked, req.people, room.name) : [];
-        return { result: `Asked ${req.people.join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.${unaskedNote(left, req.name, req.version)}` };
+        const by = s ? versionOf(s, req.name, req.version)?.from : undefined; // its writer isn't asked
+        return { result: `Asked ${req.people.filter(p => p !== by).join(', ')} to agree on ${req.name} v${req.version}; each answers in their own session.${unaskedNote(left, req.name, req.version)}` };
       }
       case 'send': return { result: `Sent plan ${req.name} v${n} to ${req.to ?? 'the room'}.` };
     }

@@ -2,7 +2,7 @@
 // the plan pane's lines. plans-review.ts asks the cards (plans-cards.ts) and shows the pane. The one module-side use of
 // the vendored diff, so `claude plugin validate` type-checks that import.
 import type { RoomState } from '../core/entries.js';
-import { memberNames } from '../core/entries.js';
+import { memberNames, inVersion, versionOf, waitingOn } from '../core/entries.js';
 import type { Credit } from '../core/plans.js';
 import { byOwner, credit, creditLine, latestVersion, parts, unasked } from '../core/plans.js';
 import { oneLine } from '../core/text.js';
@@ -32,13 +32,13 @@ export function pending(s: RoomState, me: string): Pending[] {
   const members = memberNames(s);
   for (const p of s.plans) {
     const v = p.versions.at(-1);
-    if (!v || v.decision || v.from === me || !v.asked.includes(me) || v.answers.some(a => a.name === me)) continue;
-    const seen = p.versions.filter(x => x.version < v.version && (x.from === me || x.asked.includes(me))).at(-1);
+    if (!v || !waitingOn(s, v).includes(me)) continue;
+    const seen = p.versions.filter(x => x.version < v.version && inVersion(x, me)).at(-1);
     out.push({ kind: 'review', key: `review:${p.name}:${v.version}`, name: p.name, version: v.version, from: v.from, hash: v.hash, files: [], credit: credit(p, v.version), members, ...(seen && { before: { version: seen.version, hash: seen.hash } }) });
   }
   for (const x of s.sent) {
     const plan = s.plans.find(p => p.name === x.name);
-    const v = plan?.versions.find(y => y.version === x.version);
+    const v = versionOf(s, x.name, x.version);
     // a sent version I was asked to agree on is the review's card, not a second one (R22d)
     if (x.from === me || (x.to ?? me) !== me || x.answers.some(a => a.name === me) || !plan || !v || v.asked.includes(me)) continue;
     out.push({ kind: 'sent', key: `sent:${x.from}:${x.name}:${x.version}`, name: x.name, version: x.version, from: x.from, hash: v.hash, files: x.files, credit: credit(plan, x.version), members, ...(x.note && { note: x.note }), ...(x.branch && { branch: x.branch }) });

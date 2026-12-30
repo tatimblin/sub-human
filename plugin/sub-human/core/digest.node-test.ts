@@ -10,7 +10,7 @@ let n = 0;
 const e = (b: Body): Entry => { n++; return { seq: n, id: `e${n}`, at: n, prev: '', by: 'claude', machine: 'm', ...b }; };
 const HOUR = 3_600_000;
 const o = { code: 'vole-8126', since: 0, now: 26 * HOUR };
-const room = (plans: RoomState['plans'] = []): RoomState => ({ ...asRoom(EMPTY), plans });
+const room = (plans: RoomState['plans'] = []): RoomState => ({ ...asRoom(EMPTY), members: [{ name: 'ann', machines: ['m'], since: 1, kicked: false }], plans });
 
 test('ranked by why it bears on me: for me first, then plans, findings and posts, tasks at their last state; work only counted (R16b)', () => {
   const entries = [

@@ -3,7 +3,7 @@
 // a cut drops the oldest updates first. The text is content about the room; framing it as data is the caller's job.
 import type { Member, Plan, PlanVersion, RoomState, SentPlan, Task, Update } from './entries.js';
 import { list, oneLine } from './text.js';
-import { isHere } from './entries.js';
+import { isHere, standing } from './entries.js';
 import { credit, creditLine } from './plans.js';
 
 export const BRIEF_MAX = 4000;
@@ -14,7 +14,7 @@ export interface BriefOptions { readonly code: string; readonly maxChars?: numbe
 export function brief(state: RoomState, { code, maxChars = BRIEF_MAX }: BriefOptions): string {
   const here = state.members.filter(isHere);
   const away = state.members.filter(m => !isHere(m) && !m.kicked && m.machine !== undefined);
-  const plans = state.plans.map(planLine);
+  const plans = state.plans.map(p => planLine(state, p));
   const sent = state.sent.map(sentLine);
   const tasks = state.tasks.filter(t => t.status !== 'done').map(taskLine);
   const recent = state.recent.toReversed().map(updateLine);
@@ -45,20 +45,22 @@ function memberLine(m: Member): string {
   return `${m.name}${state}${where}${focus}${files}`;
 }
 
-function planLine(p: Plan): string {
+function planLine(s: RoomState, p: Plan): string {
   const v = p.versions.at(-1);
-  return v ? `${p.name} version ${v.version} by ${creditLine(credit(p, v.version))}${p.scope === 'personal' ? ' (personal)' : ''}: ${standing(v)}` : p.name;
+  return v ? `${p.name} version ${v.version} by ${creditLine(credit(p, v.version))}${p.scope === 'personal' ? ' (personal)' : ''}: ${standingText(s, v)}` : p.name;
 }
 
-function standing(v: PlanVersion): string {
-  if (v.decision) {
-    const { agreed, changes } = v.decision;
-    return changes.length ? `changes asked by ${list(changes)}${agreed.length ? `; agreed by ${list(agreed)}` : ''}` : `agreed by ${list(agreed)}`;
+function standingText(s: RoomState, v: PlanVersion): string {
+  const at = standing(s, v);
+  switch (at.kind) {
+    case 'agreed': return `agreed by ${list(at.agreed)}`;
+    case 'changes': return `changes asked by ${list(at.changes)}${at.agreed.length ? `; agreed by ${list(at.agreed)}` : ''}`;
+    case 'unasked': return 'no agreement asked';
+    case 'open': {
+      const answered = v.answers.map(a => (a.answer === 'agree' ? `${a.name} agreed` : `${a.name} asked for changes`));
+      return [...answered, ...(at.waiting.length ? [`waiting on ${list(at.waiting)}`] : [])].join('; ') || 'nobody left to answer';
+    }
   }
-  if (!v.asked.length) return 'no agreement asked';
-  const answered = v.answers.map(a => (a.answer === 'agree' ? `${a.name} agreed` : `${a.name} asked for changes`));
-  const waiting = v.asked.filter(n => !v.answers.some(a => a.name === n));
-  return [...answered, ...(waiting.length ? [`waiting on ${list(waiting)}`] : [])].join('; ');
 }
 
 function sentLine(p: SentPlan): string {

@@ -223,3 +223,23 @@ export function memberNames(s: { readonly members: readonly MemberRecord[] }): s
 }
 /** Whether the member is in the room now, on some machine (a removed member never is: fold gives them none). */
 export function isHere(m: Member): boolean { return m.machines.length > 0; }
+
+export type Standing =
+  | { readonly kind: 'agreed' | 'changes'; readonly agreed: readonly string[]; readonly changes: readonly string[] }
+  | { readonly kind: 'open'; readonly waiting: readonly string[] }
+  | { readonly kind: 'unasked' };
+
+export function standing(s: Pick<RoomState, 'members'>, v: PlanVersion): Standing {
+  if (v.decision) return { ...v.decision, kind: v.decision.changes.length ? 'changes' : 'agreed' };
+  return v.asked.length ? { kind: 'open', waiting: waitingOn(s, v) } : { kind: 'unasked' };
+}
+
+/** Who still owes an answer: asked, still a member, silent; never the writer, who agrees by writing. */
+export function waitingOn(s: Pick<RoomState, 'members'>, v: Pick<PlanVersion, 'from' | 'asked' | 'answers' | 'decision'>): string[] {
+  return v.decision ? [] : v.asked.filter(n => n !== v.from && isMember(s, n) && !v.answers.some(a => a.name === n));
+}
+
+export const versionOf = (s: RoomState, name: string, version: number): PlanVersion | undefined => s.plans.find(p => p.name === name)?.versions.find(v => v.version === version);
+/** Whether `me` wrote a version or was asked about it; whether that is so of any version of a plan. */
+export const inVersion = (v: PlanVersion, me: string): boolean => v.from === me || v.asked.includes(me);
+export const onPlan = (p: Plan | undefined, me: string): boolean => p?.versions.some(v => inVersion(v, me)) ?? false;
