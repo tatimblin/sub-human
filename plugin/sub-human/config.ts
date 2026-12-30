@@ -2,7 +2,7 @@
 // their own values in through parameters, never through the environment. A knob set to a value it can't take keeps
 // its default, and `problems` says which, for doctor.
 import type { Pathway } from './core/api.js';
-import { DEFAULT_INVITE, PATHWAYS } from './core/api.js';
+import { DEFAULT_INVITE, PATHWAYS, either } from './core/api.js';
 import { parsePort } from './core/host-rules.js';
 import { homeDir } from './home.js';
 
@@ -48,7 +48,7 @@ export function readConfig(env: Env, userHome: string): Config {
 
   const knob = set('SUB_HUMAN_INVITE'), setting = set(INVITE_SETTING);
   const invite = knob ?? (setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE);
-  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not iroh, public, tailnet or ssh; ${setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE} is used`);
+  if (!isPathway(invite)) problems.push(`SUB_HUMAN_INVITE=${invite} is not ${either(PATHWAYS)}; ${setting !== undefined && isPathway(setting) ? setting : DEFAULT_INVITE} is used`);
 
   const portText = set('SUB_HUMAN_PORT') ?? '0';
   const port = parsePort(portText);

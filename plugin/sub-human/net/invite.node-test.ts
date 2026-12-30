@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { mac, mint, parse, verify } from './invite.js';
-import type { InviteRecord, Address } from './invite.js';
+import type { Address } from '../core/address.js';
+import type { InviteRecord } from './invite.js';
 
 const hostKey = crypto.randomBytes(32), joinerKey = crypto.randomBytes(32);
 const NOW = 1_000_000, TTL = 15 * 60_000;

@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import type { Duplex } from 'node:stream';
 import * as v from '../../vendor/valibot.mjs';
 import { WebSocket, WebSocketServer, createWebSocketStream } from '../../vendor/ws/index.mjs';
+import { flagsBut } from '../../core/api.js';
 import type { Result } from '../../core/result.js';
 import { err, ok } from '../../core/result.js';
 import { parseJson } from '../../core/schema.js';
@@ -29,6 +30,7 @@ const CALL_MS = 10_000;
  *  in can make the host hold at most a frame per connection. */
 const WS_MAX = MAX_FRAME + 2;
 const CONNECT_MS = 10_000;
+const OTHERWISE = `type /room invite ${flagsBut('public', 'tailnet')}`;
 const ENABLE = /https:\/\/\S+\/f\/(?:serve|funnel|https)\S*/i;
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -66,11 +68,11 @@ const serveSchema = v.object({
 export async function expose(mode: 'public' | 'tailnet', port: number, env: Env = process.env, macApp: string = MAC_APP): Promise<Result<Forward>> {
   const what = mode === 'public' ? 'funnel' : 'serve';
   const bin = findTailscale(env, macApp);
-  if (!bin) return err('Tailscale isn\'t installed here. Install it, or type /room invite --iroh or --ssh');
+  if (!bin) return err(`Tailscale isn't installed here. Install it, or ${OTHERWISE}`);
   const st = parseJson(selfSchema, (await run(bin, ['status', '--json'], env)).out);
   const dns = st.ok ? st.value.Self?.DNSName.replace(/\.$/, '').toLowerCase() : undefined;
   if (!dns || (st.ok && st.value.BackendState !== 'Running')) {
-    return err('Tailscale isn\'t running or logged in here. Start it and log in, or type /room invite --iroh or --ssh');
+    return err(`Tailscale isn't running or logged in here. Start it and log in, or ${OTHERWISE}`);
   }
   const cfg = parseJson(serveSchema, (await run(bin, ['serve', 'status', '--json'], env)).out);
   const tcp = cfg.ok ? cfg.value.TCP ?? {} : {};
@@ -84,7 +86,7 @@ export async function expose(mode: 'public' | 'tailnet', port: number, env: Env 
   }
   if (mine !== undefined) return ok({ origin: origin(mine), off: off(mine) });
   const free = PORTS.find(p => !tcp[p]);
-  if (free === undefined) return err(`Tailscale's ports ${PORTS.join(', ')} all serve something else here. Free one, or type /room invite --iroh or --ssh`);
+  if (free === undefined) return err(`Tailscale's ports ${PORTS.join(', ')} all serve something else here. Free one, or ${OTHERWISE}`);
   const r = await run(bin, [what, '--bg', `--tls-terminated-tcp=${free}`, '--proxy-protocol=2', `tcp://127.0.0.1:${port}`], env);
   const url = ENABLE.exec(r.out)?.[0];
   if (url) return err(`Tailscale ${mode === 'public' ? 'Funnel' : 'Serve'} isn't on for this tailnet. An admin turns it on at ${url}, then invite again`);

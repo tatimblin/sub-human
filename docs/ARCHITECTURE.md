@@ -120,6 +120,7 @@ plugin/sub-human/
     entries.ts       entry and document types, the kinds (§4), the Draft stages, LIMITS; isMember, isHere
     schema.ts        valibot schemas for everything read from outside
     result.ts        the one Result<T>
+    address.ts       what an invite line names: each kind of address, its text in a line and back, its shape in a link file
     api.ts           the daemon's socket API: requests, answers, their schemas (§5)
     fold.ts          snapshot + log + documents → RoomState; updatesSince; snapshots
     deliver.ts       (input, member, state) → none | context | notice | wake | draw; relevance (R15c), overlap (R15d),
@@ -169,7 +170,7 @@ plugin/sub-human/
                      pointers.ts (session pointers, handoffs), net.ts (host and links), client.ts (node's side of
                      the socket)
     channel.ts       Noise XK over any Duplex (kept from the POC; vectors in CI)
-    pathways/        tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), iroh.ts (an iroh endpoint; fetches its binary), pipe.ts (tests)
+    pathways/        strategies.ts (one strategy per kind of address, and which applies), tailscale.ts (Funnel | Serve, WebSocket), ssh.ts (ssh -W), iroh.ts (an iroh endpoint; fetches its binary), pipe.ts (tests)
     host.ts          host side: accept, PROXY v2 (proxy-v2.ts), handshake, admission, serve ops, rate limits
     link.ts          joiner side: one link per room hosted elsewhere, running link-engine
     seal.ts          a held message sealed to one machine's link key (R6)
@@ -331,7 +332,8 @@ No Claude Code task file is read or written, and the mirror never waits on a del
 
 ## 8. Network
 
-- **Pathway interface.** As built, a pathway is one function on the joiner's side, `Dial = (address, code) => Promise<Duplex>` (`net/link.ts`); on the host's side every pathway reaches the one loopback listener (`net/host.ts`), and a test's `pipe` hands its stream to `Net.accept(stream, source)`. Pathways only produce byte streams; everything above them is shared.
+- **Pathway interface.** A pathway is a `Strategy` (`net/pathways/strategies.ts`), one per kind of address a line names: `dial(address, code, here) => Promise<Duplex>` for the joiner, and `address(origin, port)` for the host's line. `PUBLISH` holds what the host brings up for each way to invite (nothing for ssh), and `core/address.ts` each address's text. Which one applies is looked up by the address's `kind` or the invite's pathway, nowhere else. On the host's side every pathway reaches the one loopback listener (`net/host.ts`) or, for iroh and a test's `pipe`, hands its stream to `Net.accept(stream, source)`. Pathways only produce byte streams; everything above them is shared.
+  - **A new one** is its transport file, an address kind and its text in `core/address.ts`, its strategy, and its name in `PATHWAYS` (`core/api.ts`); the tables' types refuse a build that leaves one out. By hand: the `invite` options in `plugin.json`, a line in `commands/doctor.ts` and the docs.
   - `tailscale` runs `tailscale funnel` (public) or `tailscale serve` (tailnet) with `--tls-terminated-tcp=PORT --proxy-protocol=2 tcp://127.0.0.1:LISTENER`. tailscaled ends TLS for the host's `ts.net` name and forwards plain TCP, each connection led by a PROXY v2 header naming the joiner's address. Only TCP forwarders (`--tcp`, `--tls-terminated-tcp`) carry that header; an `--https` web forward carries none, so it isn't used. Such a forward takes a whole port, and Funnel offers 443, 8443 and 10000: the first one free is taken, one of ours already there is kept (refused, in one line, if it lacks the header), and turning ours off leaves every other forward alone.
   - The listener reads the PROXY header, then speaks HTTP and upgrades to a WebSocket (`ws`); one WebSocket message carries one Noise frame, so `maxPayload` is a frame plus its 2-byte length (65,537 bytes). The joiner dials `wss://NODE.ts.net[:PORT]/CODE`, through `HTTPS_PROXY` (an HTTP CONNECT, with the proxy URL's user and password) when it is set. The raw-TCP spike stays unmerged (Q2).
   - A connection with no PROXY header is an `ssh -W` one and carries Noise frames as they are; an HTTP request without the header, or a header naming a loopback source, is refused.

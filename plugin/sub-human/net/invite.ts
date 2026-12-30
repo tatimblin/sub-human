@@ -1,10 +1,7 @@
 /**
- * net/invite.ts: invite lines (R30). A line names its pathway and the room code, and its fragment is one word: the
- * host's X25519 key (32 bytes) then a 128-bit single-use secret, in lower-case Crockford base32 (77 characters, nothing
- * a chat app eats or turns into markup). Three shapes:
- *   https://NODE.TAILNET.ts.net/CODE#WORD               Funnel (public) or Serve (tailnet): the same shape
- *   ssh://[USER@]HOST[:SSHPORT]/CODE?port=PORT#WORD      ssh -W 127.0.0.1:PORT HOST, through the joiner's own account
- *   iroh://ENDPOINTID/CODE#WORD                          the host's iroh endpoint, by its id (64 hex digits)
+ * net/invite.ts: invite lines (R30). A line is ADDRESS#WORD: the address names its pathway, the host and the room code
+ * (core/address.ts, with each kind's shape), and the word is the host's X25519 key (32 bytes) then a 128-bit single-use
+ * secret, in lower-case Crockford base32 (77 characters, nothing a chat app eats or turns into markup).
  *
  * The secret never goes on the wire. Message 3 of the handshake carries mac(): an HMAC keyed by it over both keys, so it
  * binds the joiner's link key and is useless to anyone who only sees it. The host keeps a record per line holding the
@@ -14,22 +11,14 @@ import crypto from 'node:crypto';
 import type { Result } from '../core/result.js';
 import { err, ok } from '../core/result.js';
 import { CODE } from '../core/api.js';
-import { parsePort } from '../core/host-rules.js';
+import type { Address } from '../core/address.js';
+import { readAddress, writeAddress } from '../core/address.js';
 
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 const LOOKALIKE: Readonly<Record<string, string>> = { i: '1', l: '1', o: '0' };
 const KEY_BYTES = 32, SECRET_BYTES = 16, BYTES = KEY_BYTES + SECRET_BYTES;
 const WORD_LEN = Math.ceil((BYTES * 8) / 5);
 const WORD = new RegExp(`^[${ALPHABET}]{${WORD_LEN}}$`);
-const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]*$/; // never an ssh option: no leading '-'
-const USER = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const ENDPOINT = /^[0-9a-f]{64}$/;
-
-export type Address =
-  | { kind: 'https'; origin: string }
-  | { kind: 'ssh'; host: string; user: string | null; sshPort: number | null; port: number }
-  | { kind: 'iroh'; id: string };
-
 export interface Invite { code: string; hostKey: Buffer; secret: Buffer; via: Address }
 
 /** open → pending (dialled, waiting on the host's answer) → used, or open again when nobody answered; refused or taken back is dead. */
@@ -76,14 +65,7 @@ const macWith = (macKey: Buffer, hostKey: Buffer, joinerKey: Buffer): Buffer =>
 /** Message 3's payload for this line and the joiner's link key. */
 export const mac = (invite: Invite, joinerKey: Buffer): Buffer => macWith(macKeyOf(invite.secret), invite.hostKey, joinerKey);
 
-export function format(invite: Invite): string {
-  const word = encodeWord(Buffer.concat([invite.hostKey, invite.secret]));
-  const v = invite.via;
-  if (v.kind === 'https') return `${v.origin}/${invite.code}#${word}`;
-  if (v.kind === 'iroh') return `iroh://${v.id}/${invite.code}#${word}`;
-  const at = `${v.user ? `${v.user}@` : ''}${v.host}${v.sshPort ? `:${v.sshPort}` : ''}`;
-  return `ssh://${at}/${invite.code}?port=${v.port}#${word}`;
-}
+export const format = (invite: Invite): string => `${writeAddress(invite.via, invite.code)}#${encodeWord(Buffer.concat([invite.hostKey, invite.secret]))}`;
 
 /** A new line bound to the expected name and this host's key, and the host's record of it. */
 export function mint(o: { code: string; name: string; hostKey: Buffer; via: Address; now: number; ttlMs: number }): {
@@ -101,34 +83,10 @@ export function mint(o: { code: string; name: string; hostKey: Buffer; via: Addr
   return { line, record: { id, code: o.code, name: o.name, macKey: macKey.toString('base64url'), expiresAt: o.now + o.ttlMs, state: 'open' } };
 }
 
-const port = (s: string | null): number | null => {
-  const n = s === null ? null : parsePort(s);
-  return n === null || n === 0 ? null : n;
-};
-const unescape = (s: string): string | null => { try { return decodeURIComponent(s); } catch { return null; } };
-
-function pathwayOf(url: URL): Result<Address> {
-  if (url.protocol === 'https:') {
-    if (url.username || url.password || url.search) return err('an https invite has no user or query');
-    return ok({ kind: 'https', origin: url.origin });
-  }
-  if (url.protocol === 'iroh:') {
-    if (!ENDPOINT.test(url.host) || url.username || url.password || url.search) return err('an iroh invite names a 64-digit endpoint id');
-    return ok({ kind: 'iroh', id: url.host });
-  }
-  if (url.protocol !== 'ssh:') return err('an invite line starts with https://, ssh:// or iroh://');
-  const listener = port(url.searchParams.get('port'));
-  const sshPort = url.port ? port(url.port) : null;
-  const user = url.username ? unescape(url.username) ?? '' : null;
-  if (listener === null || (url.port && sshPort === null)) return err('an ssh invite needs ?port=PORT');
-  if (!HOST.test(url.hostname) || (user !== null && !USER.test(user)) || url.password) return err('not an ssh host');
-  return ok({ kind: 'ssh', host: url.hostname, user, sshPort, port: listener });
-}
-
 export function parse(text: string): Result<Invite> {
   let url: URL;
   try { url = new URL(text.trim()); } catch { return err('not an invite line'); }
-  const via = pathwayOf(url);
+  const via = readAddress(url);
   if (!via.ok) return via;
   const code = url.pathname.slice(1);
   if (!CODE.test(code)) return err('the line names no room');
