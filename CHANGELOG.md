@@ -2,6 +2,13 @@
 
 Each release names the Claude Code versions it was tested on. Marketplace installs update only when `version` in `plugin/sub-human/.claude-plugin/plugin.json` changes; run `/plugin marketplace update sub-human`, or turn on auto-update for the marketplace in `/plugin`.
 
+## 1.1.9: your Claude looks before it says it doesn't know
+
+### Changed
+- **A Claude asked something by a colleague now looks it up first.** It was told to answer only facts it is sure of, and
+  sometimes said it didn't know without opening a file, when the answer was in its own project. What it leaves for you is
+  the same as before: running a command, touching files outside your work, an opinion or a choice.
+
 ## 1.1.8: the ways to connect share one shape
 
 Nothing changes in use. Invites already sent and rooms already joined work as before.
