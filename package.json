@@ -21,6 +21,7 @@
     "validate": "node scripts/validate.ts",
     "probe": "node --import ./plugin/sub-human/resolve-ts.ts scripts/probe-cc.ts",
     "live": "node scripts/live.ts",
+    "study": "node scripts/study.ts",
     "canary": "node --import ./plugin/sub-human/resolve-ts.ts scripts/canary.ts",
     "typings": "node scripts/typings.ts",
     "repin": "node scripts/repin.ts",

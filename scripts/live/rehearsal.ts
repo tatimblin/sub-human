@@ -10,8 +10,8 @@ import { portOf } from './mailbox.ts';
 import { field, list, text } from './transcript.ts';
 
 export type Block = { say: string } | { tool: string, input: Record<string, unknown> };
-/** What the scripted Claude does next: from the last thing it was told (a prompt, or a tool's answer) and its room. */
-export type Reply = (now: { last: { kind: 'prompt' | 'tool', text: string }, room: string }) => Block[];
+/** What the scripted Claude does next: from the last thing it was told (a prompt, or a tool's answer), its room, and in plan mode the file its plan goes in. */
+export type Reply = (now: { last: { kind: 'prompt' | 'tool', text: string }, room: string, planFile: string | null }) => Block[];
 
 // Claude Code sends notes of its own among the messages; a prompt is the last user message that isn't one
 const NOTE = /^\s*<(?:system-reminder|command-|local-command-)/;
@@ -59,7 +59,7 @@ export async function scripted(reply: Reply): Promise<{ url: string, close(): vo
       }
       // a request with no tools is Claude Code's own (a title, a suggestion), not a turn
       const room = /sub-human room ([a-z]+-\d{4})/.exec(body)?.[1] ?? '';
-      const blocks = list(field(q, 'tools')).length ? reply({ last: lastIn(list(field(q, 'messages'))), room }) : [{ say: 'ok' }];
+      const blocks = list(field(q, 'tools')).length ? reply({ last: lastIn(list(field(q, 'messages'))), room, planFile: /[^\s"'`\\]+\/\.claude\/plans\/[\w-]+\.md/.exec(body)?.[0] ?? null }) : [{ say: 'ok' }];
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       for (const [type, data] of events(text(field(q, 'model')), blocks)) res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       res.end();

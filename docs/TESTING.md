@@ -210,6 +210,50 @@ header lists the options. What exists is the first scenario; the rest of the gat
   traffic goes through it, and what comes out of it is checked data.
 - **`--rehearse`** runs all of it with a scripted model, free: it checks the script and the plugin's mechanics, not Claude.
 
+### User research (`node scripts/study.ts`)
+
+Scored runs ask whether a set thing works. A study asks what it is like to use sub-human, and finds what nobody thought
+to test. Its header lists the commands and options.
+
+- **An experiment** is one situation (`scripts/study/situations.ts`) played once: the first invite, an expired one, a link a
+  chat app cut, two terminals on one computer, a laptop that sleeps, coming back the next day, and more. Two people take
+  part, each a separate Claude with no tools that knows only its own card and sees only its own screen and a chat
+  (`person.ts`, `people.ts`). They type, press, click, copy, paste, wait and give up, and say what they think as they go.
+  Their Claude Code sessions and the plugin are real, and so are the clicks and copies.
+- **The moderator** is a script (`experiment.ts`): it sets the scene, keeps the clock and the limits, and never helps.
+- **Counted, not judged** (`recording.ts`): steps, commands, questions put to a person, seconds waiting, words of
+  sub-human's to read, dead ends, times they had to go and find out, and acts done while confused, annoyed or stuck.
+- **Researchers** (`researcher.ts`): two for each recording, each alone, told neither the version nor what the other found.
+  What they saw is kept apart from what they conclude; a note whose quote isn't in the recording is dropped by the script,
+  and so is a conclusion with no note left. `sum` sorts the problems into themes; the script counts the sessions.
+- **What people believe and what is so** are both kept: a join someone turned away from is watched to its end, and a
+  person who said they were finished before anyone was in is counted as too soon.
+- **Two people making one plan** (`--only planning`): six situations, from nothing to a plan both agreed to that has to
+  change. The room's own log of plans, questions and answers goes into the recording (`plans.ts`), so what each person
+  believed was agreed can be held against what the room has.
+- **It leaves the computer alone:** throwaway projects and sub-human homes, no settings, memory or installed plugin of the
+  person's read or written, and a list of what may be typed. The clipboard is the study's own. On a Mac, Claude Code can
+  read the real one with no program that could be replaced, when ctrl+v or an empty paste reaches it, so neither ever
+  does; the study pastes from its own. Links, editors and notifications meet programs that open nothing
+  (`standins.ts`), and the keys that lead to an editor, to prompts typed in other projects or to other sessions are
+  withheld. A picture at a prompt can only have come from outside, and ends the study before anything is sent.
+- **It takes its traces out again** (`scripts/live/traces.ts`): each session's record and its lines in Claude Code's
+  `history.jsonl`, and what `~/.claude.json` remembers of the study's folders, under the locks Claude Code itself uses.
+  Installing sub-human needs a Claude Code config of the study's own (`--profile`), signed in once.
+- **`check` before the first real session on a computer:** free, with the scripted model. It tries those ways out, plays
+  a first invite, looks for anything left behind and, on a Mac, asks macOS how often the clipboard was written, never what is
+  on it. `practice` runs it, then four real experiments and their readings under one cap, and stops where the check fails.
+- **A whole study** (`full`) falls into batches: every situation once, then sessions its lead chooses from what was found,
+  then every situation again with other people, widths and drawing, then a last chosen batch. A problem that comes back
+  under other conditions counts for more than one seen twice under the same. It is read and sorted after each batch, keeps
+  one cap, and goes on from where it was when it is started again.
+- **Two ways Claude Code draws**, played in turn, because an invite behaves differently in each. In the classic one the
+  mouse does nothing, and a terminal copies a wrapped link with the line end inside it; in fullscreen, clicks work and
+  Claude Code copies the link whole. The recording says which way each copy was made.
+- **What it can't show:** a Claude playing a person is not a person. It finds what stands in the way; whether people want
+  sub-human, and how it feels to them, only people can say.
+- Recordings hold what was on someone's screen. They stay in the study's folder, outside the repo.
+
 ## 10. Budgets and conventions
 
 - The CI suite (layers 1–5) runs in under 60 s. There is no network beyond loopback, and no real Claude.

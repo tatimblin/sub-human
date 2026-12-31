@@ -30,7 +30,7 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
   - top level: `cli.ts` (the one node entry; `hooks/node.sh` finds node), `keys.ts`, `home.ts`, `config.ts`,
     `resolve-ts.ts`. `vendor/`: committed ESM builds of valibot, ignore, diff and ws, with `VENDOR.json`.
   - tests beside the code; `test/` holds scenes, net tests, fixtures (`fixtures/cc/`, its `index.json` names the version recorded on) and `support/`.
-- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, live runs (`live.ts`, `live/`), repin, typings, vendor, record-fixtures, version
+- `scripts/`: lint, ratchet, directory-lint, budget, trace, probe, canary, live runs (`live.ts`, `live/`), user research (`study.ts`, `study/`), repin, typings, vendor, record-fixtures, version
   check, the kit runner; their tests in `scripts/test/*.test.ts`. `typings/`: Claude Code's declarations, of the pinned version (contract `probed`).
 
 ## Commands
@@ -47,6 +47,8 @@ proof of concept. User docs: `plugin/sub-human/README.md`.
   Run at most 2 test processes at once.
 - `npm run live -- --plugin REF [--against REF]`: scored live runs with real sessions (`scripts/live.ts`, TESTING §9). It
   spends the person's Claude plan, so run it only when asked; `--rehearse` is free (a scripted model).
+- `node scripts/study.ts run DIR --model MODEL --plugin REF`: user research with people played by Claude (`scripts/study/`, TESTING §9).
+  Spends the plan too, so only when asked; `--rehearse` is free. The model is the caller's to name, never a default. Its recordings never go in the repo.
 - `node scripts/budget.ts [--final]` (ARCHITECTURE §11; `--final`: tests ≤ 1.2 × runtime, `test/support/` apart), `node scripts/trace.ts
   [--check]` (TESTING §12, from `R…` tags in test names), `node scripts/check-version.ts [BASE]`.
 

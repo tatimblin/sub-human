@@ -17,6 +17,7 @@ import { NAMES } from './scenario.ts';
 import type { Side } from './scenario.ts';
 import { openTerminal } from './terminal.ts';
 import type { Terminal } from './terminal.ts';
+import { forgetPrompts } from './traces.ts';
 import { facts, field, rows } from './transcript.ts';
 import type { Facts } from './transcript.ts';
 
@@ -35,8 +36,10 @@ export const sleep = (ms: number): Promise<void> => new Promise(done => { setTim
 
 export interface Session {
   type(text: string): Promise<void>;
-  key(name: 'Enter' | 'Down'): void;
+  key(name: string): void;
   screen(): string;
+  /** The terminal itself, for a study's person, who may paste, click and scroll. */
+  readonly terminal: Terminal;
   facts(since?: number): Facts;
   /** What Claude Code reckons the session cost so far, in USD; null until it says. */
   usd(): number | null;
@@ -44,7 +47,13 @@ export interface Session {
   close(keep: string | null): Promise<void>;
 }
 export interface Opened {
-  side: Side; bin: string; plugin: string; home: string; mode: string;
+  side: Side; bin: string; home: string; mode: string;
+  /** The plugin's folder; null when the person is to install it. */
+  plugin: string | null;
+  /** For a study: a server of its own, the project it works in, more arguments, settings and environment, and a size. */
+  server?: string; cwd?: string; args?: readonly string[]; settings?: object; env?: NodeJS.ProcessEnv; columns?: number; rows?: number;
+  /** Another Claude Code config than the person's own, signed in already. */
+  profile?: string;
   /** For a rehearsal: the scripted model's address. */
   model?: string;
   /** Called while waiting, so a cap stops the run; it throws. */
@@ -94,10 +103,10 @@ export function starting(screen: string): 'trust-no' | 'trust-yes' | 'ready' | '
 const last = (screen: string, n = 12): string => screen.split('\n').filter(l => l.trim() !== '').slice(-n).join('\n');
 
 export async function openSession(o: Opened): Promise<Session> {
-  const cwd = project(o.side), id = randomUUID();
+  const cwd = o.cwd ?? project(o.side), id = randomUUID();
   const own = fs.mkdtempSync(path.join(SHORT, 'shl-s-')); // this session's cost file, and a rehearsal's config
   const cost = path.join(own, 'cost.json');
-  const config = o.model === undefined ? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude') : path.join(own, 'config');
+  const config = o.model === undefined ? o.profile ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude') : path.join(own, 'config');
   if (o.model !== undefined) {
     fs.mkdirSync(config);
     fs.writeFileSync(path.join(config, '.claude.json'), '{"hasCompletedOnboarding":true,"theme":"dark"}\n');
@@ -106,12 +115,14 @@ export async function openSession(o: Opened): Promise<Session> {
     enabledPlugins: { 'sub-human@sub-human': false },
     // Claude Code hands its status line command the session's cost as JSON; nothing is printed, so nothing is drawn
     statusLine: { type: 'command', command: `cat > ${cost}.new && mv ${cost}.new ${cost}` },
+    ...o.settings,
   };
-  const env = sessionEnv(process.env, o.home, o.model === undefined ? null : { model: o.model, config });
-  const argv = [o.bin, '--plugin-dir', o.plugin, '--session-id', id, '--strict-mcp-config', '--settings', JSON.stringify(settings),
-    '--permission-mode', o.mode, ...(o.model === undefined ? [] : ['--allowedTools', 'SendMessage,mcp__sub-human__share'])];
+  const env = { ...sessionEnv(process.env, o.home, o.model === undefined ? null : { model: o.model, config }),
+    ...(o.profile !== undefined && o.model === undefined && { CLAUDE_CONFIG_DIR: o.profile }), ...o.env };
+  const argv = [o.bin, ...(o.plugin === null ? [] : ['--plugin-dir', o.plugin]), '--session-id', id, '--strict-mcp-config', '--settings', JSON.stringify(settings),
+    '--permission-mode', o.mode, ...(o.model === undefined ? [] : ['--allowedTools', 'SendMessage,mcp__sub-human__share']), ...o.args ?? []];
   let t: Terminal;
-  try { t = openTerminal({ server: serverOf(o.side), cwd, env, argv }); } catch (x) { throw new Void(x instanceof Error ? x.message : String(x)); }
+  try { t = openTerminal({ server: o.server ?? serverOf(o.side), cwd, env, argv, ...(o.columns !== undefined && { columns: o.columns }), ...(o.rows !== undefined && { rows: o.rows }) }); } catch (x) { throw new Void(x instanceof Error ? x.message : String(x)); }
 
   const projects = path.join(config, 'projects');
   let record: string | null = null;
@@ -132,7 +143,9 @@ export async function openSession(o: Opened): Promise<Session> {
       if (kept !== null) fs.copyFileSync(file, kept);
       fs.rmSync(file, { force: true });
       remove(file.replace(/\.jsonl$/, ''));
+      try { fs.rmdirSync(path.dirname(file)); } catch { /* another session's record is in it */ }
     }
+    if (o.model === undefined) forgetPrompts(config, id);
     for (const d of ['tasks', 'session-env', 'file-history']) remove(path.join(config, d, id));
     remove(own);
   };
@@ -160,6 +173,7 @@ export async function openSession(o: Opened): Promise<Session> {
   return {
     key: name => { t.key(name); },
     screen: () => t.screen(),
+    terminal: t,
     facts: read, usd, close,
     type: async s => {
       o.guard();
