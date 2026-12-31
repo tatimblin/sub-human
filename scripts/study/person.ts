@@ -140,6 +140,6 @@ export function typable(s: string, installs: boolean): boolean {
   if (outside(t)) return false;
   if (t.startsWith('!') || t.startsWith('#')) return false;
   if (!t.startsWith('/')) return true;
-  if (/^\/(?:sub-human:)?room(?:\s|$)/.test(t) || /^\/(?:help|exit|quit|plan|reload-plugins|context|cost|status|tasks)\s*$/.test(t)) return true;
+  if (/^\/(?:sub-human:)?room(?:\s|$)/.test(t) || /^\/(?:help|exit|quit|reload-plugins|context|cost|status|tasks)\s*$/.test(t) || /^\/plan(?:\s|$)/.test(t)) return true;
   return installs && (/^\/plugin\s*$/.test(t) || /^\/plugin marketplace add (?:https:\/\/github\.com\/)?tatimblin\/sub-human(?:\.git)?\s*$/.test(t) || /^\/plugin install sub-human(?:@sub-human)?\s*$/.test(t));
 }

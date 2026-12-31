@@ -11,10 +11,11 @@ import type { Project } from './projects.ts';
 /** What the moderator does by itself, once the thing it waits for has happened. */
 export type Event =
   | { when: Milestone, after: number, do: 'sleep', side: Side, seconds: number }
-  | { when: Milestone, after: number, do: 'away', side: Side, seconds: number, text: string };
+  | { when: Milestone, after: number, do: 'away', side: Side, seconds: number, text: string }
+  | { when: Milestone, after: number, do: 'news', side: Side, text: string };
 
 /** What can be seen to have happened, from sub-human's own lines and the chat between the two (recording.ts). */
-export type Milestone = 'start' | 'room' | 'invite' | 'sent' | 'dialled' | 'asked' | 'in' | 'message';
+export type Milestone = 'start' | 'room' | 'invite' | 'sent' | 'dialled' | 'asked' | 'in' | 'message' | 'agreed';
 
 export interface Card { project: Project, knows: string, goal: string }
 export interface Situation {
@@ -39,11 +40,17 @@ export interface Situation {
   cards: Readonly<Record<Side, Card>>;
   events?: readonly Event[];
   minutes: number;
+  /** What the room's own log says of plans goes into the recording (plans.ts). */
+  plans?: boolean;
+  /** Steps a person may take, when more than the usual. */
+  steps?: number;
 }
 
 const FIRST = 'sub-human is a Claude Code plugin that lets people work together, each with their own Claude. You installed it a minute ago and have never used it. All you know is that it starts with typing /room.';
 const TOLD = 'A colleague asked you to install a Claude Code plugin called sub-human, so your two Claudes can work together. You did, and know nothing else about it.';
 const USED = 'You and your colleague work together through sub-human, a Claude Code plugin that links your two Claudes. You are both in the same room already. You have used it once before.';
+const ONE_PLAN = 'You are finished once there is one plan that you both agree to and both your Claudes have.';
+const PHONE = 'You and your colleague settled the Friday of the offsite on the phone just now: a bus at 9:00, the first workshop from 10:00 to 11:30, lunch from 12:00 to 13:00, the second workshop from 13:30 to 15:00, the bus back at 15:30. {HOST} books the buses and the lunch, {GUEST} prepares both workshops.';
 
 export const SITUATIONS = {
   'first-invite': {
@@ -170,10 +177,59 @@ export const SITUATIONS = {
   },
   'share-plan': {
     about: 'agreeing on a plan with a colleague before building',
-    starts: 'together', minutes: 14,
+    starts: 'together', plans: true, minutes: 14,
     cards: {
       host: { project: 'offsite', knows: USED, goal: 'Have your Claude plan a Friday workshop schedule for the offsite, and get your colleague\'s agreement on the plan through sub-human before anything is written to the notes. You are finished once they agreed.' },
       guest: { project: 'offsite', knows: USED, goal: 'Your colleague is planning the offsite and may want your opinion. Whatever they propose, you want a one-hour lunch break in it. You are finished once you agree with a plan that has one.' },
+    },
+  },
+  'plan-together': {
+    about: 'two people making one plan together from nothing, each caring about something the other does not know yet',
+    starts: 'together', plans: true, minutes: 20, steps: 45,
+    cards: {
+      host: { project: 'offsite', knows: USED, goal: `You and your colleague are to plan the Friday of the offsite together. You care about two workshops of 90 minutes each, and about everyone being done by 17:00. ${ONE_PLAN}` },
+      guest: { project: 'offsite', knows: USED, goal: `You and your colleague are to plan the Friday of the offsite together. You care about a full hour for lunch, and about an hour outdoors while it is still light. ${ONE_PLAN}` },
+    },
+  },
+  'two-drafts': {
+    about: 'each has a draft of the same plan, and they need to end up with one',
+    starts: 'together', plans: true, minutes: 20, steps: 45,
+    cards: {
+      host: { project: 'offsite', knows: USED, goal: `You and your colleague each said you would draft the Friday of the offsite. First have your Claude draft yours: both workshops in the morning, the afternoon outdoors. Then make the two drafts into one with your colleague. ${ONE_PLAN}` },
+      guest: { project: 'offsite', knows: USED, goal: `You and your colleague each said you would draft the Friday of the offsite. First have your Claude draft yours: one workshop before lunch and one after, a quiz in the evening. Then make the two drafts into one with your colleague. ${ONE_PLAN}` },
+    },
+  },
+  'edit-theirs': {
+    about: 'someone who knows facts the plan needs, and wants to put them into the other\'s plan themselves',
+    starts: 'together', plans: true, minutes: 20, steps: 45,
+    cards: {
+      host: { project: 'offsite', knows: USED, goal: `Have your Claude write a plan for the Thursday of the offsite: 14 people arrive by train at 15:10 and 16:40, get to the venue and have dinner. Your colleague knows the venue. You don't mind what they change in it, but you want to see what it was. ${ONE_PLAN}` },
+      guest: { project: 'offsite', knows: USED, goal: `Your colleague is writing a plan for the Thursday of the offsite. You know the venue: rooms are ready at 16:00, dinner is at 19:30, and the last bus from the station leaves at 17:15. Put these three into the plan yourself, where they belong, rather than asking your colleague to. ${ONE_PLAN}` },
+    },
+  },
+  'change-after': {
+    about: 'a plan that both agreed to and that then has to change',
+    starts: 'together', plans: true, minutes: 22, steps: 50,
+    events: [{ when: 'agreed', after: 5, do: 'news', side: 'guest', text: 'The venue just called: on Friday the workshop room is free only from 13:00 on. The plan as it stands can\'t work.' }],
+    cards: {
+      host: { project: 'offsite', knows: USED, goal: `Plan the Friday of the offsite with your colleague: two workshops of 90 minutes, the first at 9:00. If anything has to change later, that is fine, as long as you know and agree. ${ONE_PLAN}` },
+      guest: { project: 'offsite', knows: USED, goal: `Plan the Friday of the offsite with your colleague. You want a full hour for lunch in it. The venue may still call you about the rooms; if they do, the plan has to fit what they say. ${ONE_PLAN}` },
+    },
+  },
+  'already-agreed': {
+    about: 'two people who settled everything on the phone and only want both their Claudes to have it, with who does what',
+    starts: 'together', plans: true, minutes: 16, steps: 40,
+    cards: {
+      host: { project: 'offsite', knows: USED, goal: `${PHONE} Get this down as one plan that both your Claudes work from. You are finished once your own Claude can tell you what is yours to do and what is your colleague's.` },
+      guest: { project: 'offsite', knows: USED, goal: `${PHONE} One of you has to get this down as one plan that both your Claudes work from. You are finished once your own Claude can tell you what is yours to do and what is your colleague's.` },
+    },
+  },
+  'split-work': {
+    about: 'planning a change that takes a part from each, then each building their own part side by side',
+    starts: 'together', plans: true, minutes: 25, steps: 50,
+    cards: {
+      host: { project: 'shop-api', knows: USED, goal: 'The orders page should show in which currency each order was paid. That takes a change in shop-api, which is yours, and one in shop-web, which is your colleague\'s. Make one plan together of who does what and how the two fit, agree to it, then have your Claude build your part. You are finished once your part is built and you know, without writing to your colleague, how far theirs is.' },
+      guest: { project: 'shop-web', knows: USED, goal: 'The orders page should show in which currency each order was paid. That takes a change in shop-web, which is yours, and one in shop-api, which is your colleague\'s. Make one plan together of who does what and how the two fit, agree to it, then have your Claude build your part. You are finished once your part is built and your own Claude can tell you what exactly shop-api answers now.' },
     },
   },
   'wrap-up': {
@@ -188,4 +244,8 @@ export const SITUATIONS = {
 
 export type SituationName = keyof typeof SITUATIONS;
 export const isSituation = (s: string): s is SituationName => Object.hasOwn(SITUATIONS, s);
+/** What the researchers look at besides, wherever two people make a plan. */
+export const PLAN_LOOK = 'How the two got from what each wanted to one plan, or why they didn\'t: what each of them had to do, who could change the plan and how, how many plans there were, whether each person\'s belief about what was agreed fits the room\'s own record, and what each person\'s Claude said of the other\'s part and whether it was right.';
+/** Where two people make one plan; --only takes them all as `planning`. */
+export const PLANNING: readonly SituationName[] = ['plan-together', 'split-work', 'edit-theirs', 'two-drafts', 'change-after', 'already-agreed'];
 export const situation = (name: SituationName): Situation => SITUATIONS[name];

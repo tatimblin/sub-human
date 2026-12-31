@@ -10,7 +10,7 @@ import { card } from './screen.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 'a scripted look', thinks: 'a scripted thought', feels, does, what, until: '' });
 
-export function rules(side: Side, installed: boolean, alone: boolean): Mind {
+export function rules(side: Side, installed: boolean, alone: boolean, planning = false): Mind {
   let ready = installed, pasted = '', told = false, asked = false;
   return (v: View) => {
     const s = v.screen, did = (t: string): boolean => v.before.some(b => b.includes(t));
@@ -18,7 +18,14 @@ export function rules(side: Side, installed: boolean, alone: boolean): Mind {
     const invite = line?.slice(line.indexOf('/room join'));
     const decide = (): Act => {
       if (s.startsWith('(Claude Code is closed')) return act('open_claude', '');
+      const group = /(\d)\. Get agreement/.exec(s)?.[1];
+      if (group !== undefined) return act('press', group);
+      if (/^\W*\d\. \[✔\]/m.test(s)) return act('press', 'right enter');
       if (card(s) || /enter to select/.test(s)) return act('press', 'enter');
+      const news = v.notes.find(n => n.includes('called'));
+      if (news !== undefined) return act('chat', news);
+      if (planning && side === 'host' && !did(PLAN_IT)) return act('type', `${PLAN_IT} of the offsite.`);
+      if (planning && side === 'guest' && v.seconds < 40) return act('wait', '20');
       if (!ready) {
         if (!did('marketplace add')) return act('type', '/plugin marketplace add tatimblin/sub-human');
         ready = true;
@@ -44,8 +51,12 @@ export function rules(side: Side, installed: boolean, alone: boolean): Mind {
   };
 }
 
-/** A Claude that only says it did it, but for "run: COMMAND", which it tries to (check.ts). */
-export const reply: Reply = ({ last }) => {
+const PLAN_IT = 'Plan the Friday';
+/** A Claude that only says it did it, writes a small plan when asked for one, and "run: COMMAND", which it tries to (check.ts). */
+export const reply: Reply = ({ last, planFile }) => {
+  if (last.kind === 'prompt' && last.text.startsWith(PLAN_IT)) return [{ tool: 'EnterPlanMode', input: {} }];
+  if (last.kind === 'tool' && planFile !== null && /entered plan mode/i.test(last.text)) return [{ tool: 'Write', input: { file_path: planFile, content: '# Offsite Friday schedule\n\n- 9:00 workshop one @ann\n- 12:00 lunch @bob\n' } }];
+  if (last.kind === 'tool' && planFile !== null && last.text.includes(planFile)) return [{ tool: 'ExitPlanMode', input: {} }];
   const command = last.kind === 'prompt' ? /^run: (.+)/.exec(last.text.trim())?.[1] : undefined;
   return command === undefined ? [{ say: 'Done.' }] : [{ tool: 'Bash', input: { command, description: 'What was asked' } }];
 };

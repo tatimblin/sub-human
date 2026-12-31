@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseJson } from '../lib/io.ts';
-import { freshHome, inviteIn, joinRoom, line, marks, openRoom, other } from '../live/half.ts';
+import { freshHome, SHORT_INVITE, inviteIn, joinRoom, line, marks, openRoom, other } from '../live/half.ts';
 import type { Mailbox } from '../live/mailbox.ts';
 import type { Side } from '../live/scenario.ts';
 import { Failed, Void, daemonsOf, sleep, stopDaemon } from '../live/session.ts';
@@ -20,8 +20,9 @@ import { PEOPLE } from './people.ts';
 import type { Who } from './people.ts';
 import { mind } from './person.ts';
 import type { Act, Mind, View } from './person.ts';
+import { factsIn } from './plans.ts';
 import { PROJECTS } from './projects.ts';
-import { joining, milestones } from './recording.ts';
+import { hasInvite, joining, milestones } from './recording.ts';
 import type { Half, What } from './recording.ts';
 import { added, card, passage, still, working } from './screen.ts';
 import { situation } from './situations.ts';
@@ -47,6 +48,7 @@ export interface Playing extends Settings {
   minds?: Partial<Record<Side, Mind>>;
 }
 
+/** Steps a person may take, unless the situation gives more. */
 const STEPS = 34, LOOK = 700, AGAIN = 5;
 /** How long a join that someone set off and turned away from is watched to its end. */
 const LATE = 90_000;
@@ -69,8 +71,8 @@ export function asked(screen: string): string {
 export function howCopied(does: Act['does'], look: Look, got: string): string {
   const way = does === 'copy_chat' ? 'from the chat' : does !== 'copy' ? 'with sub-human\'s button'
     : look === 'classic' ? 'marked on the screen, copied by the terminal' : 'marked on the screen, copied by Claude Code';
-  const link = /(?:iroh|https|ssh):\/\/[^]*/.exec(got)?.[0] ?? '';
-  return `${way}${/^\S+#[0-9a-z]{77}\b/.test(link) ? '' : /^\S+\n\s*\S/.test(link) ? '; a line end is inside the link' : '; the link isn\'t whole'}`;
+  const link = /(?:iroh|https|ssh):\/\/[^]*/.exec(got)?.[0] ?? /\/room join\s+([^]*)/.exec(got)?.[1] ?? '';
+  return `${way}${/^\S+#[0-9a-z]{77}\b/.test(link) || new RegExp(`^${SHORT_INVITE}\\b`).test(link) ? '' : /^\S+\n\s*\S/.test(link) ? '; a line end is inside the link' : '; the link isn\'t whole'}`;
 }
 
 const homes = (): string => path.join(root(), 'iroh');
@@ -96,7 +98,7 @@ async function expire(home: string): Promise<void> {
 /** One side of an experiment. `home` is shared by both when the two share a computer. */
 export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailbox, home: string): Promise<Half> {
   const s = situation(x.situation), who = PEOPLE[x[side]], mate = PEOPLE[x[other(side)]];
-  const base = s.cards[side], you: Card = { ...base, goal: x.goals?.[side] ?? base.goal };
+  const base = s.cards[side], you: Card = { ...base, goal: (x.goals?.[side] ?? base.goal).replaceAll('{HOST}', PEOPLE[x.host].name).replaceAll('{GUEST}', PEOPLE[x.guest].name) };
   const alone = s.alone === true;
   const half: Half = { side, name: who.name, end: 'ran out', why: '', happenings: [], turns: 0, tokens: 0, usd: { claude: 0, person: 0 }, broke: null };
   if (alone && side === 'guest') return { ...half, end: 'alone' };
@@ -111,7 +113,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
   const now = (): number => Date.now() - began;
   const note = (what: What, at = now()): void => { half.happenings.push({ at, side, ...what }); };
   const chat: { from: string, text: string }[] = [];
-  let heard = 0, sent = 0, drawn = 0, shown = '', was = '', carded = '', cut = false, told = false;
+  let heard = 0, sent = 0, drawn = 0, known = 0, finished: number | null = null, shown = '', was = '', carded = '', cut = false, told = false;
   const news: string[] = [];
   const fired = new Set<number>();
   let awake: Promise<void> | null = null, back = 0;
@@ -124,6 +126,9 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
     const lines = pc.facts().lines;
     for (const l of lines.slice(drawn)) note({ kind: 'line', text: l.text });
     drawn = lines.length;
+    const facts = s.plans === true ? factsIn(home) : [];
+    for (const fact of facts.slice(known)) note({ kind: 'room', fact });
+    known = Math.max(known, facts.length);
     const screen = pc.screen(), calm = still(screen);
     if (calm === was && calm !== still(shown)) { const more = added(shown, screen); if (more.length) note({ kind: 'screen', lines: more }); shown = screen; }
     was = calm;
@@ -132,9 +137,11 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
     carded = q;
     const seen = milestones(half.happenings);
     for (const [i, e] of (s.events ?? []).entries()) {
-      const at = seen[e.when];
+      // news of a plan comes to someone who believes it is settled too, whatever the room says
+      const at = seen[e.when] ?? (e.do === 'news' ? finished ?? undefined : undefined);
       if (fired.has(i) || e.side !== side || at === undefined || now() < at + e.after * 1000) continue;
       fired.add(i);
+      if (e.do === 'news') { note({ kind: 'note', text: `learns: ${e.text}` }); news.push(e.text); continue; }
       if (e.do === 'away') { note({ kind: 'note', text: `away from the computer for ${e.seconds} seconds` }); back = Date.now() + e.seconds * 1000; news.push(e.text); continue; }
       note({ kind: 'note', text: `the computer sleeps for ${e.seconds} seconds` });
       pc.sleep();
@@ -226,7 +233,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
     const before: string[] = [], until = began + s.minutes * 60_000;
     let page: string | null = null, steps = 0, again = 0;
     await settle(6000, false);
-    while (Date.now() < until && steps < STEPS) {
+    while (Date.now() < until && steps < (s.steps ?? STEPS)) {
       const notes = news.splice(0);
       const v: View = { screen: pc.screen(), chat, copied: pc.clipboard, before, notes, page, seconds: Math.round(now() / 1000) };
       const { act, usd } = await decide(v);
@@ -238,6 +245,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
         note({ kind: 'act', act, came: '' }, at);
         half.end = act.does === 'done' ? 'done' : 'gave up';
         half.why = act.what;
+        finished ??= at;
         const early = act.does === 'done' && midway();
         if (early) note({ kind: 'note', text: `${who.name} stopped here; sub-human was still getting them into the room` });
         await put('idle', early ? '0' : '1');
@@ -253,7 +261,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
       let came = '';
       if (act.does === 'chat') {
         let t = act.what.replaceAll('{paste}', pc.clipboard).trim();
-        if (s.cuts && side === 'host' && !cut && /\S{60,}/.test(t)) { cut = true; t = t.replace(/\S{60,}/, m => m.slice(0, -14)); note({ kind: 'note', text: 'the chat app cut the end off the link' }); }
+        if (s.cuts && side === 'host' && !cut && hasInvite(t)) { cut = true; t = t.replace(/\S{30,}/, m => m.slice(0, -14)); note({ kind: 'note', text: 'the chat app cut the end off the link' }); }
         if (alone) came = 'nothing happened: nobody is there';
         else { await put(`chat.${sent++}`, t); chat.push({ from: `${who.name} (you)`, text: t }); note({ kind: 'chat', text: t }); }
       } else if (act.does === 'copy_chat') {
@@ -269,7 +277,7 @@ export async function playSide(o: Playing, x: Experiment, side: Side, box: Mailb
       const wait = act.does === 'wait' ? Math.min(60, Math.max(5, Number(/\d+/.exec(act.what)?.[0] ?? 15))) : 0;
       await settle(wait ? wait * 1000 : act.does === 'chat' || act.does === 'read_page' ? 1500 : 9000, wait > 0);
       const c = pc.clipboard;
-      if (came === '' && (act.does.startsWith('copy') || c !== had) && (c.includes('/room join') || /:\/\/\S+#/.test(c))) note({ kind: 'note', text: `copied ${c.replace(/\s+/g, ' ')} [${howCopied(act.does, pc.look, c)}]` });
+      if (came === '' && (act.does.startsWith('copy') || c !== had) && (c.includes('/room join') || hasInvite(c))) note({ kind: 'note', text: `copied ${c.replace(/\s+/g, ' ')} [${howCopied(act.does, pc.look, c)}]` });
       if (!alone && !told && await get('over') !== null) { told = true; news.push(`${mate.name} has stopped for today.`); }
     }
     await put('idle', '1');

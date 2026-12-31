@@ -26,7 +26,7 @@
  *   --sessions N    how many experiments the study is to have, by the usual order (16)
  *   --batch FILE    or these: a JSON list of {situation, host, guest, mode?, columns?, look?, goals?,
  *                   question?}
- *   --only A,B      only these situations
+ *   --only A,B      only these situations; planning stands for the six where two people make one plan
  *   --at-once N     experiments side by side (2)
  *   --max-usd N     stop when this run's sessions have cost this much by Claude Code's own estimate (10)
  *   --mode MODE     the permission mode people's sessions start in (auto)
@@ -68,12 +68,12 @@ import { reply, rules } from './study/rehearsal.ts';
 import { report, resultOf } from './study/report.ts';
 import type { Result, Read } from './study/report.ts';
 import { plan as choose, read, sort } from './study/researcher.ts';
-import { SITUATIONS, isSituation, situation } from './study/situations.ts';
+import { PLANNING, PLAN_LOOK, SITUATIONS, isSituation, situation } from './study/situations.ts';
 import type { SituationName } from './study/situations.ts';
 
 /** The usual order: what everyone meets first comes first. */
 const ORDER: readonly SituationName[] = ['first-invite', 'cold-invite', 'same-computer', 'first-question', 'cut-link', 'install', 'side-by-side', 'expired-invite',
-  'two-questions', 'come-back', 'busy-host', 'whats-happening', 'second-room', 'host-sleeps', 'no-name', 'share-plan', 'wrap-up'];
+  'two-questions', 'come-back', 'busy-host', 'whats-happening', 'second-room', 'host-sleeps', 'no-name', 'share-plan', ...PLANNING, 'wrap-up'];
 const PAIRS: readonly (readonly [Who, Who])[] = [['ann', 'bob'], ['dev', 'cleo'], ['eli', 'fay'], ['bob', 'dev'], ['cleo', 'eli'], ['fay', 'ann']];
 
 /**
@@ -103,6 +103,13 @@ export function parseBatch(raw: unknown, from: number): Experiment[] | { error: 
       ...((goal.host !== '' || goal.guest !== '') && { goals: { ...(goal.host !== '' && { host: goal.host }), ...(goal.guest !== '' && { guest: goal.guest }) } }) });
   }
   return out.length ? out : { error: 'the batch file lists no experiment' };
+}
+
+/** The situations --only names; null for all of them, or the name nobody knows. */
+export function onlyThese(s: string | undefined): readonly SituationName[] | null | { error: string } {
+  if (s === undefined) return null;
+  const names = s.split(',').flatMap((n): readonly string[] => (n === 'planning' ? PLANNING : [n])), wrong = names.find(n => !isSituation(n));
+  return wrong === undefined ? names.filter(isSituation) : { error: `--only names no situation: ${wrong}` };
 }
 
 const ABOUT = Object.entries(SITUATIONS).map(([n, s]) => `${n}: ${s.about}`);
@@ -162,8 +169,10 @@ async function main(argv: readonly string[]): Promise<number> {
   if (cap !== null && !(cap > 0)) return fail('--max-usd takes an amount above 0, or none', 2);
   const rehearse = f.rehearse === true || command === 'check', model = f.model ?? (rehearse ? 'sonnet' : '');
   if (model === '') return fail('--model names the model for every Claude in the study', 2);
+  const named = onlyThese(f.only);
+  if (named !== null && 'error' in named) return fail(named.error, 2);
   if (command === 'practice') return practice(path.resolve(at), model, cap ?? 10, f);
-  if (command === 'full') return full(path.resolve(at), model, f['max-usd'] === undefined ? 40 : cap ?? Infinity, sessions, f);
+  if (command === 'full') return full(path.resolve(at), model, f['max-usd'] === undefined ? 40 : cap ?? Infinity, sessions, named, f);
   const claude = claudeBin();
   if ('error' in claude) return fail(claude.error);
   const dir = path.resolve(at);
@@ -179,7 +188,7 @@ async function main(argv: readonly string[]): Promise<number> {
     await pool(jobs, atOnce, async ({ d, r }) => {
       if (meter.over()) return;
       const x = json(path.join(d, 'result.json')), name = text(field(x, 'situation')), id = Number(field(x, 'id'));
-      const about = [isSituation(name) ? situation(name).about : name, text(field(x, 'question'))].filter(s => s !== '').join('\nLook especially at: ');
+      const about = [isSituation(name) ? situation(name).about : name, isSituation(name) && situation(name).plans === true ? PLAN_LOOK : '', text(field(x, 'question'))].filter(s => s !== '').join('\nLook especially at: ');
       const got_ = await read(asker, fs.readFileSync(path.join(d, 'script.txt'), 'utf8'), about, `${id}${r}`).catch((x: unknown) => { failed++; say(`${path.basename(d)} ${r}: not read, ${x instanceof Error ? x.message : String(x)}`); return null; });
       if (!got_) return;
       meter.fix(`${d}${r}`, got_.usd);
@@ -220,7 +229,7 @@ async function main(argv: readonly string[]): Promise<number> {
     if ('error' in v) return fail(v.error);
     const version = versionOf(claude.bin);
     say(`sub-human ${v.version} (${v.commit?.slice(0, 8) ?? 'a folder'}), Claude Code ${version ?? 'of some version'}, ${rehearse ? 'a rehearsal' : model}`);
-    const only = command === 'check' ? ['first-invite'] : f.only?.split(',') ?? null;
+    const only = command === 'check' ? ['first-invite'] : named;
     const may = (s: SituationName): boolean => (only === null || only.includes(s)) && (profile !== undefined || rehearse || situation(s).installs === undefined) && (command === 'run' || command === 'check' || (!situation(s).shared && !situation(s).alone));
     const last = Math.max(0, ...folders(dir).map(d => Number(path.basename(d).slice(0, 3))));
     const listed = f.batch === undefined ? usual(command === 'check' ? 1 : sessions, may) : parseBatch(json(f.batch), last + 1);
@@ -234,7 +243,7 @@ async function main(argv: readonly string[]): Promise<number> {
     const base = { bin: claude.bin, model, mode: rehearse ? 'default' : f.mode ?? 'auto', plugin: v.dir, via: f.via ?? 'iroh', columns: 110, rows: 40, look: rehearse ? 'fullscreen' as const : 'classic' as const, page: pageOf(v), skew: 0,
       guard: meter.guard, ...(profile !== undefined && { profile }), ...(server && { scripted: server.url }) };
     const playing = (x: Experiment, slot: string, apart: boolean): Playing => ({ ...base, slot, apart, out: folderOf(dir, x), meter: usd => { meter.add(`${x.id}.${Math.random()}`, usd); },
-      ...(rehearse && { minds: { host: rules('host', situation(x.situation).installs !== 'host', situation(x.situation).alone === true), guest: rules('guest', situation(x.situation).installs !== 'guest', false) } }) });
+      ...(rehearse && { minds: { host: rules('host', situation(x.situation).installs !== 'host', situation(x.situation).alone === true, situation(x.situation).plans), guest: rules('guest', situation(x.situation).installs !== 'guest', false, situation(x.situation).plans) } }) });
     let broken = 0;
     const keep = (x: Experiment, halves: Half[], began: string): void => {
       const d = folderOf(dir, x), r = resultOf(x, halves, { at: began, plugin: v.version, hash: v.hash, study: studyHash(), claude: version ?? '', model: rehearse ? 'rehearsal' : model, computers: command === 'host' ? 2 : 1 });
@@ -387,14 +396,14 @@ export function batches(n: number, situations: number): { kind: 'all' | 'follow'
  * A whole study in one go, that can be stopped and started. Each batch is written down before it is played
  * (batch-N.json), and everything played, read and spent is in DIR, so the same command finds where it was.
  */
-async function full(dir: string, model: string, cap: number, n: number, f: { plugin?: string | undefined, via?: string | undefined, mode?: string | undefined, profile?: string | undefined, 'at-once'?: string | undefined }): Promise<number> {
+async function full(dir: string, model: string, cap: number, n: number, only: readonly SituationName[] | null, f: { plugin?: string | undefined, via?: string | undefined, mode?: string | undefined, profile?: string | undefined, 'at-once'?: string | undefined }): Promise<number> {
   if (f.plugin === undefined) return fail('--plugin says which version to study: a commit, branch or tag, or a folder', 2);
   fs.mkdirSync(dir, { recursive: true });
   const profile = f.profile === undefined ? [] : ['--profile', f.profile], via = f.via === undefined ? [] : ['--via', f.via];
   if (!await checks(path.join(dir, 'check'), ['--plugin', f.plugin, ...via, ...profile])) return 1;
   const left = (): number => cap - spentIn(dir);
   const money = (): string[] => ['--max-usd', cap === Infinity ? 'none' : String(Math.max(0.01, left()))];
-  const may = (s: SituationName): boolean => f.profile !== undefined || situation(s).installs === undefined;
+  const may = (s: SituationName): boolean => (only === null || only.includes(s)) && (f.profile !== undefined || situation(s).installs === undefined);
   const kinds = usual(500, may), many = new Set(kinds.map(x => x.situation)).size;
   const fair = (): Result[] => folders(dir).flatMap(d => { const r = readJson<Result>(path.join(d, 'result.json')); return r?.broke === null ? [r] : []; });
   let from = 1, alls = 0;

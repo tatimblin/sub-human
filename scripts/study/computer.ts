@@ -102,6 +102,7 @@ export class Computer {
     for (const [f, body] of Object.entries(m.files)) fs.writeFileSync(path.join(this.cwd, f), body);
     const git = (...args: string[]): void => { spawnSync('git', args, { cwd: this.cwd, stdio: 'ignore' }); };
     git('init', '-q', '-b', 'main');
+    fs.appendFileSync(path.join(this.cwd, '.git', 'info', 'exclude'), '.claude/\n');
     git('add', '-A');
     git('-c', 'user.name=Shop', '-c', 'user.email=shop@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Start');
     // an empty name is git's way to have none here, whatever this computer's own config says
@@ -126,7 +127,8 @@ export class Computer {
       side: this.side, bin: path.join(this.tools, 'start'), plugin: own ? null : o.plugin, home: this.m.home, mode: o.mode, guard: this.m.guard,
       server: this.server, cwd: this.cwd, columns: o.columns, rows: o.rows,
       args: ['--no-chrome', '--model', o.model, '--setting-sources', own ? 'user,project' : 'project'],
-      settings: { tui: o.look === 'fullscreen' ? 'fullscreen' : 'default', permissions: { deny: DENY }, ...(own && { enabledPlugins: {} }),
+      // a plan written in plan mode stays in the throwaway project, not among this person's own
+      settings: { plansDirectory: '.claude/plans', tui: o.look === 'fullscreen' ? 'fullscreen' : 'default', permissions: { deny: DENY }, ...(own && { enabledPlugins: {} }),
         ...(process.platform === 'darwin' && { sandbox: { enabled: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }) },
       env: { ...this.standins.env, ...ALONE, ...(o.via !== 'iroh' && { SUB_HUMAN_INVITE: o.via }) },
       ...(o.profile !== undefined && { profile: o.profile }), ...(o.scripted !== undefined && { model: o.scripted }),

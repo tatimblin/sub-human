@@ -50,7 +50,7 @@ export function span(body: string, from: string, to: string): { start: number, e
   };
   let first = bare.lastIndexOf(a), past = first + a.length;
   if (first < 0) {
-    if (a.length < 40) return null;
+    if (a.length < 34) return null; // the shortest invite with a slip in it
     first = bare.lastIndexOf(a.slice(0, 20));
     const tail = first < 0 ? -1 : bare.indexOf(a.slice(-10), first);
     if (tail < 0) return null;
@@ -98,5 +98,5 @@ export const link = (words: string): boolean => /^\s*\S*https?:\/\/\S+\s*$/i.tes
 /** Claude Code shows a picture at its prompt as [Image #1]. */
 export const picture = (screen: string): boolean => /\[Image #\d+\]/.test(screen);
 
-/** Codes nobody types by hand: a run of 40 or more characters with no space. */
-export const longCode = (s: string): string | null => /\S{40,}/.exec(s)?.[0] ?? null;
+/** Codes nobody types by hand: a run of 40 or more characters with no space, or an invite's 26 letters and digits. */
+export const longCode = (s: string): string | null => /\S{40,}|\S*(?=[0-9a-z]*\d)(?=[0-9a-z]*[a-z])[0-9a-z]{26,}\S*/.exec(s)?.[0] ?? null;

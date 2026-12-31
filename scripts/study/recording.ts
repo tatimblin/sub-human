@@ -5,9 +5,12 @@
  */
 import os from 'node:os';
 import type { Side } from '../live/scenario.ts';
+import { SHORT_INVITE } from '../live/half.ts';
 import { field, list, text } from '../live/transcript.ts';
 import { DOES as DOINGS, FEELS as FEELINGS } from './person.ts';
 import type { Act } from './person.ts';
+import { DID, told } from './plans.ts';
+import type { Fact } from './plans.ts';
 import type { Milestone } from './situations.ts';
 
 /** One thing that happened on one side; at is in ms since the experiment began, on the host's clock. */
@@ -17,7 +20,8 @@ export type Happening = { at: number, side: Side } & (
   | { kind: 'chat', text: string }
   | { kind: 'line', text: string }
   | { kind: 'card', text: string }
-  | { kind: 'note', text: string });
+  | { kind: 'note', text: string }
+  | { kind: 'room', fact: Fact });
 
 /** A happening before it has a time and a side. */
 export type What = Happening extends infer H ? H extends Happening ? Omit<H, 'at' | 'side'> : never : never;
@@ -78,13 +82,16 @@ function joiner(all: readonly Happening[]): Side {
   return lines.find(x => /\bopened room /.test(x.text))?.side === 'guest' && !lines.some(x => x.side === 'host' && /\bopened room /.test(x.text)) ? 'host' : 'guest';
 }
 
+/** An invite in a text, short or long, whole or cut. */
+export const hasInvite = (s: string): boolean => new RegExp(`\\b${SHORT_INVITE.replace('{26}', '{8,26}')}\\b|://\\S+#\\S`).test(s);
 const SIGNS: readonly [Milestone, (x: Happening, joins: Side) => boolean][] = [
   ['room', x => x.kind === 'line' && new RegExp(`(?:opened room ${CODE}|in ${CODE} as )`).test(x.text)],
-  ['invite', x => (x.kind === 'line' && /\/room join \S+:\/\//.test(x.text)) || (x.kind === 'note' && x.text.startsWith('copied') && x.text.includes('/room join'))],
-  ['sent', x => x.kind === 'chat' && x.side === 'host' && /:\/\/\S+#\S/.test(x.text)],
+  ['invite', x => (x.kind === 'line' && x.text.includes('/room join ') && hasInvite(x.text)) || (x.kind === 'note' && x.text.startsWith('copied') && x.text.includes('/room join'))],
+  ['sent', x => x.kind === 'chat' && x.side === 'host' && hasInvite(x.text)],
   ['dialled', x => x.kind === 'line' && /^Tell the host:/.test(x.text)],
   ['asked', x => x.kind === 'card' && x.side === 'host' && /\bLet .* into /.test(x.text)],
   ['in', (x, joins) => x.kind === 'line' && x.side === joins && new RegExp(`\\bin ${CODE} as `).test(x.text)],
+  ['agreed', x => x.kind === 'room' && (x.fact.did === 'all agreed' || x.fact.did === 'accepted')],
 ];
 /** When each milestone first showed, in ms. */
 export function milestones(all: readonly Happening[]): Partial<Record<Milestone, number>> {
@@ -104,7 +111,8 @@ const clock = (ms: number): string => `${Math.floor(ms / 60_000)}:${String(Math.
 /** Takes this computer's own names and paths out of a text, and cuts an invite's secret: recordings may be quoted. */
 export function clean(s: string): string {
   const home = os.homedir(), user = os.userInfo().username, host = os.hostname();
-  let out = s.replace(/(#[0-9a-z]{6})[0-9a-z]{20,}/g, '$1…').replace(/(iroh:\/\/[0-9a-f]{6})[0-9a-f]{20,}/g, '$1…');
+  let out = s.replace(/(#[0-9a-z]{6})[0-9a-z]{20,}/g, '$1…').replace(/(iroh:\/\/[0-9a-f]{6})[0-9a-f]{20,}/g, '$1…')
+    .replace(new RegExp(`\\b(${CODE}-[0-9a-z]{4})[0-9a-z]{8,22}\\b`, 'g'), '$1…');
   for (const [from, to] of [[home, '~'], [host, 'this-computer'], [host.replace(/\.local$/, ''), 'this-computer'], [user, 'someone']] as const) {
     if (from.length > 3) out = out.split(from).join(to);
   }
@@ -125,6 +133,7 @@ export function script(halves: readonly Half[]): string {
     if (x.kind === 'card') return [`${who} gets a question card: ${x.text}`];
     if (x.kind === 'note') return [`${who} (moderator): ${x.text}`];
     if (x.kind === 'line') return []; // on the screen already
+    if (x.kind === 'room') return x.side === 'host' ? [`[${clock(x.at)}] (the room's own record) ${told(x.fact)}`] : []; // both sides hold the same log
     return x.lines.map(l => `${who} screen | ${l}`);
   });
   return clean(rows.join('\n'));
@@ -140,7 +149,8 @@ export function parseHalf(raw: unknown): Half | null {
     const at = n(field(x, 'at')), kind = field(x, 'kind');
     if (kind === 'chat' || kind === 'line' || kind === 'card' || kind === 'note') return [{ at, side, kind, text: text(field(x, 'text')) }];
     if (kind === 'screen') return [{ at, side, kind, lines: list(field(x, 'lines')).map(text) }];
-    const act = field(x, 'act');
+    const act = field(x, 'act'), fact = field(x, 'fact'), did = DID.find(d => d === field(fact, 'did'));
+    if (kind === 'room' && did) { const f = (k: string): string => text(field(fact, k)); return [{ at, side, kind, fact: { did, who: f('who'), by: f('by'), plan: f('plan'), version: n(field(fact, 'version')), said: f('said') } }]; }
     if (kind !== 'act') return [];
     const s = (k: string): string => text(field(act, k));
     return [{ at, side, kind, came: text(field(x, 'came')), act: { sees: s('sees'), thinks: s('thinks'), what: s('what'), until: s('until'),

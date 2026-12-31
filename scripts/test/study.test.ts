@@ -7,16 +7,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { forgetFolders, forgetPrompts } from '../live/traces.ts';
-import { batches, parseBatch, usual } from '../study.ts';
+import { batches, onlyThese, parseBatch, usual } from '../study.ts';
+import { inviteIn } from '../live/half.ts';
 import { asked, howCopied } from '../study/experiment.ts';
 import { PASTE, keysIn, outside, parseAct, typable, withheld } from '../study/person.ts';
 import type { Act } from '../study/person.ts';
 import { clean, friction, joining, milestones, parseHalf, script, tooSoon } from '../study/recording.ts';
 import type { Half, Happening, What } from '../study/recording.ts';
+import { factOf, factsIn, tally } from '../study/plans.ts';
 import { rank, report, resultOf, sure } from '../study/report.ts';
 import { parseReading, quoted } from '../study/researcher.ts';
 import { added, card, link, longCode, passage, picture, selection, spot, still, stretch } from '../study/screen.ts';
-import { SITUATIONS, isSituation, situation } from '../study/situations.ts';
+import { PLANNING, SITUATIONS, isSituation, situation } from '../study/situations.ts';
 import { standins } from '../study/standins.ts';
 
 const act = (does: Act['does'], what: string, feels: Act['feels'] = 'smooth'): Act => ({ sees: 's', thinks: 't', feels, does, what, until: '' });
@@ -29,6 +31,12 @@ test('the usual order: every situation before any comes again, and then with ano
   assert.ok(all.slice(n).every((x, i) => x.situation === all[i]?.situation && x.host !== all[i].host && x.look !== all[i].look && x.columns !== all[i].columns));
   assert.ok(usual(9, s => situation(s).installs === undefined).every(x => situation(x.situation).installs === undefined));
   assert.deepEqual(usual(3, () => false), []);
+});
+
+test('--only: situations by name, or the six where two people plan together, and a name nobody knows is refused', () => {
+  assert.deepEqual([onlyThese(undefined), onlyThese('planning'), onlyThese('install,wrap-up')], [null, PLANNING, ['install', 'wrap-up']]);
+  assert.ok(PLANNING.every(s => situation(s).plans) && 'error' in (onlyThese('planing') ?? {}));
+  assert.deepEqual(batches(16, PLANNING.length).map(b => b.size), [6, 2, 6, 2]);
 });
 
 test('a batch file: numbered on from what is there, and refused with the reason', () => {
@@ -58,6 +66,40 @@ test('copying from a chat: marked by how it begins and ends, over line ends, as 
   assert.equal(howCopied('copy', 'classic', whole), 'marked on the screen, copied by the terminal; a line end is inside the link');
   assert.equal(howCopied('press', 'classic', whole.replace('\n  ', '')), 'with sub-human\'s button');
   assert.equal(howCopied('copy_chat', 'fullscreen', '/room join iroh://ab'), 'from the chat; the link isn\'t whole');
+});
+
+test('a short invite is found, copied whole, never typed by hand, and cut in what is kept', () => {
+  const invite = 'crane-6773-7f3kq0z9mva2c4x8n1b5d6w0rt', at0 = `/room join ${invite}`;
+  assert.deepEqual([inviteIn(at0), inviteIn(`${at0}9`), inviteIn('/room join crane-6773')], [invite, null, null]);
+  assert.equal(howCopied('copy_chat', 'classic', at0), 'from the chat');
+  assert.equal(howCopied('copy_chat', 'classic', at0.slice(0, -14)), 'from the chat; the link isn\'t whole');
+  assert.equal(longCode(at0), invite);
+  assert.equal(longCode('add mcp__sub-human__plan to src/orders/list.js for ann-reyes'), null);
+  assert.equal(clean(`Send ${at0} now`), 'Send /room join crane-6773-7f3k… now');
+  assert.ok(typable(at0, false));
+  assert.deepEqual(milestones([at(1, 'host', { kind: 'chat', text: `use ${at0}` })]), { start: 0, sent: 1 });
+});
+
+test('plans: what the room itself holds goes into the recording once, and is counted beside what people believed', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'plans-')), room = path.join(home, 'rooms', 'vole-8126');
+  try {
+    fs.mkdirSync(path.join(room, 'plans'), { recursive: true });
+    fs.writeFileSync(path.join(room, 'plans', 'abc.md'), '# Friday\n- lunch\n');
+    const log = [{ kind: 'joined', from: 'ann' }, { kind: 'plan', from: 'ann', by: 'system', name: 'friday', version: 1, hash: 'abc' }, { kind: 'plan', from: 'ann', name: 'friday', version: 2, hash: '../../x' },
+      { kind: 'plan_ask', from: 'ann', by: 'claude', name: 'friday', version: 2, people: ['bob'] }, { kind: 'plan_answer', from: 'bob', by: 'person', name: 'friday', version: 2, answer: 'agree' },
+      { kind: 'decision', from: 'bob', name: 'friday', version: 2, agreed: ['bob'], changes: [] }, { kind: 'task', from: 'bob', task: { title: 'lunch', status: 'claimed', owner: 'bob', plan: { name: 'friday', version: 2 } } }];
+    fs.writeFileSync(path.join(room, 'log.jsonl'), log.map(l => JSON.stringify(l)).join('\n'));
+    const facts = factsIn(home);
+    assert.deepEqual(facts.map(f => [f.did, f.who, f.said]), [['stored', 'ann', '# Friday\n- lunch\n'], ['stored', 'ann', ''], ['asked', 'ann', 'bob'], ['agreed', 'bob', ''], ['all agreed', 'bob', 'bob'], ['task', 'bob', 'lunch [claimed, bob\'s]']]);
+    assert.deepEqual(tally(facts), { plans: 1, versions: 2, asked: 1, changes: 0, agreed: ['friday v2'] });
+    assert.equal(factOf({ kind: 'plan_answer', from: 'bob', name: 'friday', version: 1, answer: 'changes', note: 'a longer lunch' }, () => '')?.did, 'wants changes');
+    const both = (['host', 'guest'] as const).map(s => half(s, s, facts.map((fact, i) => at(60_000 * i, s, { kind: 'room', fact }))));
+    assert.deepEqual(parseHalf(JSON.parse(JSON.stringify(both[1]))), both[1]);
+    assert.match(script(both), /^\[0:00\] \(the room's own record\) ann stored plan "friday" v1, which reads:\n {4}# Friday\n {4}- lunch\n[^]*ann's Claude asked, bob/);
+    assert.equal(script(both).match(/all agreed/g)?.length, 1);
+    const r = resultOf({ id: 3, situation: 'plan-together', host: 'ann', guest: 'bob' }, both, { at: '', plugin: '1.2.0', hash: 'h', study: 's', claude: 'c', model: 'm', computers: 1 });
+    assert.match(report([r], [], { themes: [], next: [] }), /\| 3 \| plan-together \| 1 \| 2 \| 1 \| 0 \| friday v2 \| 4 \| 2 of 2 \|/);
+  } finally { fs.rmSync(home, { recursive: true }); }
 });
 
 test('batches: every situation, then what was found, then both again; a small study still follows up', () => {

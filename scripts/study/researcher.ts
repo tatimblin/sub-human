@@ -36,6 +36,8 @@ The standard is products that just work: you open the box and it is on. Every st
 
 First write notes: only what happened, each with an exact quote. Then, separately, the problems you conclude from them. Never invent. A session with no problems has none.
 
+Lines marked (the room's own record) are what sub-human itself holds. Neither person saw them; they show whether what someone believed was so.
+
 The people are played by a computer and their two computers are simulated, so leave these out, they are not sub-human's: lines marked (moderator); "nothing happened: ..." about keys, long codes or things not available on this computer; the folder question; anything about tmux; machine names being alike; the model's own speed; and anything Claude Code does by itself, unless sub-human causes it.`;
 
 const flat = (s: string): string => s.replace(/[\s│|∷]+/g, ' ').replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').trim().toLowerCase();

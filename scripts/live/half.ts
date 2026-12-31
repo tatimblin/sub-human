@@ -39,8 +39,10 @@ export const noFacts = (): Facts => ({ lines: [], turns: [], errors: [], tokens:
 export const other = (s: Side): Side => (s === 'host' ? 'guest' : 'host');
 
 const CODE = /\b[a-z]+-\d{4}\b/;
+/** An invite over iroh, since 1.2.0: the room's code, then 26 letters and digits. */
+export const SHORT_INVITE = String.raw`[a-z]+-\d{4}-[0-9a-z]{26}`;
 /** The invite line in a plugin line, `/room join LINE`; only what an invite is made of, so it can be typed as it is. */
-export const inviteIn = (s: string): string | null => /^(?:\/room join )?((?:iroh|https|ssh):\/\/[\w.:/@?=&%~+-]{1,1500}#[\w-]{1,500})$/.exec(s.trim())?.[1] ?? null;
+export const inviteIn = (s: string): string | null => new RegExp(`^(?:/room join )?(${SHORT_INVITE}|(?:iroh|https|ssh)://[\\w.:/@?=&%~+-]{1,1500}#[\\w-]{1,500})$`).exec(s.trim())?.[1] ?? null;
 /** The check strings (xxxx-xxxx) in a text, a room's code aside: `vole-8126` has their shape. */
 export const checksIn = (s: string, code: string): string[] => (s.match(/\b[0-9a-z]{4}-[0-9a-z]{4}\b/g) ?? []).filter(c => c !== code);
 /** The Let in card on a screen, from its question to its choices, with Let in the choice picked. */

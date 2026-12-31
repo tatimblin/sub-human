@@ -228,6 +228,9 @@ to test. Its header lists the commands and options.
   and so is a conclusion with no note left. `sum` sorts the problems into themes; the script counts the sessions.
 - **What people believe and what is so** are both kept: a join someone turned away from is watched to its end, and a
   person who said they were finished before anyone was in is counted as too soon.
+- **Two people making one plan** (`--only planning`): six situations, from nothing to a plan both agreed to that has to
+  change. The room's own log of plans, questions and answers goes into the recording (`plans.ts`), so what each person
+  believed was agreed can be held against what the room has.
 - **It leaves the computer alone:** throwaway projects and sub-human homes, no settings, memory or installed plugin of the
   person's read or written, and a list of what may be typed. The clipboard is the study's own. On a Mac, Claude Code can
   read the real one with no program that could be replaced, when ctrl+v or an empty paste reaches it, so neither ever
